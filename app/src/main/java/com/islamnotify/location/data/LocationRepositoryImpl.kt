@@ -194,7 +194,7 @@ class LocationRepositoryImpl @Inject constructor(
                 }
 
                 Log.d(TAG, "getLocationInfo: location name success")
-                address?.let { parseAddress(it) } ?: AddressData()
+                address?.let { parseAddress(it) } ?: AddressData(null, locationDataStore.getCountryCode().first())
             }
         }catch (_: TimeoutCancellationException){
             Log.e(TAG, "getLocationName failed to get the location due to timeout")
