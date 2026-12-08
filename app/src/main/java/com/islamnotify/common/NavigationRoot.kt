@@ -73,7 +73,6 @@ import com.islamnotify.common.navigation.BottomTab
 import com.islamnotify.common.navigation.isTabRoot
 import com.islamnotify.common.navigation.navigateToTab
 import com.islamnotify.common.navigation.openTabFromLink
-import com.islamnotify.common.navigation.placeholderTabs
 import com.islamnotify.calendar.presentation.CalendarRoute
 import com.islamnotify.athkar.presentation.athkarGraph
 import com.islamnotify.main.presentation.MainScreenContent
@@ -544,9 +543,6 @@ fun NavigationRoot(
         composable<Screen.Calendar> {
             CalendarRoute(onBack = null)
         }
-
-        // Tabs whose feature isn't in yet (none at the moment; see BottomTabs.kt).
-        placeholderTabs()
 
         // ===== Athkar ===== (tab root Screen.Athkar and its screens)
         athkarGraph(navController)

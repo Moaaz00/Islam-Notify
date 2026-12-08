@@ -3,14 +3,7 @@ package com.islamnotify.common.navigation
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import androidx.annotation.DrawableRes
-import androidx.annotation.Keep
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.Icon
@@ -20,35 +13,26 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.NavGraphBuilder
-import androidx.navigation.compose.composable
 import com.islamnotify.R
 import com.islamnotify.common.Screen
 import com.islamnotify.main.presentation.MainFont
-import kotlinx.serialization.Serializable
 
 /**
  * The bottom navigation bar: Home · Alarms · Calendar · Athkar.
  *
  * A tab whose feature isn't finished has [readyForRelease] = false: it shows in debug builds only.
  *
- * How a feature plugs its tab in (Calendar and Athkar did this):
- *  1. here: point the tab at the feature's own root route, e.g. `ATHKAR(Screen.Athkar, …)`;
- *  2. in NavigationRoot: register its screens, e.g. `athkarGraph(navController)`;
- *  3. once the user approves the release: `readyForRelease = true`.
- * A tab without its feature yet points at a placeholder route registered in [placeholderTabs].
+ * A new tab = an entry here pointing at its feature's root route + that route registered in
+ * NavigationRoot + `readyForRelease = true` once the user approves the release.
  */
 enum class BottomTab(
     val route: Any,
@@ -76,43 +60,6 @@ enum class BottomTab(
 
         /** The tab whose root is [route], or null. */
         fun forRoute(route: Any): BottomTab? = entries.firstOrNull { it.route == route }
-    }
-}
-
-/**
- * Registers a [ComingSoonScreen] root for each tab whose feature isn't in yet. Every tab has its
- * own feature at the moment, so there are none. Called once from NavigationRoot's NavHost.
- */
-fun NavGraphBuilder.placeholderTabs() = Unit
-
-@Composable
-private fun ComingSoonScreen(tab: BottomTab) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Icon(
-            painter = tab.painter(),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.outline,
-            modifier = Modifier.size(44.dp)
-        )
-        Text(
-            text = stringResource(tab.label),
-            style = MaterialTheme.typography.titleMedium,
-            fontFamily = MainFont,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(top = 12.dp)
-        )
-        Text(
-            text = stringResource(R.string.tab_coming_soon),
-            fontFamily = MainFont,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }
 
