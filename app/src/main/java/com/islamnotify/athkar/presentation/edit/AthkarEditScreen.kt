@@ -41,6 +41,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -75,6 +76,7 @@ import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.islamnotify.R
+import com.islamnotify.athkar.presentation.ContentText
 import com.islamnotify.athkar.domain.model.BuiltInSection
 import com.islamnotify.athkar.domain.model.ListItem
 import com.islamnotify.athkar.presentation.isArabicUi
@@ -214,7 +216,11 @@ fun AthkarEditScreen(
         SnackbarHost(
             hostState = snackbar,
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 72.dp)
-        )
+        ) { data ->
+            // The light end of the app's green gradient reads well on the dark snackbar
+            // (Material's default action colour is purple).
+            Snackbar(data, actionColor = ExtendedTheme.colors.backgroundGradient.first())
+        }
     }
 
     sheet?.let { request ->
@@ -515,6 +521,7 @@ private fun EditRow(
             }
             Text(
                 text = item.title,
+                style = ContentText,
                 fontFamily = MainFont,
                 fontSize = 14.sp,
                 color = MaterialTheme.colorScheme.onSurface,

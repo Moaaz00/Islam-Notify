@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.islamnotify.R
+import com.islamnotify.athkar.presentation.ContentText
 import com.islamnotify.athkar.domain.CustomDhikrDraft
 import com.islamnotify.athkar.domain.model.BuiltInSection
 import com.islamnotify.athkar.domain.model.ListItem
@@ -188,6 +189,7 @@ private fun CatalogRow(entry: CatalogEntry, added: Boolean, onClick: () -> Unit)
         ) {
             Text(
                 text = entry.text,
+                style = ContentText,
                 fontFamily = MainFont,
                 fontSize = 14.sp,
                 color = if (added) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,

@@ -83,6 +83,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.islamnotify.R
+import com.islamnotify.athkar.presentation.ContentText
 import com.islamnotify.athkar.domain.CountState
 import com.islamnotify.athkar.domain.Counting
 import com.islamnotify.athkar.domain.model.AthkarPrayer
@@ -408,6 +409,7 @@ private fun DhikrPage(
                 ) {
                     Text(
                         text = item.text,
+                        style = ContentText,
                         fontFamily = MainFont,
                         fontSize = (21 * settings.textScale).sp,
                         lineHeight = (21 * settings.textScale * 1.9f).sp,
@@ -583,6 +585,7 @@ private fun Virtue(item: ListItem, countState: CountState) {
 private fun VirtueText(text: String, color: Color) {
     Text(
         text = text,
+        style = ContentText,
         fontFamily = MainFont,
         fontSize = 13.sp,
         lineHeight = 21.sp,
@@ -740,6 +743,7 @@ private fun HadithSheet(hadiths: List<Hadith>, onDismiss: () -> Unit) {
                 hadith.text?.let {
                     Text(
                         it,
+                        style = ContentText,
                         fontFamily = MainFont,
                         fontSize = 15.sp,
                         lineHeight = 26.sp,
@@ -766,7 +770,7 @@ private fun HadithField(label: Int, value: String?) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.width(72.dp)
         )
-        Text(value, fontFamily = MainFont, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+        Text(value, style = ContentText, fontFamily = MainFont, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 

@@ -14,6 +14,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextDirection
 import com.islamnotify.R
 import com.islamnotify.athkar.domain.model.AthkarPrayer
 import com.islamnotify.athkar.domain.model.BuiltInListKeys
@@ -25,6 +27,12 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DecimalStyle
 import java.time.format.FormatStyle
 import java.util.Locale
+
+/**
+ * For athkar text, hadith and virtues: the paragraph direction comes from the text itself, so
+ * Arabic reads right-to-left (and aligns right) even in the English UI.
+ */
+internal val ContentText = TextStyle(textDirection = TextDirection.Content)
 
 /** True when the UI is in Arabic: content then shows Arabic names and virtues. */
 @Composable
