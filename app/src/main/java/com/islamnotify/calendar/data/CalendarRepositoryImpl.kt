@@ -5,15 +5,15 @@ import com.islamnotify.R
 import com.islamnotify.calendar.domain.CalendarRepository
 import com.islamnotify.calendar.domain.DateConfig
 import com.islamnotify.calendar.domain.DateModel
+import com.islamnotify.calendar.domain.HijriCalendar
+import com.islamnotify.calendar.domain.model.CalendarMode
+import kotlinx.coroutines.flow.Flow
 import com.islamnotify.common.AppUtils.getLocalizedContext
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
 import java.text.NumberFormat
 import java.time.LocalDate
-import java.time.chrono.HijrahChronology
 import java.time.format.TextStyle
-import java.time.temporal.ChronoField
-import java.time.temporal.ChronoUnit
 import java.util.Locale
 import javax.inject.Inject
 
@@ -28,12 +28,11 @@ class CalendarRepositoryImpl @Inject constructor(
         val locale: Locale = localizedContext.resources.configuration.locales[0]
 
         val date = LocalDate.now()
-        val hijriDate = HijrahChronology.INSTANCE.date(date)
-            .plus(hijriOffset.toLong(), ChronoUnit.DAYS)
+        val hijriDate = HijriCalendar.toHijri(date, hijriOffset)
 
-        val dayOfMonth = hijriDate.get(ChronoField.DAY_OF_MONTH)
-        val monthNumber = hijriDate.get(ChronoField.MONTH_OF_YEAR)
-        val year = hijriDate.get(ChronoField.YEAR)
+        val dayOfMonth = hijriDate.day
+        val monthNumber = hijriDate.month
+        val year = hijriDate.year
 
         val monthName: String =
             localizedContext.resources.getStringArray(R.array.hijri_months_names)[monthNumber - 1]
@@ -62,6 +61,10 @@ class CalendarRepositoryImpl @Inject constructor(
     override suspend fun getConfig(): DateConfig {
         return dataStore.getConfig().first()
     }
+
+    override fun observeConfig(): Flow<DateConfig> = dataStore.getConfig()
+
+    override suspend fun saveCalendarMode(mode: CalendarMode) = dataStore.saveCalendarMode(mode)
 
     override suspend fun saveConfig(transform: (DateConfig) -> DateConfig) {
         val config = dataStore.getConfig().first()
