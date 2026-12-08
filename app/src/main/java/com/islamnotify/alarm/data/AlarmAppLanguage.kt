@@ -47,7 +47,9 @@ object AlarmAppLanguage {
     fun localize(base: Context): Context {
         val locale = LocaleListCompat.forLanguageTags(currentTags(base))[0] ?: return base
         val config = Configuration(base.resources.configuration)
-        if (config.locales[0] == locale) return base // the system already applied it
+        val applied = config.locales[0]
+        // Already applied by the system (keeps its regional extras, e.g. the number style).
+        if (applied != null && applied.language == locale.language && applied.script == locale.script) return base
         config.setLocale(locale)
         config.setLayoutDirection(locale)
         return base.createConfigurationContext(config)
@@ -76,6 +78,12 @@ object AlarmAppLanguage {
         }.getOrNull()
     }
 
+    /** Android 13+, once unlocked: refreshes the copy from the system's setting (call off the main thread). */
+    fun refreshFromSystem(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !UserManagerCompat.isUserUnlocked(context)) return
+        platformTags(context)?.let { store(context, it) }
+    }
+
     private fun store(context: Context, tags: String) = synchronized(lock) {
         if (cachedTags == tags) return
         val prefs = prefs(context)
@@ -95,10 +103,7 @@ object AlarmAppLanguage {
         override fun onActivityResumed(activity: Activity) {
             val app = activity.applicationContext
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                scope.launch {
-                    if (!UserManagerCompat.isUserUnlocked(app)) return@launch
-                    platformTags(app)?.let { store(app, it) }
-                }
+                scope.launch { refreshFromSystem(app) }
             } else {
                 // Below 13 only AppCompat activities have the choice loaded (the ringing screen
                 // isn't one, and before unlock AppCompat can't read it).

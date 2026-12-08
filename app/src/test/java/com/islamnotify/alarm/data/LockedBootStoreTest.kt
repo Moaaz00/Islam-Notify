@@ -3,6 +3,7 @@ package com.islamnotify.alarm.data
 import com.islamnotify.alarm.domain.AlarmKind
 import com.islamnotify.alarm.domain.AlarmSound
 import com.islamnotify.alarm.domain.PrayerAlarm
+import com.islamnotify.alarm.domain.freshStart
 import com.islamnotify.prayer_times.domain.model.PrayerTypes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -154,7 +155,9 @@ class LockedBootStoreTest {
         )
         val afterTuesday = tuesdayStopped.applyTo(daily)!!
         assertNull(afterTuesday.nextRingAt)
-        val afterWednesday = wednesdaySnoozed.applyTo(afterTuesday)!!
+        // Only as the next outcome of the same run, after one that ended its ring:
+        assertNull(wednesdaySnoozed.applyTo(afterTuesday, afterEndedInSameRun = false))
+        val afterWednesday = wednesdaySnoozed.applyTo(afterTuesday, afterEndedInSameRun = true)!!
         assertEquals(ms("2026-01-14", "07:30"), afterWednesday.nextRingAt)
         assertEquals(ms("2026-01-14", "07:40"), afterWednesday.snoozedUntil)
         assertEquals(1, afterWednesday.snoozeCount)
@@ -163,6 +166,17 @@ class LockedBootStoreTest {
                 as com.islamnotify.alarm.domain.RingBookkeeping.Check.Proceed
         assertNull(check.missedAt)
         assertEquals(ms("2026-01-14", "07:40"), check.alarm.snoozedUntil)
+    }
+
+    @Test
+    fun `an outcome is ignored on a row the user changed after unlocking`() {
+        // New time saved (freshStart: no ring, no snooze) before the outcomes were applied.
+        val edited = daily.copy(hour = 8).freshStart()
+        assertNull(LockedOutcome(9, daily.nextRingAt, ended = true).applyTo(edited))
+        assertNull(
+            LockedOutcome(9, daily.nextRingAt, snoozedUntil = ms("2026-01-13", "07:40"), snoozeCount = 1)
+                .applyTo(edited)
+        )
     }
 
     @Test

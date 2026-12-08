@@ -67,6 +67,8 @@ class AndroidAlarmScheduler @Inject constructor(
     override suspend fun rescheduleAll(afterBoot: Boolean) = mutex.withLock {
         if (isLocked()) return@withLock // LockedBootReceiver handles that state
         applyLockedOutcomes()
+        // Android 13+: picks up a language changed in the phone's settings without opening the app.
+        AlarmAppLanguage.refreshFromSystem(context)
         val source = prayerTimes.currentSource()
         val alarms = repository.getAll()
         Log.d(TAG, "rescheduleAll(afterBoot=$afterBoot): ${alarms.size} alarm(s), prayer times ${if (source == null) "unavailable" else "ok"}")
@@ -90,6 +92,7 @@ class AndroidAlarmScheduler @Inject constructor(
     override suspend fun endSnooze(alarmId: Long) = mutex.withLock {
         notifications.cancelStatus(alarmId)
         if (isLocked()) return@withLock endLockedHeld(alarmId)
+        applyLockedOutcomes() // a snooze set before unlock may not be in Room yet
         val alarm = repository.get(alarmId) ?: return@withLock
         if (alarm.snoozedUntil == null || session.isActive(alarmId)) return@withLock
         val ended = alarm.endOfRing()
@@ -105,6 +108,7 @@ class AndroidAlarmScheduler @Inject constructor(
             notifications.postMissed(ring.toAlarm(), ring.at)
             return@withLock
         }
+        applyLockedOutcomes() // Room must know what happened before unlock first
         val alarm = repository.get(alarmId) ?: return@withLock
         val ringAt = alarm.snoozedUntil ?: alarm.nextRingAt ?: System.currentTimeMillis()
         val ended = alarm.endOfRing()
@@ -261,12 +265,15 @@ class AndroidAlarmScheduler @Inject constructor(
     private suspend fun applyLockedOutcomes() {
         val outcomes = lockedStore.outcomes()
         var handled = 0
+        // Per alarm: whether its last outcome applied in THIS run ended the ring (see applyTo).
+        val endedInRun = HashMap<Long, Boolean>()
         try {
             for (outcome in outcomes) {
                 val alarm = repository.get(outcome.id)
-                val updated = alarm?.let(outcome::applyTo)
+                val updated = alarm?.let { outcome.applyTo(it, afterEndedInSameRun = endedInRun[outcome.id] == true) }
                 if (updated != null) {
                     repository.save(updated)
+                    endedInRun[outcome.id] = outcome.ended
                     Log.d(TAG, "applied before-unlock outcome for alarm ${outcome.id}: ${if (outcome.ended) "ended" else "snoozed"}")
                 } else {
                     Log.d(TAG, "before-unlock outcome for alarm ${outcome.id} ignored (deleted or stale)")

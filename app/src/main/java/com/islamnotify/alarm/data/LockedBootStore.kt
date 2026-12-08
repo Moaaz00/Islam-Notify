@@ -218,15 +218,21 @@ data class LockedOutcome(
     val regularRingPrayerEpochDay: Long? = null
 ) {
     /**
-     * [alarm] with this outcome applied, or null when it's stale (an earlier ring than the one
-     * Room has now). An outcome for a LATER ring — one registered from the copy before unlock,
-     * after the previous one ended — first moves the alarm to that ring, then applies.
+     * [alarm] with this outcome applied, or null when it's stale.
+     *
+     * Normally the outcome must belong to the ring Room has now (same regular ring, and that ring
+     * not already over). Anything else is stale — including a row the user just changed after
+     * unlocking (a new time, skip, undo), which is saved without a ring before the outcomes run.
+     *
+     * [afterEndedInSameRun]: the previous outcome of this alarm, applied in this same run, ended
+     * its ring. Then an outcome for a LATER ring is the following ring registered from the copy
+     * before unlock: the alarm is first moved to that ring, then the outcome applies.
      */
-    fun applyTo(alarm: PrayerAlarm): PrayerAlarm? {
+    fun applyTo(alarm: PrayerAlarm, afterEndedInSameRun: Boolean = false): PrayerAlarm? {
         val regular = regularRingAt
         val current = alarm.nextRingAt
-        if (regular != null && current != null && regular < current) return null
-        val base = if (regular != null && (current == null || regular > current)) {
+        val laterRing = regular != null && (current == null || regular > current)
+        val base = if (afterEndedInSameRun && laterRing) {
             alarm.copy(
                 nextRingAt = regular,
                 nextRingPrayerEpochDay = regularRingPrayerEpochDay ?: alarm.nextRingPrayerEpochDay,
@@ -235,6 +241,8 @@ data class LockedOutcome(
                 ringingSince = null
             )
         } else {
+            if (regular != null && current != null && regular != current) return null
+            if (current == null && alarm.snoozedUntil == null) return null // no ring in progress
             alarm
         }
         return if (ended) {
