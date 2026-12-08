@@ -28,6 +28,8 @@ import javax.inject.Inject
  *       snoozing not allowed (default 3)
  *   adb shell am broadcast -n com.islamnotify/.alarm.debug.AlarmDebugReceiver --ez clear true
  *       deletes every alarm
+ *   adb shell am broadcast -n com.islamnotify/.alarm.debug.AlarmDebugReceiver --el disable 3
+ *       switches alarm 3 off (as the list's switch does)
  */
 @AndroidEntryPoint
 class AlarmDebugReceiver : BroadcastReceiver() {
@@ -45,6 +47,13 @@ class AlarmDebugReceiver : BroadcastReceiver() {
                         repository.delete(it.id)
                     }
                     Log.d(TAG, "cleared all alarms")
+                    return@launch
+                }
+                val disableId = intent.getLongExtra("disable", -1L)
+                if (disableId > 0) {
+                    repository.get(disableId)?.let { repository.save(it.copy(enabled = false)) }
+                    scheduler.reschedule(disableId)
+                    Log.d(TAG, "debug alarm $disableId switched off: ${repository.get(disableId)}")
                     return@launch
                 }
                 val maxSnoozes = intent.getIntExtra("maxSnoozes", 3)

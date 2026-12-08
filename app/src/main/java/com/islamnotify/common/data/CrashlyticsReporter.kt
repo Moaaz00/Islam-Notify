@@ -1,6 +1,9 @@
 package com.islamnotify.common.data
 
+import android.content.Context
+import androidx.core.os.UserManagerCompat
 import com.google.firebase.crashlytics.FirebaseCrashlytics
+import dagger.hilt.android.qualifiers.ApplicationContext
 import com.islamnotify.common.domain.CrashReporter
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -10,18 +13,23 @@ import javax.inject.Singleton
  * singleton, so this impl holds no state and is safe as an app-wide [Singleton].
  */
 @Singleton
-class CrashlyticsReporter @Inject constructor() : CrashReporter {
+class CrashlyticsReporter @Inject constructor(
+    @param:ApplicationContext private val context: Context
+) : CrashReporter {
 
     /**
-     * Null before Firebase is initialized: its init provider isn't direct-boot aware, so in a
-     * process started before the first unlock after a restart (an alarm ringing), getInstance()
-     * would throw. Reporting is simply skipped then.
+     * Null before the first unlock after a restart (an alarm can ring then): Crashlytics keeps
+     * its state in credential-protected storage, which can't be used yet. Reporting is skipped
+     * then. Also null if Firebase isn't initialized for any other reason.
      */
     private val crashlytics: FirebaseCrashlytics?
-        get() = try {
-            FirebaseCrashlytics.getInstance()
-        } catch (_: IllegalStateException) {
-            null
+        get() {
+            if (!UserManagerCompat.isUserUnlocked(context)) return null
+            return try {
+                FirebaseCrashlytics.getInstance()
+            } catch (_: IllegalStateException) {
+                null
+            }
         }
 
     override fun recordNonFatal(t: Throwable, vararg keys: Pair<String, Any?>) {

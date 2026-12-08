@@ -6,6 +6,7 @@ import androidx.core.content.edit
 import com.islamnotify.alarm.domain.AlarmKind
 import com.islamnotify.alarm.domain.AlarmSound
 import com.islamnotify.alarm.domain.PrayerAlarm
+import com.islamnotify.alarm.domain.endOfRing
 import com.islamnotify.prayer_times.domain.model.PrayerTypes
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.serialization.Serializable
@@ -42,9 +43,20 @@ class LockedBootStore internal constructor(private val storage: Storage) {
 
     fun ring(id: Long): LockedRing? = snapshot().rings.firstOrNull { it.id == id }
 
-    /** The ring of [alarm] registered at [at] (replaces any earlier copy of it). */
-    fun putRing(alarm: PrayerAlarm, at: Long) = update { s ->
-        s.copy(rings = s.rings.filterNot { it.id == alarm.id } + LockedRing.of(alarm, at))
+    /**
+     * The ring of [alarm] registered at [at] (replaces any earlier copy of it). [followingAt] is
+     * the regular ring after it, so a repeating alarm ended before unlock can still be set again.
+     */
+    fun putRing(alarm: PrayerAlarm, at: Long, followingAt: Long? = null) = update { s ->
+        s.copy(rings = s.rings.filterNot { it.id == alarm.id } + LockedRing.of(alarm, at, followingAt))
+    }
+
+    /** Keeps only the copies of [ids] (drops leftovers of deleted alarms). Returns the dropped ids. */
+    fun retainOnly(ids: Set<Long>): List<Long> = synchronized(lock) {
+        val s = load()
+        val dropped = s.rings.filter { it.id !in ids }.map { it.id }
+        if (dropped.isNotEmpty()) save(s.copy(rings = s.rings.filter { it.id in ids }))
+        dropped
     }
 
     fun removeRing(id: Long) = update { s -> s.copy(rings = s.rings.filterNot { it.id == id }) }
@@ -116,7 +128,9 @@ data class LockedRing(
     val snoozeCount: Int,
     val lastSnoozeMinutes: Int,
     /** The regular ring this belongs to (for matching outcomes after unlock). */
-    val regularRingAt: Long?
+    val regularRingAt: Long?,
+    /** The regular ring after [regularRingAt], if known. */
+    val followingAt: Long? = null
 ) {
     /** A [PrayerAlarm] good enough to ring (texts, sound, snooze rules); no prayer times needed. */
     fun toAlarm(): PrayerAlarm = PrayerAlarm(
@@ -138,8 +152,18 @@ data class LockedRing(
         nextRingAt = regularRingAt
     )
 
+    /**
+     * After this ring ended before unlock: the copy for the following regular ring, or null
+     * (one-time alarm, or the following ring isn't known or already past).
+     */
+    fun next(now: Long): LockedRing? {
+        val following = followingAt ?: return null
+        if (repeatDays == 0 || following <= now) return null
+        return copy(at = following, regularRingAt = following, followingAt = null, snoozeCount = 0)
+    }
+
     companion object {
-        fun of(alarm: PrayerAlarm, at: Long) = LockedRing(
+        fun of(alarm: PrayerAlarm, at: Long, followingAt: Long? = null) = LockedRing(
             id = alarm.id,
             at = at,
             kind = alarm.kind.name,
@@ -155,7 +179,8 @@ data class LockedRing(
             maxSnoozes = alarm.maxSnoozes,
             snoozeCount = alarm.snoozeCount,
             lastSnoozeMinutes = alarm.lastSnoozeMinutes,
-            regularRingAt = alarm.nextRingAt
+            regularRingAt = alarm.nextRingAt,
+            followingAt = followingAt
         )
     }
 }
@@ -171,4 +196,18 @@ data class LockedOutcome(
     val snoozeCount: Int = 0,
     /** True when it ended for good (stopped or missed). */
     val ended: Boolean = false
-)
+) {
+    /**
+     * [alarm] with this outcome applied, or null when the outcome is stale: it belongs to a
+     * different regular ring than the one Room has now (e.g. already handled after unlock).
+     */
+    fun applyTo(alarm: PrayerAlarm): PrayerAlarm? {
+        if (regularRingAt != null && alarm.nextRingAt != null && regularRingAt != alarm.nextRingAt) return null
+        if (alarm.nextRingAt == null && alarm.snoozedUntil == null) return null // its ring already ended
+        return if (ended) {
+            alarm.endOfRing()
+        } else {
+            alarm.copy(snoozedUntil = snoozedUntil, snoozeCount = snoozeCount, ringingSince = null)
+        }
+    }
+}

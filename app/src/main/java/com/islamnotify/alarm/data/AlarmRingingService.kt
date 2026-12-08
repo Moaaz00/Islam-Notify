@@ -294,10 +294,16 @@ class AlarmRingingService : Service() {
         val locked = isLocked()
         // Outcomes must be saved even if the service is being torn down meanwhile.
         withContext(NonCancellable) {
+            if (!locked) {
+                // A ring that started before unlock: first bring Room up to date with what
+                // happened before unlock, and use the prayer times that can be read now.
+                lockedScheduler.applyPendingLockedOutcomes()
+                if (source === NO_PRAYER_TIMES) source = prayerTimes.currentSource() ?: NO_PRAYER_TIMES
+            }
             for (ringing in state.alarms) {
                 if (locked) {
                     try {
-                        endLocked(ringing, outcome, state, now)
+                        endLocked(ringing, outcome, state, now) // releases the alarm itself
                     } catch (e: Exception) {
                         Log.e(TAG, "ending locked ring of ${ringing.id} failed", e)
                         crashReporter.recordNonFatal(e)
@@ -353,14 +359,13 @@ class AlarmRingingService : Service() {
     }
 
     /** Before unlock: no Room. The outcome goes to the device-protected copy, applied after unlock. */
-    private fun endLocked(alarm: PrayerAlarm, outcome: Outcome, state: AlarmRingingSession.State, now: ZonedDateTime) {
+    private suspend fun endLocked(alarm: PrayerAlarm, outcome: Outcome, state: AlarmRingingSession.State, now: ZonedDateTime) {
         val max = SnoozePolicy.maxMinutes(alarm, now, null)
         val minutes = when (outcome) {
             Outcome.SNOOZE -> SnoozePolicy.clamp(state.selectedSnoozeMinutes, max)
             Outcome.TIME_LIMIT -> SnoozePolicy.clamp(alarm.lastSnoozeMinutes, max)
             Outcome.STOP -> 0
         }
-        session.release(alarm.id)
         if (minutes > 0) {
             val snoozedUntil = now.toInstant().toEpochMilli() + minutes * 60_000L
             val snoozed = alarm.copy(
@@ -370,9 +375,11 @@ class AlarmRingingService : Service() {
                 lastSnoozeMinutes = if (outcome == Outcome.SNOOZE) minutes else alarm.lastSnoozeMinutes
             )
             lockedScheduler.snoozeLocked(snoozed, snoozedUntil)
+            session.release(alarm.id) // only after the copy is updated
             notifications.postSnoozed(snoozed, automatic = outcome == Outcome.TIME_LIMIT)
         } else {
-            lockedScheduler.endLocked(alarm)
+            lockedScheduler.endLocked(alarm.id)
+            session.release(alarm.id)
             if (outcome == Outcome.TIME_LIMIT) {
                 notifications.postMissed(alarm, alarm.ringingSince ?: now.toInstant().toEpochMilli())
             } else {

@@ -15,6 +15,7 @@ import android.os.VibratorManager
 import android.provider.Settings
 import android.util.Log
 import androidx.core.net.toUri
+import androidx.core.os.UserManagerCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -204,21 +205,33 @@ class AlarmAudio(
         }, RAMP_INTERVAL_MS)
     }
 
-    /** The chosen sound first, then safe fallbacks so something always plays. */
+    /**
+     * The chosen sound first, then safe fallbacks so something always plays. Each failing
+     * candidate costs ~3 s of silence, so the order matters:
+     * - before the first unlock after a restart, phone sounds can't be read at all: only the
+     *   app's own recordings are tried;
+     * - otherwise the actual default alarm tone comes before Settings' alias for it (the alias
+     *   fails to open in ExoPlayer on tested devices).
+     */
     private fun soundCandidates(sound: AlarmSound): List<Uri> {
-        val chosen = when (val resolved = if (sound is AlarmSound.Default) AlarmDefaults.DEFAULT_SOUND else sound) {
+        val appFallback = "android.resource://${context.packageName}/${R.raw.notify_sound}".toUri()
+        val resolved = if (sound is AlarmSound.Default) AlarmDefaults.DEFAULT_SOUND else sound
+        if (!UserManagerCompat.isUserUnlocked(context)) {
+            return listOfNotNull((resolved as? AlarmSound.AppRecording)?.let { rawUri(it.entryName) }, appFallback).distinct()
+        }
+        val actualDefault = RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_ALARM)
+        val chosen = when (resolved) {
             is AlarmSound.AppRecording -> rawUri(resolved.entryName)
-            is AlarmSound.DeviceTone -> resolved.uri.toUri()
+            is AlarmSound.DeviceTone ->
+                if (resolved.uri == AlarmDefaults.DEVICE_DEFAULT_ALARM_URI) actualDefault else resolved.uri.toUri()
             AlarmSound.Default -> null
         }
         return listOfNotNull(
             chosen,
-            // The system's alarm sound: served from SettingsProvider's own copy, so it plays even
-            // when the user's tone lives in storage this app may not read.
+            actualDefault,
             Settings.System.DEFAULT_ALARM_ALERT_URI,
-            RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_ALARM),
             // Last resort, always readable: one of the app's own sounds (never the phone ringtone).
-            "android.resource://${context.packageName}/${R.raw.notify_sound}".toUri()
+            appFallback
         ).distinct()
     }
 

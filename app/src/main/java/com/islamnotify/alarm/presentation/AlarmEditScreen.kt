@@ -61,6 +61,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -195,6 +196,7 @@ fun AlarmEditRoute(onClose: () -> Unit, viewModel: AlarmEditViewModel = hiltView
                         ) {
                             Text(
                                 AlarmDays.initial(context, day),
+                                modifier = Modifier.clearAndSetSemantics {}, // the circle says the full name
                                 fontSize = 13.sp,
                                 color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                             )

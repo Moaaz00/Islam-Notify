@@ -76,6 +76,84 @@ class LockedBootStoreTest {
         assertTrue(store.drainOutcomes().isEmpty())
     }
 
+    // ---------------------------------------------------------------- stop before unlock
+
+    private val zone = java.time.ZoneId.of("Africa/Cairo")
+    private fun ms(date: String, time: String) =
+        java.time.LocalDateTime.parse("${date}T$time").atZone(zone).toInstant().toEpochMilli()
+
+    /** A daily 07:30 alarm whose Tuesday ring is registered, Wednesday's known as the following one. */
+    private val daily = PrayerAlarm(
+        id = 9, kind = AlarmKind.FIXED, hour = 7, minute = 30, repeatDays = DayOfWeek.values().toSet(),
+        nextRingAt = ms("2026-01-13", "07:30")
+    )
+
+    @Test
+    fun `stop before unlock - recorded, next ring registered, applied at unlock without snooze or missed`() {
+        store.putRing(daily, at = daily.nextRingAt!!, followingAt = ms("2026-01-14", "07:30"))
+        val stoppedAt = ms("2026-01-13", "07:31")
+
+        // Before unlock (what AndroidAlarmScheduler.endLocked does): record it, register the next ring.
+        val ring = store.ring(9)!!
+        store.addOutcome(LockedOutcome(9, ring.regularRingAt, ended = true))
+        val next = ring.next(stoppedAt)!!
+        store.putRing(next.toAlarm(), next.at, next.followingAt)
+        assertEquals(ms("2026-01-14", "07:30"), store.ring(9)!!.at)
+
+        // After unlock: the outcome is applied to Room's row.
+        val outcome = store.drainOutcomes().single()
+        val applied = outcome.applyTo(daily)!!
+        assertNull(applied.snoozedUntil)
+        assertEquals(0, applied.snoozeCount)
+        assertNull(applied.nextRingAt)
+        assertTrue(applied.enabled) // repeating: stays on
+
+        // …so the scheduler reports nothing as missed and registers Wednesday, same as the copy.
+        val unlockAt = ms("2026-01-13", "07:40")
+        val check = com.islamnotify.alarm.domain.RingBookkeeping.check(applied, unlockAt)
+                as com.islamnotify.alarm.domain.RingBookkeeping.Check.Proceed
+        assertNull(check.missedAt)
+        val plan = com.islamnotify.alarm.domain.NextRingCalculator.next(
+            applied,
+            java.time.Instant.ofEpochMilli(unlockAt).atZone(zone),
+            com.islamnotify.alarm.domain.PrayerDaySource { null }
+        )!!
+        assertEquals(ms("2026-01-14", "07:30"), plan.ringAt.toInstant().toEpochMilli())
+    }
+
+    @Test
+    fun `one-time alarm stopped before unlock gets no next ring and is switched off at unlock`() {
+        val once = daily.copy(id = 10, repeatDays = emptySet())
+        store.putRing(once, at = once.nextRingAt!!, followingAt = null)
+        assertNull(store.ring(10)!!.next(ms("2026-01-13", "07:31")))
+        val applied = LockedOutcome(10, once.nextRingAt, ended = true).applyTo(once)!!
+        assertEquals(false, applied.enabled)
+    }
+
+    @Test
+    fun `snooze before unlock is applied as a snooze`() {
+        val applied = LockedOutcome(9, daily.nextRingAt, snoozedUntil = ms("2026-01-13", "07:40"), snoozeCount = 1)
+            .applyTo(daily)!!
+        assertEquals(ms("2026-01-13", "07:40"), applied.snoozedUntil)
+        assertEquals(1, applied.snoozeCount)
+    }
+
+    @Test
+    fun `a stale outcome (another regular ring) is ignored`() {
+        val moved = daily.copy(nextRingAt = ms("2026-01-14", "07:30"))
+        assertNull(LockedOutcome(9, daily.nextRingAt, ended = true).applyTo(moved))
+        // …and one whose ring already ended after unlock, too.
+        assertNull(LockedOutcome(9, daily.nextRingAt, ended = true).applyTo(daily.copy(nextRingAt = null)))
+    }
+
+    @Test
+    fun `leftover copies of deleted alarms are dropped`() {
+        store.putRing(daily, at = 1L)
+        store.putRing(daily.copy(id = 11), at = 2L)
+        assertEquals(listOf(11L), store.retainOnly(setOf(9L)))
+        assertEquals(listOf(9L), store.snapshot().rings.map { it.id })
+    }
+
     @Test
     fun `unreadable data starts empty instead of crashing`() {
         storage.value = "{not json"

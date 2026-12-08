@@ -187,14 +187,19 @@ class AlarmEditViewModel @Inject constructor(
      * Only cosmetic changes (name, sound, …) keep an active snooze or "skip next time".
      */
     private fun toSave(draft: PrayerAlarm, isNew: Boolean): PrayerAlarm {
-        val original = initialDraft
-        val sameTiming = original != null && !isNew && original.enabled &&
-            original.kind == draft.kind && original.prayer == draft.prayer &&
-            original.offsetMinutes == draft.offsetMinutes && original.hour == draft.hour &&
-            original.minute == draft.minute && original.repeatDays == draft.repeatDays
-        val base = if (sameTiming) draft else draft.freshStart()
+        val base = if (isCosmeticEdit(draft, isNew)) draft else draft.freshStart()
         return base.copy(name = base.name.trim(), nameIsCustom = base.name.isNotBlank())
     }
+
+    /** True when nothing that decides when it rings changed (and it was already on). */
+    private fun isCosmeticEdit(draft: PrayerAlarm, isNew: Boolean): Boolean {
+        val original = initialDraft ?: return false
+        return !isNew && original.enabled && sameTiming(original, draft)
+    }
+
+    private fun sameTiming(a: PrayerAlarm, b: PrayerAlarm) =
+        a.kind == b.kind && a.prayer == b.prayer && a.offsetMinutes == b.offsetMinutes &&
+            a.hour == b.hour && a.minute == b.minute && a.repeatDays == b.repeatDays
 
     /** Saves, schedules, reports the next ring to the Alarms tab, then emits [Event.SAVED]. */
     fun save() {
@@ -206,7 +211,18 @@ class AlarmEditViewModel @Inject constructor(
         }
         _state.update { it.copy(saving = true) }
         viewModelScope.launch {
-            val toSave = toSave(s.draft, s.isNew)
+            var toSave = toSave(s.draft, s.isNew)
+            if (isCosmeticEdit(s.draft, s.isNew)) {
+                // Only the user's fields go onto the CURRENT row, so ring state that changed while
+                // the screen was open (a ring, a snooze) isn't overwritten with the old copy.
+                val current = repository.get(toSave.id)
+                if (current != null && current.enabled && sameTiming(current, toSave)) {
+                    toSave = current.copy(
+                        name = toSave.name, nameIsCustom = toSave.nameIsCustom, sound = toSave.sound,
+                        vibrate = toSave.vibrate, gentleStart = toSave.gentleStart, maxSnoozes = toSave.maxSnoozes
+                    )
+                }
+            }
             val id = repository.save(toSave)
             if (toSave.snoozedUntil == null) notifications.cancelStatus(id) // a timing edit ends a snooze
             scheduler.reschedule(id)
@@ -222,8 +238,9 @@ class AlarmEditViewModel @Inject constructor(
             return
         }
         viewModelScope.launch {
-            scheduler.cancel(id)
+            // Row first: a reschedule running meanwhile then finds nothing to register.
             repository.delete(id)
+            scheduler.cancel(id)
             _events.send(Event.DELETED)
         }
     }

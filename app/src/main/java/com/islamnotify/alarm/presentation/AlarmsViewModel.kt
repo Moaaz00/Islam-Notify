@@ -184,8 +184,9 @@ class AlarmsViewModel @Inject constructor(
 
     fun delete(alarm: PrayerAlarm) = viewModelScope.launch {
         stopIfRinging(alarm.id)
-        scheduler.cancel(alarm.id)
+        // Row first: a reschedule running meanwhile then finds nothing to register.
         repository.delete(alarm.id)
+        scheduler.cancel(alarm.id)
         _message.value = Message.Deleted(alarm)
     }
 

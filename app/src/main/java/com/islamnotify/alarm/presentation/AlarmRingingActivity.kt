@@ -7,7 +7,10 @@ import android.view.WindowManager
 import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.appcompat.app.AppCompatActivity
+import android.content.Context
+import android.content.res.Configuration
+import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -26,10 +29,28 @@ import javax.inject.Inject
  * ignores Back. Volume keys snooze (or do nothing when snoozing isn't possible), so a pocket press
  * can never stop the alarm. Closes itself when the ring ends.
  *
- * An AppCompatActivity so the in-app language (AppCompat per-app locales) applies on old Androids.
+ * A plain ComponentActivity, not AppCompat: it can run before the first unlock after a restart,
+ * when AppCompat's locale storage (a file in credential-protected storage) can't be read and
+ * would leave the app's language wrong for the whole process. The in-app language is applied by
+ * hand instead (Android 13+ does it for every activity anyway).
  */
 @AndroidEntryPoint
-class AlarmRingingActivity : AppCompatActivity() {
+class AlarmRingingActivity : ComponentActivity() {
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(withAppLanguage(newBase))
+    }
+
+    /** Below Android 13: the in-app language AppCompat already knows in this process, if any (no I/O). */
+    private fun withAppLanguage(base: Context): Context {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return base
+        val locale = AppCompatDelegate.getApplicationLocales()[0] ?: return base
+        val config = Configuration(base.resources.configuration).apply {
+            setLocale(locale)
+            setLayoutDirection(locale)
+        }
+        return base.createConfigurationContext(config)
+    }
 
     @Inject lateinit var session: AlarmRingingSession
 
