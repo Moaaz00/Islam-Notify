@@ -9,7 +9,9 @@ import com.islamnotify.alarm.data.AlarmScheduleListener
 import com.islamnotify.alarm.data.AndroidAlarmScheduler
 import com.islamnotify.alarm.domain.AlarmRepository
 import com.islamnotify.alarm.domain.AlarmScheduler
+import com.islamnotify.alarm.presentation.AlarmsDeepLinkHandler
 import com.islamnotify.common.domain.PrayerScheduleListener
+import com.islamnotify.common.navigation.DeepLinkHandler
 import dagger.Binds
 import dagger.multibindings.IntoSet
 import dagger.Module
@@ -49,4 +51,9 @@ abstract class AlarmBindingsModule {
     @Binds
     @IntoSet
     abstract fun bindAlarmScheduleListener(impl: AlarmScheduleListener): PrayerScheduleListener
+
+    /** Notification taps / the system's "next alarm" open the Alarms tab. */
+    @Binds
+    @IntoSet
+    abstract fun bindAlarmsDeepLinkHandler(impl: AlarmsDeepLinkHandler): DeepLinkHandler
 }

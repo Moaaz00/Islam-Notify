@@ -69,7 +69,8 @@ class AlarmNotifications @Inject constructor(
         REQUEST_CODE_SHARED,
         Intent(context, MainActivity::class.java)
             .setAction(ACTION_OPEN_ALARMS)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            // SINGLE_TOP: an open app gets onNewIntent instead of being recreated.
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
 

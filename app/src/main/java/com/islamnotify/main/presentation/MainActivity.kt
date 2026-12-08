@@ -72,8 +72,10 @@ import com.islamnotify.main.domain.MainPreferencesRepository
 import com.islamnotify.settings.presentation.SettingsViewModel
 import com.islamnotify.sounds.domain.SoundStates
 import com.islamnotify.ui.theme.AppThemeTypes
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import com.islamnotify.common.navigation.DeepLinkHandler
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -84,6 +86,13 @@ class MainActivity : AppCompatActivity() {
 
     @Inject
     lateinit var mainPreferencesRepository: MainPreferencesRepository
+
+    /** Each feature's deep links (see DeepLinkHandler); used only after the intro check. */
+    @Inject
+    lateinit var deepLinkHandlers: Set<@JvmSuppressWildcards DeepLinkHandler>
+
+    /** A deep-link route waiting for NavigationRoot to open it (consumed once). */
+    private val pendingRoute = MutableStateFlow<Any?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -97,6 +106,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         enableEdgeToEdge()
+        // Only on a fresh start: a rotation or process restore must not open the link again.
+        if (savedInstanceState == null) handleDeepLink(intent)
 //        viewModel.startThemeState()
 //        runBlocking {
 //            viewModel.loadInitialData()
@@ -123,7 +134,10 @@ class MainActivity : AppCompatActivity() {
             val themeConfig = settingsViewModel.preferencesConfig.collectAsState(initialTheme)
             IslamNotifyTheme(themeType = themeConfig.value?.theme?: initialTheme.theme) {
 
-                NavigationRoot()
+                NavigationRoot(
+                    pendingRoute = pendingRoute,
+                    onRouteConsumed = { pendingRoute.value = null }
+                )
 //                MainScreenContent(
 //                    viewModel = viewModel,
 //                    uiState = uiState,
@@ -152,7 +166,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // A notification tapped while the app is already open.
+        setIntent(intent)
+        handleDeepLink(intent)
+    }
 
+    private fun handleDeepLink(intent: Intent?) {
+        if (intent == null) return
+        // Reopened from Recents: the original link was already handled.
+        if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
+        val route = deepLinkHandlers.firstNotNullOfOrNull { it.routeFor(intent) } ?: return
+        pendingRoute.value = route
+        intent.action = null // consumed
+    }
 
 }
 

@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,11 +31,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,7 +61,16 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.dialog
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import com.islamnotify.alarm.presentation.AlarmsRoute
+import com.islamnotify.common.navigation.AppBottomBar
+import com.islamnotify.common.navigation.BottomTab
+import com.islamnotify.common.navigation.isTabRoot
+import com.islamnotify.common.navigation.navigateToTab
+import com.islamnotify.common.navigation.placeholderTabs
 import com.islamnotify.main.presentation.MainScreenContent
 import com.islamnotify.main.presentation.MainViewModel
 import com.islamnotify.settings.presentation.Manrope
@@ -84,14 +97,56 @@ import com.islamnotify.events.domain.EventFlags
 import com.islamnotify.events.domain.EventsPreferenceKeys
 import com.islamnotify.prayer_times.domain.model.PrayerConfig
 
+/**
+ * @param pendingRoute a deep-link route MainActivity resolved from its Intent (see
+ *   [com.islamnotify.common.navigation.DeepLinkHandler]); opened once, then [onRouteConsumed].
+ */
 @Composable
-fun NavigationRoot() {
+fun NavigationRoot(
+    pendingRoute: StateFlow<Any?> = MutableStateFlow(null),
+    onRouteConsumed: () -> Unit = {}
+) {
 
     val navController = rememberNavController()
 
+    // ===== Bottom navigation (Home · Alarms · Calendar · Athkar) =====
+    val navContext = LocalContext.current
+    val tabs = remember { BottomTab.visible(navContext) }
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentDestination = backStackEntry?.destination
+    val graphReady = backStackEntry != null
+
+    // Deep links (notification taps, the system's "next alarm"), opened once the graph exists.
+    val pending by pendingRoute.collectAsState()
+    LaunchedEffect(pending, graphReady) {
+        val route = pending ?: return@LaunchedEffect
+        if (!graphReady) return@LaunchedEffect
+        val tab = BottomTab.forRoute(route)
+        when {
+            tab == null -> navController.navigate(route)
+            tab in tabs -> navController.navigateToTab(tab)
+            else -> Unit // a tab hidden in this build (unfinished feature): ignore the link
+        }
+        onRouteConsumed()
+    }
+
+    Scaffold(
+        // Screens keep handling their own system-bar insets; the Scaffold only adds the bar.
+        contentWindowInsets = WindowInsets(0),
+        bottomBar = {
+            if (currentDestination.isTabRoot(tabs)) {
+                AppBottomBar(tabs, currentDestination) { navController.navigateToTab(it) }
+            }
+        }
+    ) { innerPadding ->
     NavHost(
         navController = navController,
         startDestination = Screen.Main, // Use the object/class
+        // The bar's height (it already includes the navigation-bar inset) is consumed here, so a
+        // screen's own navigationBarsPadding() doesn't add the same gap a second time.
+        modifier = Modifier
+            .padding(innerPadding)
+            .consumeWindowInsets(innerPadding),
         enterTransition = {
             slideIntoContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.Start,
@@ -461,8 +516,14 @@ fun NavigationRoot() {
         }
 
 
+        // ===== Prayer Alarms =====
+        composable<Screen.Alarms> {
+            AlarmsRoute()
+        }
 
-
+        // Calendar / Athkar tabs until those features plug in (see BottomTabs.kt).
+        placeholderTabs()
+    }
     }
 }
 
