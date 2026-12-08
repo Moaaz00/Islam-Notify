@@ -237,16 +237,25 @@ private fun StepButton(iconRes: Int, description: String, enabled: Boolean, onCl
 private fun NoSnoozeMessage(state: AlarmRingingSession.State, now: ZonedDateTime) {
     val context = LocalContext.current
     val info = state.info
-    val text = if (state.snoozesLeft > 0 && info != null && info.kind != RingInfo.Kind.STARTS) {
-        // Blocked by the end of the prayer's time.
-        val prayer = if (info.kind == RingInfo.Kind.SUNRISE) PrayerTypes.FAJR else info.prayer
-        stringResource(
-            R.string.alarm_snooze_blocked_deadline,
-            AlarmText.prayerName(context, prayer),
-            AlarmText.duration(context, Duration.between(now, info.target).toMinutes().coerceAtLeast(0))
-        )
-    } else {
-        stringResource(R.string.alarm_no_snoozes_left)
+    val blockedByPrayerEnd = state.snoozesLeft > 0 && state.alarms.any { it.maxSnoozes > it.snoozeCount }
+    val text = when {
+        !blockedByPrayerEnd -> stringResource(R.string.alarm_no_snoozes_left)
+        // Ending soon: say how long is left.
+        info != null && info.kind != RingInfo.Kind.STARTS -> {
+            val prayer = if (info.kind == RingInfo.Kind.SUNRISE) PrayerTypes.FAJR else info.prayer
+            stringResource(
+                R.string.alarm_snooze_blocked_deadline,
+                AlarmText.prayerName(context, prayer),
+                AlarmText.duration(context, Duration.between(now, info.target).toMinutes().coerceAtLeast(0))
+            )
+        }
+        // The prayer's time already ended during the ring.
+        else -> {
+            val alarm = state.alarms.first()
+            val prayer = com.islamnotify.alarm.domain.PrayerWindow.mainPrayerOf(alarm.prayer)
+                .let { if (it == PrayerTypes.SUNRISE) PrayerTypes.FAJR else it }
+            stringResource(R.string.alarm_snooze_blocked_ended, AlarmText.prayerName(context, prayer))
+        }
     }
     Surface(shape = RoundedCornerShape(14.dp), color = Color.Black.copy(alpha = 0.18f), modifier = Modifier.fillMaxWidth()) {
         Text(

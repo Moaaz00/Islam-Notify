@@ -21,6 +21,7 @@ import com.islamnotify.alarm.domain.endOfRing
 import com.islamnotify.common.domain.CrashReporter
 import com.islamnotify.sounds.data.SoundsMediaService
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -82,6 +83,7 @@ class AlarmRingingService : Service() {
     private var notificationJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var source: PrayerDaySource = NO_PRAYER_TIMES
+    private var timeLimitGeneration = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -112,7 +114,20 @@ class AlarmRingingService : Service() {
                 pendingStarts.incrementAndGet()
                 scope.launch {
                     try {
-                        mutex.withLock { addAlarm(id) }
+                        mutex.withLock {
+                            try {
+                                addAlarm(id)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                // Don't leave it stuck as "ringing" with nothing registered.
+                                Log.e(TAG, "starting the ring of $id failed", e)
+                                crashReporter.recordNonFatal(e)
+                                if (session.state.value?.ids?.contains(id) != true) {
+                                    withContext(NonCancellable) { scheduler.reportRingFailed(id) }
+                                }
+                            }
+                        }
                     } finally {
                         pendingStarts.decrementAndGet()
                         stopIfIdle()
@@ -212,10 +227,16 @@ class AlarmRingingService : Service() {
 
     private fun restartTimeLimit() {
         timeLimitJob?.cancel()
+        // A limit that already fired may be queued behind the mutex; the generation makes sure only
+        // the latest limit can end the ring (e.g. not one an alarm that just joined restarted).
+        val generation = ++timeLimitGeneration
+        renewWakeLock() // a joined ring lasts longer than the first wake-lock timeout
         timeLimitJob = scope.launch {
             delay(AlarmDefaults.RING_MINUTES * 60_000L)
             // A separate job: endRing cancels timeLimitJob, which must not be the job running it.
-            scope.launch { mutex.withLock { endRing(Outcome.TIME_LIMIT) } }
+            scope.launch {
+                mutex.withLock { if (generation == timeLimitGeneration) endRing(Outcome.TIME_LIMIT) }
+            }
         }
     }
 
@@ -311,12 +332,16 @@ class AlarmRingingService : Service() {
 
     private fun stopRingingEffects() {
         timeLimitJob?.cancel()
+        timeLimitGeneration++
         refreshJob?.cancel()
         notificationJob?.cancel()
         audio?.stop()
         audio = null
-        wakeLock?.let { if (it.isHeld) it.release() }
-        wakeLock = null
+        // Kept while a new ring is about to start (it took the lock in onStartCommand).
+        if (pendingStarts.get() == 0) {
+            wakeLock?.let { if (it.isHeld) it.release() }
+            wakeLock = null
+        }
     }
 
     private fun stopRinging() {
@@ -335,9 +360,19 @@ class AlarmRingingService : Service() {
 
     private fun ensureWakeLock() {
         if (wakeLock?.isHeld == true) return
+        renewWakeLock()
+    }
+
+    /** A fresh lock with a full ring's timeout (the old one, if any, is released). */
+    private fun renewWakeLock() {
+        val old = wakeLock
         wakeLock = (getSystemService(POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG)
-            .apply { acquire((AlarmDefaults.RING_MINUTES + 1) * 60_000L) }
+            .apply {
+                setReferenceCounted(false)
+                acquire((AlarmDefaults.RING_MINUTES + 1) * 60_000L)
+            }
+        old?.let { if (it.isHeld) it.release() }
     }
 
     override fun onDestroy() {
