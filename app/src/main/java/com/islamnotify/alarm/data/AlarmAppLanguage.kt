@@ -78,7 +78,7 @@ object AlarmAppLanguage {
         }.getOrNull()
     }
 
-    /** Android 13+, once unlocked: refreshes the copy from the system's setting (call off the main thread). */
+    /** Android 13+, once unlocked: refreshes the copy from the system's setting (cheap: a system call, a write only on change). */
     fun refreshFromSystem(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !UserManagerCompat.isUserUnlocked(context)) return
         platformTags(context)?.let { store(context, it) }

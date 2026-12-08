@@ -68,7 +68,9 @@ class AndroidAlarmScheduler @Inject constructor(
         if (isLocked()) return@withLock // LockedBootReceiver handles that state
         applyLockedOutcomes()
         // Android 13+: picks up a language changed in the phone's settings without opening the app.
-        AlarmAppLanguage.refreshFromSystem(context)
+        // Best effort: must never keep the alarms below from being registered.
+        runCatching { AlarmAppLanguage.refreshFromSystem(context) }
+            .onFailure { Log.w(TAG, "refreshing the app language copy failed", it) }
         val source = prayerTimes.currentSource()
         val alarms = repository.getAll()
         Log.d(TAG, "rescheduleAll(afterBoot=$afterBoot): ${alarms.size} alarm(s), prayer times ${if (source == null) "unavailable" else "ok"}")
