@@ -76,6 +76,9 @@
     <string name="athkar_list_name">List name</string>
     <string name="athkar_create">Create</string>
     <string name="athkar_confirm">Confirm</string>
+    <string name="athkar_removed">Removed from the list</string>
+    <string name="athkar_undo">Undo</string>
+    <string name="athkar_in_list">Already in this list</string>
     <string name="athkar_no_section">Other</string>
 
     <!-- Settings -->

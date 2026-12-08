@@ -159,6 +159,15 @@ interface AthkarDao {
     @Query("DELETE FROM progress WHERE itemId = :itemId AND sessionKey = :sessionKey")
     suspend fun deleteProgress(itemId: Long, sessionKey: String)
 
+    @Query("SELECT * FROM progress WHERE itemId = :itemId")
+    suspend fun getProgressOfItem(itemId: Long): List<ProgressEntity>
+
+    @Insert
+    suspend fun insertProgress(rows: List<ProgressEntity>)
+
+    @Query("DELETE FROM progress WHERE listId = :listId AND (sessionKey = :date OR sessionKey LIKE :date || '#%')")
+    suspend fun deleteDay(listId: Long, date: String)
+
     @Query("DELETE FROM progress WHERE listId = :listId AND sessionKey = :sessionKey")
     suspend fun deleteSession(listId: Long, sessionKey: String)
 

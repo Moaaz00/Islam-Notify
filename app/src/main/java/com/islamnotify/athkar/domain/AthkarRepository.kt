@@ -32,6 +32,9 @@ interface AthkarRepository {
     /** Clears one session of one list (for the after-prayer list: the current prayer only). */
     suspend fun resetSession(listId: Long, sessionKey: String)
 
+    /** Clears every session of one list on [date] (all five prayers for the after-prayer list). */
+    suspend fun resetDay(listId: Long, date: LocalDate)
+
     /** Deletes progress of athkar days before [keepFrom]. */
     suspend fun pruneProgress(keepFrom: LocalDate)
 
@@ -48,6 +51,9 @@ interface AthkarRepository {
 
     suspend fun setTarget(itemId: Long, target: Int)
     suspend fun deleteItem(itemId: Long)
+
+    /** Puts back the item most recently removed by [deleteItem] (with its counts), if it was [itemId]. */
+    suspend fun undoDelete(itemId: Long)
 
     /** Adds a built-in dhikr (as it appears in [sourceListKey]) to the end of [sectionKey]. */
     suspend fun addBuiltIn(listId: Long, sourceListKey: String, dhikrId: String, sectionKey: String?)

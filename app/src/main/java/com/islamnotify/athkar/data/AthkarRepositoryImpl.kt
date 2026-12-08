@@ -29,6 +29,9 @@ class AthkarRepositoryImpl @Inject constructor(
 
     private val dao = database.dao()
     private val seedMutex = Mutex()
+
+    /** The last item removed from the edit screen, kept in memory for its Undo. */
+    @Volatile private var lastDeleted: Pair<ItemEntity, List<ProgressEntity>>? = null
     @Volatile private var seeded = false
 
     override suspend fun content(): AthkarContent = contentLoader.get()
@@ -99,6 +102,9 @@ class AthkarRepositoryImpl @Inject constructor(
     override suspend fun resetSession(listId: Long, sessionKey: String) =
         dao.deleteSession(listId, sessionKey)
 
+    override suspend fun resetDay(listId: Long, date: LocalDate) =
+        dao.deleteDay(listId, date.toString())
+
     override suspend fun pruneProgress(keepFrom: LocalDate) =
         dao.deleteProgressBefore(keepFrom.toString())
 
@@ -126,7 +132,24 @@ class AthkarRepositoryImpl @Inject constructor(
     override suspend fun setTarget(itemId: Long, target: Int) =
         dao.updateTarget(itemId, target.coerceIn(1, MAX_TARGET))
 
-    override suspend fun deleteItem(itemId: Long) = dao.deleteItem(itemId)
+    override suspend fun deleteItem(itemId: Long) {
+        database.withTransaction {
+            val item = dao.getItem(itemId) ?: return@withTransaction
+            lastDeleted = item to dao.getProgressOfItem(itemId)
+            dao.deleteItem(itemId)
+        }
+    }
+
+    override suspend fun undoDelete(itemId: Long) {
+        val (item, progress) = lastDeleted?.takeIf { it.first.id == itemId } ?: return
+        lastDeleted = null
+        database.withTransaction {
+            // The list may have been deleted (or restored to default) since.
+            if (dao.getList(item.listId) == null || dao.getItem(item.id) != null) return@withTransaction
+            dao.insertItem(item)
+            dao.insertProgress(progress)
+        }
+    }
 
     override suspend fun addBuiltIn(listId: Long, sourceListKey: String, dhikrId: String, sectionKey: String?) {
         val builtIn = contentLoader.get().item(sourceListKey, dhikrId) ?: return

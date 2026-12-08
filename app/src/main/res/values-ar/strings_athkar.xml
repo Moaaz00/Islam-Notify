@@ -79,6 +79,9 @@
     <string name="athkar_list_name">اسم القائمة</string>
     <string name="athkar_create">إنشاء</string>
     <string name="athkar_confirm">تأكيد</string>
+    <string name="athkar_removed">حُذف من القائمة</string>
+    <string name="athkar_undo">تراجع</string>
+    <string name="athkar_in_list">موجود في هذه القائمة</string>
     <string name="athkar_no_section">أخرى</string>
 
     <!-- Settings -->
