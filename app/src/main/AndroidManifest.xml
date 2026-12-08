@@ -11,6 +11,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Declared explicitly (it was only merged in from WorkManager): BootReceiver and the alarms'
+         LockedBootReceiver depend on it. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Prayer Alarms: exact alarms on Android 12/12L (USE_EXACT_ALARM covers 13+), and showing the
          ringing screen over the lock screen. -->
     <uses-permission
