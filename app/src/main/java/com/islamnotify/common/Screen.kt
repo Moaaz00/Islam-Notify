@@ -20,4 +20,7 @@ object Screen {
         val kind: String = "PRAYER",
         val preset: String? = null
     )
+
+    // ===== Calendar =====
+    @Keep @Serializable data object Calendar
 }

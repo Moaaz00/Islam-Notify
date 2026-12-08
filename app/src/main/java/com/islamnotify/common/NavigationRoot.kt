@@ -74,6 +74,7 @@ import com.islamnotify.common.navigation.isTabRoot
 import com.islamnotify.common.navigation.navigateToTab
 import com.islamnotify.common.navigation.openTabFromLink
 import com.islamnotify.common.navigation.placeholderTabs
+import com.islamnotify.calendar.presentation.CalendarRoute
 import com.islamnotify.main.presentation.MainScreenContent
 import com.islamnotify.main.presentation.MainViewModel
 import com.islamnotify.settings.presentation.Manrope
@@ -232,8 +233,16 @@ fun NavigationRoot(
                 onRefresh = { viewModel.refreshData() },
                 onSettingsClick = {
                     navController.navigate(Screen.Settings)
+                },
+                onCalendarClick = {
+                    navController.navigate(Screen.Calendar)
                 }
             )
+        }
+
+        // A pushed screen for now; it becomes a bottom-navigation tab (onBack = null) later.
+        composable<Screen.Calendar> {
+            CalendarRoute(onBack = { navController.popBackStack() })
         }
 
         composable<Screen.Settings> {

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Calendar feature strings (kept apart from strings.xml to avoid merge conflicts). -->
+<resources>
+    <string name="calendar_title">التقويم</string>
+    <string name="calendar_today">اليوم</string>
+    <string name="calendar_mode_hijri">هجري</string>
+    <string name="calendar_mode_gregorian">ميلادي</string>
+    <string name="calendar_previous_month">الشهر السابق</string>
+    <string name="calendar_next_month">الشهر التالي</string>
+    <string name="calendar_open">فتح التقويم</string>
+    <string name="calendar_back">رجوع</string>
+    <string name="calendar_no_location">مواقيت الصلاة تحتاج إلى موقعك. افتح الشاشة الرئيسية مرة واحدة لتحديده.</string>
+    <string name="calendar_prayer_error">تعذّر حساب مواقيت الصلاة لهذا اليوم.</string>
+</resources>

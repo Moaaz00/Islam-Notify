@@ -126,7 +126,8 @@ fun MainScreenContent(
     date: String,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
-    onSettingsClick: () -> Unit
+    onSettingsClick: () -> Unit,
+    onCalendarClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
 //    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -224,6 +225,7 @@ fun MainScreenContent(
                     onSettingsClick()
                     /*scope.launch { drawerState.open() }*/
                 },
+                onCalendarClick = onCalendarClick,
                 modifier = Modifier.wrapContentHeight()
             )
 
@@ -267,6 +269,7 @@ fun HeaderSection(
     locationName: String,
     nextPrayerName: String,
     onMenuClick: () -> Unit,
+    onCalendarClick: () -> Unit,
     nextPrayerTime: String,
     countDown: CountDownDataModel,
     modifier: Modifier = Modifier
@@ -373,6 +376,19 @@ fun HeaderSection(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp) // Space between the two buttons
                 ) {
+                    // Calendar button: temporary entry until the bottom navigation bar exists.
+                    IconButton(
+                        onClick = { onCalendarClick() },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_drawer_calendar),
+                            contentDescription = stringResource(R.string.calendar_open),
+                            tint = ExtendedTheme.colors.onHeader,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
                     // Settings Button (placed at the absolute end)
                     IconButton(
                         onClick = { onMenuClick() },
@@ -880,6 +896,10 @@ fun getIconForType(type: PrayerTypes): Int {
     }
 }
 
+
+/** The main screen's next-prayer highlight rule, shared with the calendar's day panel. */
+internal fun isPrayerCardActive(cardPrayerType: PrayerTypes, nextPrayerType: PrayerTypes): Boolean =
+    isActive(cardPrayerType, nextPrayerType)
 
 private fun isActive(cardPrayerType: PrayerTypes, nextPrayerType: PrayerTypes): Boolean {
     return when (cardPrayerType) {
