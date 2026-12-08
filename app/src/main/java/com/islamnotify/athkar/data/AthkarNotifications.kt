@@ -49,7 +49,7 @@ class AthkarNotifications @Inject constructor(
     }
 
     /** Posts the reminder; tapping it opens [listId] on top of whatever screen is open. */
-    fun show(kind: ReminderKind, listId: Long, listNameAr: String, listNameEn: String) {
+    fun show(kind: ReminderKind, listId: Long, listNameAr: String, listNameEn: String, itemCount: Int) {
         if (!canPost()) return
         ensureChannel()
         val localized = context.getLocalizedContext()
@@ -65,10 +65,14 @@ class AthkarNotifications @Inject constructor(
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val text = localized.getString(
-            when (kind) {
-                ReminderKind.MORNING -> R.string.athkar_notification_morning
-                ReminderKind.EVENING -> R.string.athkar_notification_evening
-            }
+            R.string.athkar_status_with_reminder,
+            localized.getString(
+                when (kind) {
+                    ReminderKind.MORNING -> R.string.athkar_notification_morning
+                    ReminderKind.EVENING -> R.string.athkar_notification_evening
+                }
+            ),
+            localized.resources.getQuantityString(R.plurals.athkar_items, itemCount, itemCount)
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.notification_icon)

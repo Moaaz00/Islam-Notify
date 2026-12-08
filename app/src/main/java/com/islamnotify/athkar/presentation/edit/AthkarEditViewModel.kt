@@ -100,6 +100,8 @@ class AthkarEditViewModel @Inject constructor(
 
     fun setTarget(item: ListItem, target: Int) = launch { repository.setTarget(item.id, target) }
 
+    fun stepTarget(item: ListItem, delta: Int) = launch { repository.changeTarget(item.id, delta) }
+
     fun delete(item: ListItem) = launch { repository.deleteItem(item.id) }
 
     fun undoDelete(item: ListItem) = launch { repository.undoDelete(item.id) }

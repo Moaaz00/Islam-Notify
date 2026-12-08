@@ -129,6 +129,9 @@ interface AthkarDao {
     @Query("UPDATE items SET position = :position, sectionKey = :sectionKey WHERE id = :id AND listId = :listId")
     suspend fun updatePlacement(id: Long, listId: Long, position: Int, sectionKey: String?)
 
+    @Query("UPDATE items SET target = MIN(MAX(target + :delta, 1), :max) WHERE id = :id")
+    suspend fun adjustTarget(id: Long, delta: Int, max: Int)
+
     @Query("UPDATE items SET target = :target WHERE id = :id")
     suspend fun updateTarget(id: Long, target: Int)
 

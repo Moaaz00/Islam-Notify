@@ -102,8 +102,10 @@ class AthkarRepositoryImpl @Inject constructor(
     override suspend fun resetSession(listId: Long, sessionKey: String) =
         dao.deleteSession(listId, sessionKey)
 
-    override suspend fun resetDay(listId: Long, date: LocalDate) =
+    override suspend fun resetDay(listId: Long, date: LocalDate) {
+        forgetUndo(listId)
         dao.deleteDay(listId, date.toString())
+    }
 
     override suspend fun pruneProgress(keepFrom: LocalDate) =
         dao.deleteProgressBefore(keepFrom.toString())
@@ -122,6 +124,7 @@ class AthkarRepositoryImpl @Inject constructor(
     override suspend fun deleteList(listId: Long) = dao.deleteCustomList(listId)
 
     override suspend fun saveOrder(listId: Long, order: List<Pair<Long, String?>>) {
+        forgetUndo(listId)
         database.withTransaction {
             order.forEachIndexed { index, (itemId, section) ->
                 dao.updatePlacement(itemId, listId, index, section)
@@ -131,6 +134,14 @@ class AthkarRepositoryImpl @Inject constructor(
 
     override suspend fun setTarget(itemId: Long, target: Int) =
         dao.updateTarget(itemId, target.coerceIn(1, MAX_TARGET))
+
+    override suspend fun changeTarget(itemId: Long, delta: Int) =
+        dao.adjustTarget(itemId, delta, MAX_TARGET)
+
+    /** Undo only applies right after the delete: a later change to the list makes it unsafe. */
+    private fun forgetUndo(listId: Long) {
+        if (lastDeleted?.first?.listId == listId) lastDeleted = null
+    }
 
     override suspend fun deleteItem(itemId: Long) {
         database.withTransaction {
@@ -209,6 +220,7 @@ class AthkarRepositoryImpl @Inject constructor(
     }
 
     override suspend fun restoreDefault(listId: Long) {
+        forgetUndo(listId)
         val list = dao.getList(listId) ?: return
         val builtIn = list.builtInKey?.let { contentLoader.get().list(it) } ?: return
         database.withTransaction {

@@ -101,7 +101,7 @@ fun AthkarHomeScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(state.builtIn, key = { it.list.id }) { row ->
-                                ListCard(row) { onOpenList(row.list.id) }
+                                ListCard(row, state.hasPrayerTimes) { onOpenList(row.list.id) }
                             }
                             if (state.custom.isNotEmpty()) {
                                 item(key = "caption") {
@@ -115,7 +115,7 @@ fun AthkarHomeScreen(
                                     )
                                 }
                                 items(state.custom, key = { it.list.id }) { row ->
-                                    ListCard(row) { onOpenList(row.list.id) }
+                                    ListCard(row, state.hasPrayerTimes) { onOpenList(row.list.id) }
                                 }
                             }
                             // Zero under the app's bottom bar, which already consumes these insets.
@@ -176,7 +176,7 @@ private fun HomeHeader(onAdd: () -> Unit, onSettings: () -> Unit) {
 }
 
 @Composable
-private fun ListCard(row: HomeListUi, onClick: () -> Unit) {
+private fun ListCard(row: HomeListUi, hasPrayerTimes: Boolean, onClick: () -> Unit) {
     val context = LocalContext.current
     val locale = uiLocale()
     val name = if (isArabicUi()) row.nameAr else row.nameEn
@@ -187,7 +187,7 @@ private fun ListCard(row: HomeListUi, onClick: () -> Unit) {
         row.done > 0 -> stringResource(R.string.athkar_progress, row.done, row.total)
         else -> pluralStringResource(R.plurals.athkar_items, row.itemCount, row.itemCount)
     }
-    val reminder = row.reminderKind?.let { reminderSummary(context, row.reminder, it.anchor, locale) }
+    val reminder = row.reminderKind?.let { reminderSummary(context, row.reminder, it.anchor, locale, hasPrayerTimes) }
     val subtitle = if (reminder != null) stringResource(R.string.athkar_status_with_reminder, status, reminder) else status
 
     Card(

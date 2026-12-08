@@ -20,7 +20,9 @@ import com.islamnotify.athkar.domain.model.BuiltInListKeys
 import com.islamnotify.athkar.domain.model.ReminderMode
 import com.islamnotify.athkar.domain.model.ReminderSetting
 import java.time.LocalTime
+import java.time.temporal.TemporalAccessor
 import java.time.format.DateTimeFormatter
+import java.time.format.DecimalStyle
 import java.time.format.FormatStyle
 import java.util.Locale
 
@@ -81,20 +83,30 @@ internal fun prayerName(prayer: AthkarPrayer): Int = when (prayer) {
     AthkarPrayer.ISHA -> R.string.isha_name
 }
 
-/** "6:00 AM" in the UI locale. */
-internal fun formatMinuteOfDay(minuteOfDay: Int, locale: Locale): String =
-    LocalTime.of(minuteOfDay / 60, minuteOfDay % 60)
-        .format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale))
+/** A short time ("6:00 AM", "٦:٠٠ ص") in the UI locale, with that locale's digits. */
+internal fun formatTime(time: TemporalAccessor, locale: Locale): String =
+    DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+        .withLocale(locale)
+        .withDecimalStyle(DecimalStyle.of(locale))
+        .format(time)
 
-/** The reminder line shown under a list card, or null when the reminder is off. */
+internal fun formatMinuteOfDay(minuteOfDay: Int, locale: Locale): String =
+    formatTime(LocalTime.of(minuteOfDay / 60, minuteOfDay % 60), locale)
+
+/**
+ * The reminder line shown under a list card, or null when the reminder is off. Without prayer
+ * times an after-prayer reminder really fires at its fixed time, so that is what it says.
+ */
 internal fun reminderSummary(
     context: Context,
     setting: ReminderSetting?,
     anchor: AthkarPrayer,
-    locale: Locale
+    locale: Locale,
+    hasPrayerTimes: Boolean
 ): String? {
     if (setting == null || !setting.enabled) return null
-    return when (setting.mode) {
+    val mode = if (hasPrayerTimes) setting.mode else ReminderMode.FIXED
+    return when (mode) {
         ReminderMode.AFTER_PRAYER -> context.getString(
             R.string.athkar_reminder_after, setting.offsetMinutes, context.getString(prayerName(anchor))
         )

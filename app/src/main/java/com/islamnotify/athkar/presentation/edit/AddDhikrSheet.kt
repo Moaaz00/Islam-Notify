@@ -76,8 +76,9 @@ internal fun AddDhikrSheet(
     onSaveCustom: (CustomDhikrDraft) -> Unit
 ) {
     var tab by rememberSaveable { mutableIntStateOf(if (editing != null) 1 else 0) }
+    // Editing keeps the item where it is (even outside any section) unless a chip is picked.
     var section by rememberSaveable {
-        mutableStateOf(editing?.sectionKey?.takeIf { key -> sections.any { it.key == key } } ?: sections.firstOrNull()?.key)
+        mutableStateOf(if (editing != null) editing.sectionKey else sections.firstOrNull()?.key)
     }
 
     ModalBottomSheet(

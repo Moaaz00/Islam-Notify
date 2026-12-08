@@ -41,6 +41,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
@@ -64,8 +65,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -176,16 +175,18 @@ fun AthkarEditScreen(
                                 items = state.items,
                                 modifier = Modifier.weight(1f),
                                 onOrderChanged = viewModel::saveOrder,
-                                onStep = { item, delta ->
-                                    viewModel.setTarget(item, (item.target + delta).coerceIn(1, MAX_TARGET))
-                                },
+                                onStep = viewModel::stepTarget,
+                                onReordered = { snackbar.currentSnackbarData?.dismiss() },
                                 onTargetClick = { targetFor = it },
                                 onItemClick = { if (it.isCustom) sheet = SheetRequest(editing = it) },
                                 onDelete = { item ->
                                     viewModel.delete(item)
                                     scope.launch {
                                         snackbar.currentSnackbarData?.dismiss()
-                                        val result = snackbar.showSnackbar(removedText, undoText, withDismissAction = false)
+                                        val result = snackbar.showSnackbar(
+                                            removedText, undoText, withDismissAction = false,
+                                            duration = SnackbarDuration.Long
+                                        )
                                         if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete(item)
                                     }
                                 }
@@ -262,6 +263,8 @@ fun AthkarEditScreen(
             text = { Text(stringResource(message), fontFamily = MainFont) },
             confirmButton = {
                 TextButton(onClick = {
+                    // Undo of an earlier removal no longer applies after these.
+                    snackbar.currentSnackbarData?.dismiss()
                     when (action) {
                         ConfirmAction.RESET_TODAY -> viewModel.resetToday()
                         ConfirmAction.RESTORE -> viewModel.restoreDefault()
@@ -352,6 +355,7 @@ private fun ReorderableItems(
     items: List<ListItem>,
     modifier: Modifier,
     onOrderChanged: (List<Pair<Long, String?>>) -> Unit,
+    onReordered: () -> Unit,
     onStep: (ListItem, Int) -> Unit,
     onTargetClick: (ListItem) -> Unit,
     onItemClick: (ListItem) -> Unit,
@@ -362,6 +366,9 @@ private fun ReorderableItems(
     var entries by remember { mutableStateOf(buildEntries(sections, items)) }
     var draggingKey by remember { mutableStateOf<Any?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
+    // The order when the drag began. (The drag callbacks outlive recompositions, so they must not
+    // compare against `items`, which may be an older list by then.)
+    var orderAtDragStart by remember { mutableStateOf<List<Pair<Long, String?>>>(emptyList()) }
 
     LaunchedEffect(sections, items) {
         if (draggingKey == null) entries = buildEntries(sections, items)
@@ -387,7 +394,10 @@ private fun ReorderableItems(
         draggingKey = null
         dragOffset = 0f
         val newOrder = orderOf(entries)
-        if (newOrder != orderOf(buildEntries(sections, items))) onOrderChanged(newOrder)
+        if (newOrder != orderAtDragStart) {
+            onOrderChanged(newOrder)
+            onReordered()
+        }
     }
 
     // Scroll while an item is held near the top or bottom edge.
@@ -444,7 +454,11 @@ private fun ReorderableItems(
                     modifier = rowModifier,
                     handle = Modifier.pointerInput(entry.key) {
                         detectDragGestures(
-                            onDragStart = { draggingKey = entry.key; dragOffset = 0f },
+                            onDragStart = {
+                                draggingKey = entry.key
+                                dragOffset = 0f
+                                orderAtDragStart = orderOf(entries)
+                            },
                             onDragEnd = { endDrag() },
                             onDragCancel = { endDrag() },
                             onDrag = { change, amount ->
@@ -532,7 +546,7 @@ private fun Stepper(value: Int, onStep: (Int) -> Unit, onValueClick: () -> Unit)
             .background(MaterialTheme.colorScheme.background, RoundedCornerShape(50)),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        StepButton("−", stringResource(R.string.athkar_decrease), enabled = value > 1) { onStep(-1) }
+        StepButton(R.drawable.ic_remove, stringResource(R.string.athkar_decrease), enabled = value > 1) { onStep(-1) }
         Text(
             text = value.localized(uiLocale()),
             fontFamily = MainFont,
@@ -545,19 +559,20 @@ private fun Stepper(value: Int, onStep: (Int) -> Unit, onValueClick: () -> Unit)
                 .clickable(onClick = onValueClick)
                 .padding(vertical = 6.dp)
         )
-        StepButton("+", stringResource(R.string.athkar_increase), enabled = value < MAX_TARGET) { onStep(1) }
+        StepButton(R.drawable.ic_add, stringResource(R.string.athkar_increase), enabled = value < MAX_TARGET) { onStep(1) }
     }
 }
 
+/** The app's own ic_add / ic_remove, as in its other steppers. */
 @Composable
-private fun StepButton(symbol: String, description: String, enabled: Boolean, onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        enabled = enabled,
-        contentPadding = PaddingValues(0.dp),
-        modifier = Modifier.size(32.dp)
-    ) {
-        Text(symbol, fontSize = 18.sp, modifier = Modifier.semantics { contentDescription = description })
+internal fun StepButton(icon: Int, description: String, enabled: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(32.dp)) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = description,
+            tint = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
+            modifier = Modifier.size(16.dp)
+        )
     }
 }
 

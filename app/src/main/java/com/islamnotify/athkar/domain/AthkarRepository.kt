@@ -50,6 +50,9 @@ interface AthkarRepository {
     suspend fun saveOrder(listId: Long, order: List<Pair<Long, String?>>)
 
     suspend fun setTarget(itemId: Long, target: Int)
+
+    /** Adds [delta] to the count in one SQL step, so fast stepper taps all land. */
+    suspend fun changeTarget(itemId: Long, delta: Int)
     suspend fun deleteItem(itemId: Long)
 
     /** Puts back the item most recently removed by [deleteItem] (with its counts), if it was [itemId]. */

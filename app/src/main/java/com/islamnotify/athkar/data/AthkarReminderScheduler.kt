@@ -64,7 +64,7 @@ class AthkarReminderScheduler @Inject constructor(
         val finished = items.isNotEmpty() && items.all { Counting.state(it, counts[it.id] ?: 0).isDone }
         if (finished) return
         val builtIn = repository.content().list(kind.listKey)
-        notifications.show(kind, list.id, builtIn?.nameAr.orEmpty(), builtIn?.nameEn.orEmpty())
+        notifications.show(kind, list.id, builtIn?.nameAr.orEmpty(), builtIn?.nameEn.orEmpty(), items.size)
     }
 
     private suspend fun scheduleLocked(kind: ReminderKind, from: ZonedDateTime) {

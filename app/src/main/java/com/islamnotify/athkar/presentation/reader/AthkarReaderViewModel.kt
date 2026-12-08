@@ -16,6 +16,7 @@ import com.islamnotify.athkar.domain.model.AthkarPrayer
 import com.islamnotify.athkar.domain.model.AthkarSettings
 import com.islamnotify.athkar.domain.model.ListItem
 import com.islamnotify.athkar.domain.model.ReminderKind
+import com.islamnotify.athkar.presentation.sessionTicker
 import com.islamnotify.common.Screen
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -73,18 +75,25 @@ class AthkarReaderViewModel @Inject constructor(
     private val session = MutableStateFlow<AthkarSession?>(null)
     private val selectedPrayer = MutableStateFlow<AthkarPrayer?>(null)
 
+    /** True once the user picked a prayer chip; until then the list follows the current prayer. */
+    private var userPickedPrayer = false
+
     /**
      * Counts shown on screen. Taps update this immediately and are written in order behind it, so
-     * fast tapping never loses a count to a database round-trip. Database emissions replace it only
-     * when no write is pending (or when the session changed), so a reset done from the edit
-     * screen still shows up here.
+     * fast tapping never loses a count to a database round-trip. A database change (e.g. a reset
+     * from the edit screen) is applied by reading the counts again while holding [writeLock], and
+     * only if no tap happened meanwhile: a Room emission itself may have been read before a later
+     * write committed, so its values are never applied directly.
      */
     private val counts = MutableStateFlow(CountsSnapshot(key = null, counts = emptyMap()))
     private val pendingWrites = AtomicInteger(0)
     private val writeLock = Mutex()
     private val hintSaved = AtomicBoolean(false)
 
-    private val list = MutableStateFlow<AthkarList?>(null)
+    /** Observed, so a rename from the edit screen shows here too. */
+    private val list: StateFlow<AthkarList?> = repository.observeLists()
+        .map { lists -> lists.firstOrNull { it.id == listId } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val sessionKey = combine(session.filterNotNull(), selectedPrayer, list.filterNotNull()) { s, prayer, l ->
         AthkarDay.sessionKey(s.date, if (l.isPerPrayer) prayer ?: AthkarPrayer.FAJR else null)
@@ -95,16 +104,23 @@ class AthkarReaderViewModel @Inject constructor(
     private val initialPages = mutableMapOf<String, Int>()
 
     init {
+        refreshSession()
+        // A reader left open across Fajr moves to the new athkar day by itself.
         viewModelScope.launch {
-            val loaded = repository.list(listId)
-            list.value = loaded
-            refreshSession(selectCurrentPrayer = true)
+            sessionTicker(sessionSource).collect { now ->
+                if (session.value?.date != now.date) applySession(now) else session.value = now
+            }
         }
         viewModelScope.launch {
-            sessionKey.flatMapLatest { key -> repository.observeProgress(listId, key).map { key to it } }
-                .collect { (key, stored) ->
-                    if (key != counts.value.key || pendingWrites.get() == 0) {
-                        counts.value = CountsSnapshot(key, stored)
+            sessionKey.flatMapLatest { key -> repository.observeProgress(listId, key).map { key } }
+                .collect { key ->
+                    writeLock.withLock {
+                        // Under the lock no write is in flight, so this read sees every committed
+                        // tap; a tap made during the read keeps pendingWrites above 0.
+                        val fresh = repository.observeProgress(listId, key).first()
+                        if (key != counts.value.key || pendingWrites.get() == 0) {
+                            counts.value = CountsSnapshot(key, fresh)
+                        }
                     }
                 }
         }
@@ -167,19 +183,22 @@ class AthkarReaderViewModel @Inject constructor(
         }
     }
 
-    /** Re-reads the athkar day (e.g. on return to the screen after Fajr). */
-    fun refreshSession(selectCurrentPrayer: Boolean = false) {
-        viewModelScope.launch {
-            val now = sessionSource.current(ZonedDateTime.now())
-            val dayChanged = session.value?.date != now.date
-            session.value = now
-            if (selectCurrentPrayer || dayChanged || selectedPrayer.value == null) {
-                selectedPrayer.value = now.currentPrayer ?: AthkarPrayer.FAJR
-            }
+    /** Re-reads the athkar day and prayer (on open and on return to the screen). */
+    fun refreshSession() {
+        viewModelScope.launch { applySession(sessionSource.current(ZonedDateTime.now())) }
+    }
+
+    /** A new day forgets the picked chip; otherwise the list follows the current prayer. */
+    private fun applySession(now: AthkarSession) {
+        if (session.value?.date != now.date) userPickedPrayer = false
+        session.value = now
+        if (!userPickedPrayer || selectedPrayer.value == null) {
+            selectedPrayer.value = now.currentPrayer ?: AthkarPrayer.FAJR
         }
     }
 
     fun selectPrayer(prayer: AthkarPrayer) {
+        userPickedPrayer = true
         selectedPrayer.value = prayer
     }
 

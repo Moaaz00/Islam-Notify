@@ -38,8 +38,15 @@ class AthkarSettingsViewModel @Inject constructor(
     private val _todayTimes = MutableStateFlow<Map<AthkarPrayer, ZonedDateTime>?>(null)
     val todayTimes: StateFlow<Map<AthkarPrayer, ZonedDateTime>?> = _todayTimes.asStateFlow()
 
+    /** False until [todayTimes] is known; the time dialog waits for it (null also means "no location"). */
+    private val _timesLoaded = MutableStateFlow(false)
+    val timesLoaded: StateFlow<Boolean> = _timesLoaded.asStateFlow()
+
     init {
-        viewModelScope.launch { _todayTimes.value = prayerTimes.timesFor(LocalDate.now(), ZoneId.systemDefault()) }
+        viewModelScope.launch {
+            _todayTimes.value = prayerTimes.timesFor(LocalDate.now(), ZoneId.systemDefault())
+            _timesLoaded.value = true
+        }
     }
 
     fun setEnabled(kind: ReminderKind, enabled: Boolean) = update(kind) { it.copy(enabled = enabled) }

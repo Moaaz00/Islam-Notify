@@ -17,5 +17,11 @@
             android:name=".alarm.debug.AlarmDebugReceiver"
             android:exported="true"
             tools:ignore="ExportedReceiver" />
+
+        <!-- Athkar reminder test trigger (debug only). The adb command is in AthkarDebugReceiver.kt. -->
+        <receiver
+            android:name=".athkar.debug.AthkarDebugReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver" />
     </application>
 </manifest>

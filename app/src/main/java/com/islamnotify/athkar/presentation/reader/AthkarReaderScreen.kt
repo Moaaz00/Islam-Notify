@@ -7,6 +7,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,7 +52,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -111,16 +112,15 @@ fun AthkarReaderScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    // Reading a list with the phone on the desk must not dim the screen.
+    // Reading a list with the phone on the desk must not dim the screen. Set on resume and
+    // cleared on pause (not on dispose): when a second reader opens on top, the old one pauses
+    // before the new one resumes, so the old one can't switch it off under the new one.
     val view = LocalView.current
-    DisposableEffect(view) {
+    LifecycleResumeEffect(view) {
         view.keepScreenOn = true
-        onDispose { view.keepScreenOn = false }
-    }
-    // Back from the background after Fajr (or a new prayer) → move to the new session.
-    LifecycleResumeEffect(Unit) {
+        // Back from the background after Fajr (or a new prayer) → move to the new session.
         viewModel.refreshSession()
-        onPauseOrDispose { }
+        onPauseOrDispose { view.keepScreenOn = false }
     }
 
     Box(
@@ -390,7 +390,13 @@ private fun DhikrPage(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
             Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-                PageCorners(item = item, textScale = settings.textScale, onOpenHadith = onOpenHadith, onTextScale = onTextScale)
+                PageCorners(
+                    item = item,
+                    countState = countState,
+                    textScale = settings.textScale,
+                    onOpenHadith = onOpenHadith,
+                    onTextScale = onTextScale
+                )
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -434,7 +440,8 @@ private fun DhikrPage(
         Text(
             text = when {
                 !settings.hintSeen -> stringResource(R.string.athkar_hint_tap)
-                countState.reachedLevel != null && !countState.isComplete ->
+                // Only right at the level; after the next tap it's the reset hint again.
+                countState.reachedLevel?.count == countState.count && !countState.isComplete ->
                     stringResource(R.string.athkar_hint_continue, countState.ringTarget)
                 else -> stringResource(R.string.athkar_hint_reset)
             },
@@ -447,16 +454,25 @@ private fun DhikrPage(
     }
 }
 
-/** Top corners of the card: the source chip (opens the full hadith) and the text-size control. */
+/**
+ * Top corners of the card: the source chip (opens the full hadith) and the text-size control.
+ * The chip follows the reward on screen for dhikr with levels; with a hadith but no source it
+ * reads "Hadith". Taps here never count.
+ */
 @Composable
 private fun PageCorners(
     item: ListItem,
+    countState: CountState,
     textScale: Float,
     onOpenHadith: () -> Unit,
     onTextScale: (Float) -> Unit
 ) {
     val hasHadith = item.hadiths.any { !it.isEmpty }
-    val reference = item.reference ?: item.hadiths.firstNotNullOfOrNull { it.source }
+    val reference = countState.nextLevel?.reference
+        ?: countState.reachedLevel?.reference
+        ?: item.reference
+        ?: item.hadiths.firstNotNullOfOrNull { it.source }
+        ?: if (hasHadith) stringResource(R.string.athkar_hadith) else null
     var showSize by remember { mutableStateOf(false) }
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (reference != null) {
@@ -466,7 +482,10 @@ private fun PageCorners(
                 modifier = Modifier
                     .widthIn(max = 220.dp)
                     .clip(RoundedCornerShape(50))
-                    .then(if (hasHadith) Modifier.clickable(onClick = onOpenHadith) else Modifier)
+                    .then(
+                        if (hasHadith) Modifier.clickable(onClick = onOpenHadith)
+                        else Modifier.consumeTaps()
+                    )
             ) {
                 Text(
                     text = reference,
@@ -622,12 +641,14 @@ private fun CounterRing(countState: CountState, onTap: () -> Unit, onLongPress: 
     }
 }
 
-/** The app's chevron (it points right); flipped for "previous" and again in right-to-left. */
+/**
+ * The app's chevron (it points right); flipped for "previous" and again in right-to-left.
+ * Kept clickable when there is no page that way, so the tap doesn't fall through and count.
+ */
 @Composable
 private fun PageArrow(next: Boolean, enabled: Boolean, onClick: () -> Unit) {
     IconButton(
-        onClick = onClick,
-        enabled = enabled,
+        onClick = { if (enabled) onClick() },
         modifier = Modifier
             .size(48.dp)
             .background(MaterialTheme.colorScheme.surface, CircleShape)
@@ -748,3 +769,6 @@ private fun HadithField(label: Int, value: String?) {
         Text(value, fontFamily = MainFont, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
     }
 }
+
+/** Swallows taps so they don't reach the page's "tap anywhere to count". */
+private fun Modifier.consumeTaps(): Modifier = pointerInput(Unit) { detectTapGestures { } }
