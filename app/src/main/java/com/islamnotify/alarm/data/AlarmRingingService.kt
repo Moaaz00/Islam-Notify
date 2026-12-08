@@ -8,6 +8,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.ServiceCompat
+import androidx.core.os.UserManagerCompat
 import androidx.core.content.ContextCompat
 import com.islamnotify.alarm.domain.AlarmDefaults
 import com.islamnotify.alarm.domain.AlarmKind
@@ -64,6 +65,12 @@ class AlarmRingingService : Service() {
     @Inject lateinit var session: AlarmRingingSession
     @Inject lateinit var notifications: AlarmNotifications
     @Inject lateinit var crashReporter: CrashReporter
+    /** The same scheduler, for the before-unlock operations (no Room then). */
+    @Inject lateinit var lockedScheduler: AndroidAlarmScheduler
+    @Inject lateinit var lockedStore: LockedBootStore
+
+    /** Before the first unlock after a restart: no Room/DataStore, the device-protected copy instead. */
+    private fun isLocked() = !UserManagerCompat.isUserUnlocked(this)
 
     private enum class Outcome { SNOOZE, STOP, TIME_LIMIT }
 
@@ -93,6 +100,9 @@ class AlarmRingingService : Service() {
                 val id = intent.getLongExtra(AlarmRingReceiver.EXTRA_ALARM_ID, -1L)
                 // Right away: the device may sleep again before the alarm is loaded.
                 ensureWakeLock()
+                // The ringing channel may not exist yet (new in this version; before unlock
+                // Application skips channel setup), and startForeground needs it.
+                notifications.ensureChannels()
                 val foreground = enterForeground()
                 if (!foreground || id < 0) {
                     if (id < 0) {
@@ -167,7 +177,12 @@ class AlarmRingingService : Service() {
             session.clearIncoming(id)
             return
         }
-        val alarm = repository.get(id)?.takeIf { it.enabled }
+        val locked = isLocked()
+        val alarm = if (locked) {
+            lockedStore.ring(id)?.toAlarm()
+        } else {
+            repository.get(id)?.takeIf { it.enabled }
+        }
         if (alarm == null) {
             Log.w(TAG, "alarm $id is gone or off; not ringing")
             session.clearIncoming(id)
@@ -182,11 +197,12 @@ class AlarmRingingService : Service() {
 
         val now = System.currentTimeMillis()
         val ringing = alarm.copy(ringingSince = now)
-        repository.save(ringing)
+        if (!locked) repository.save(ringing)
         notifications.cancelStatus(id)
 
         if (current == null) {
-            source = prayerTimes.currentSource() ?: NO_PRAYER_TIMES
+            // Before unlock prayer times can't be read: no info line and no prayer-end limit.
+            source = if (locked) NO_PRAYER_TIMES else prayerTimes.currentSource() ?: NO_PRAYER_TIMES
             publish(listOf(ringing), startedAt = now, previous = null)
             session.clearIncoming(id) // only now: until published, "incoming" keeps it active
             startRingingEffects(ringing)
@@ -275,9 +291,21 @@ class AlarmRingingService : Service() {
         stopRingingEffects()
         session.beginEnding() // closes the screen; alarms stay "active" until released one by one
         val now = ZonedDateTime.now()
+        val locked = isLocked()
         // Outcomes must be saved even if the service is being torn down meanwhile.
         withContext(NonCancellable) {
             for (ringing in state.alarms) {
+                if (locked) {
+                    try {
+                        endLocked(ringing, outcome, state, now)
+                    } catch (e: Exception) {
+                        Log.e(TAG, "ending locked ring of ${ringing.id} failed", e)
+                        crashReporter.recordNonFatal(e)
+                    } finally {
+                        session.release(ringing.id)
+                    }
+                    continue
+                }
                 try {
                     val alarm = repository.get(ringing.id) ?: continue // deleted while ringing
                     if (!alarm.enabled) {
@@ -322,6 +350,35 @@ class AlarmRingingService : Service() {
         session.release(alarm.id) // before rescheduling: the scheduler skips active alarms
         scheduler.reschedule(alarm.id)
         notifications.postSnoozed(snoozed, automatic = !manual)
+    }
+
+    /** Before unlock: no Room. The outcome goes to the device-protected copy, applied after unlock. */
+    private fun endLocked(alarm: PrayerAlarm, outcome: Outcome, state: AlarmRingingSession.State, now: ZonedDateTime) {
+        val max = SnoozePolicy.maxMinutes(alarm, now, null)
+        val minutes = when (outcome) {
+            Outcome.SNOOZE -> SnoozePolicy.clamp(state.selectedSnoozeMinutes, max)
+            Outcome.TIME_LIMIT -> SnoozePolicy.clamp(alarm.lastSnoozeMinutes, max)
+            Outcome.STOP -> 0
+        }
+        session.release(alarm.id)
+        if (minutes > 0) {
+            val snoozedUntil = now.toInstant().toEpochMilli() + minutes * 60_000L
+            val snoozed = alarm.copy(
+                snoozeCount = alarm.snoozeCount + 1,
+                snoozedUntil = snoozedUntil,
+                ringingSince = null,
+                lastSnoozeMinutes = if (outcome == Outcome.SNOOZE) minutes else alarm.lastSnoozeMinutes
+            )
+            lockedScheduler.snoozeLocked(snoozed, snoozedUntil)
+            notifications.postSnoozed(snoozed, automatic = outcome == Outcome.TIME_LIMIT)
+        } else {
+            lockedScheduler.endLocked(alarm)
+            if (outcome == Outcome.TIME_LIMIT) {
+                notifications.postMissed(alarm, alarm.ringingSince ?: now.toInstant().toEpochMilli())
+            } else {
+                notifications.cancelStatus(alarm.id)
+            }
+        }
     }
 
     private suspend fun finishQuietly(alarm: PrayerAlarm) {

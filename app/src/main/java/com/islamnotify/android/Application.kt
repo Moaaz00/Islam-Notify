@@ -40,7 +40,10 @@ class Application : Application(), Configuration.Provider{
         CrashReporterProvider.instance = crashReporter
         // Create channels here (not just in the UI) so background workers that post foreground
         // notifications don't crash with "Bad notification for startForeground" on a fresh install.
-        channelInitializer.createNotificationChannels()
+        // Not before the first unlock after a restart (an alarm can start the process then): the
+        // language helper and normal storage aren't available yet, and the channels already
+        // exist (the alarm service creates its own if needed).
+        if (UserManagerCompat.isUserUnlocked(this)) channelInitializer.createNotificationChannels()
         // Re-plans features on the prayer-schedule hook when location / method / adjustments change.
         // Reads normal storage, so only once the user has unlocked (BootReceiver starts it otherwise).
         // Non-blocking: collects on its own background scope.

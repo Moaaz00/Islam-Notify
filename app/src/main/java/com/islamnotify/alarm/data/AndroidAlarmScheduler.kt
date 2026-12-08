@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import androidx.core.net.toUri
+import androidx.core.os.UserManagerCompat
 import com.islamnotify.alarm.domain.AlarmRepository
 import com.islamnotify.alarm.domain.AlarmScheduler
 import com.islamnotify.alarm.domain.NextRingCalculator
@@ -48,8 +49,12 @@ class AndroidAlarmScheduler @Inject constructor(
     private val prayerTimes: AlarmPrayerTimes,
     private val session: AlarmRingingSession,
     private val notifications: AlarmNotifications,
+    private val lockedStore: LockedBootStore,
     private val crashReporter: CrashReporter
 ) : AlarmScheduler {
+
+    /** Before the first unlock after a restart: Room/DataStore can't be read, only [lockedStore]. */
+    private fun isLocked() = !UserManagerCompat.isUserUnlocked(context)
 
     private val mutex = Mutex()
     private val startedOnce = AtomicBoolean(false)
@@ -61,6 +66,8 @@ class AndroidAlarmScheduler @Inject constructor(
     )
 
     override suspend fun rescheduleAll(afterBoot: Boolean) = mutex.withLock {
+        if (isLocked()) return@withLock // LockedBootReceiver handles that state
+        applyLockedOutcomes()
         val source = prayerTimes.currentSource()
         val alarms = repository.getAll()
         Log.d(TAG, "rescheduleAll(afterBoot=$afterBoot): ${alarms.size} alarm(s), prayer times ${if (source == null) "unavailable" else "ok"}")
@@ -73,6 +80,7 @@ class AndroidAlarmScheduler @Inject constructor(
     }
 
     override suspend fun reschedule(alarmId: Long) = mutex.withLock {
+        if (isLocked()) return@withLock // only the before-unlock operations below apply then
         val alarm = repository.get(alarmId) ?: return@withLock cancelRegistration(alarmId)
         schedule(alarm, prayerTimes.currentSource(), afterBoot = false)
     }
@@ -84,6 +92,12 @@ class AndroidAlarmScheduler @Inject constructor(
 
     override suspend fun endSnooze(alarmId: Long) = mutex.withLock {
         notifications.cancelStatus(alarmId)
+        if (isLocked()) {
+            val ring = lockedStore.ring(alarmId) ?: return@withLock
+            cancelRegistration(alarmId)
+            lockedStore.addOutcome(LockedOutcome(alarmId, ring.regularRingAt, ended = true))
+            return@withLock
+        }
         val alarm = repository.get(alarmId) ?: return@withLock
         if (alarm.snoozedUntil == null || session.isActive(alarmId)) return@withLock
         val ended = alarm.endOfRing()
@@ -93,6 +107,13 @@ class AndroidAlarmScheduler @Inject constructor(
 
     override suspend fun reportRingFailed(alarmId: Long) = mutex.withLock {
         session.clearIncoming(alarmId)
+        if (isLocked()) {
+            val ring = lockedStore.ring(alarmId) ?: return@withLock
+            cancelRegistration(alarmId)
+            lockedStore.addOutcome(LockedOutcome(alarmId, ring.regularRingAt, ended = true))
+            notifications.postMissed(ring.toAlarm(), ring.at)
+            return@withLock
+        }
         val alarm = repository.get(alarmId) ?: return@withLock
         val ringAt = alarm.snoozedUntil ?: alarm.nextRingAt ?: System.currentTimeMillis()
         val ended = alarm.endOfRing()
@@ -130,7 +151,7 @@ class AndroidAlarmScheduler @Inject constructor(
                 alarm.copy(nextRingAt = null, nextRingPrayerEpochDay = null, snoozedUntil = null, snoozeCount = 0)
             }
             activeSnooze != null -> {
-                register(alarm.id, activeSnooze)
+                register(alarm, activeSnooze)
                 alarm
             }
             else -> {
@@ -141,8 +162,8 @@ class AndroidAlarmScheduler @Inject constructor(
                     alarm.copy(nextRingAt = null, nextRingPrayerEpochDay = null)
                 } else {
                     val at = plan.ringAt.toInstant().toEpochMilli()
-                    register(alarm.id, at)
                     alarm.copy(nextRingAt = at, nextRingPrayerEpochDay = plan.prayerDate?.toEpochDay())
+                        .also { register(it, at) }
                 }
             }
         }
@@ -160,7 +181,13 @@ class AndroidAlarmScheduler @Inject constructor(
         flags or PendingIntent.FLAG_IMMUTABLE
     )
 
-    private fun register(alarmId: Long, triggerAtMs: Long) {
+    /** Registers [alarm]'s ring and keeps the before-unlock copy in step. */
+    private fun register(alarm: PrayerAlarm, triggerAtMs: Long) {
+        lockedStore.putRing(alarm, triggerAtMs)
+        registerWithAlarmManager(alarm.id, triggerAtMs)
+    }
+
+    private fun registerWithAlarmManager(alarmId: Long, triggerAtMs: Long) {
         val operation = ringIntent(alarmId, PendingIntent.FLAG_UPDATE_CURRENT) ?: return
         try {
             if (canScheduleExact()) {
@@ -179,10 +206,47 @@ class AndroidAlarmScheduler @Inject constructor(
         }
     }
 
+    /** Unregisters [alarmId] (delete, switch-off, ended one-time alarm, …) and drops its copy. */
     private fun cancelRegistration(alarmId: Long) {
+        lockedStore.removeRing(alarmId)
         ringIntent(alarmId, PendingIntent.FLAG_NO_CREATE)?.let {
             alarmManager.cancel(it)
             it.cancel()
+        }
+    }
+
+    // ------------------------------------------------------------------ before unlock
+
+    /** After a locked restart: registers the copied ring again (no Room access). */
+    fun registerLocked(ring: LockedRing) {
+        lockedStore.putRing(ring.toAlarm(), ring.at)
+        registerWithAlarmManager(ring.id, ring.at)
+    }
+
+    /** Snoozed before unlock: registers the snooze and records it for after unlock. */
+    fun snoozeLocked(alarm: PrayerAlarm, snoozedUntil: Long) {
+        lockedStore.putRing(alarm, snoozedUntil)
+        registerWithAlarmManager(alarm.id, snoozedUntil)
+        lockedStore.addOutcome(LockedOutcome(alarm.id, alarm.nextRingAt, snoozedUntil, alarm.snoozeCount))
+    }
+
+    /** Ended before unlock: unregisters it; the next regular ring is set after unlock. */
+    fun endLocked(alarm: PrayerAlarm) {
+        cancelRegistration(alarm.id)
+        lockedStore.addOutcome(LockedOutcome(alarm.id, alarm.nextRingAt, ended = true))
+    }
+
+    /** Puts what happened before unlock into Room, so those rings don't count as missed. */
+    private suspend fun applyLockedOutcomes() {
+        for (outcome in lockedStore.drainOutcomes()) {
+            val alarm = repository.get(outcome.id) ?: continue
+            val updated = if (outcome.ended) {
+                alarm.endOfRing()
+            } else {
+                alarm.copy(snoozedUntil = outcome.snoozedUntil, snoozeCount = outcome.snoozeCount, ringingSince = null)
+            }
+            repository.save(updated)
+            Log.d(TAG, "applied before-unlock outcome for alarm ${outcome.id}: ${if (outcome.ended) "ended" else "snoozed"}")
         }
     }
 

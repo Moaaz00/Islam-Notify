@@ -106,8 +106,12 @@
             android:foregroundServiceType="mediaPlayback" />
 
         <!-- ===== Prayer Alarms ===== -->
+        <!-- directBootAware (also the service and receiver below): an alarm must ring after a
+             night-time restart even before the first unlock. They use only device-protected
+             storage until then. -->
         <activity
             android:name=".alarm.presentation.AlarmRingingActivity"
+            android:directBootAware="true"
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleInstance"
@@ -118,11 +122,22 @@
             tools:targetApi="27" />
         <service
             android:name=".alarm.data.AlarmRingingService"
+            android:directBootAware="true"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
         <receiver
             android:name=".alarm.data.AlarmRingReceiver"
+            android:directBootAware="true"
             android:exported="false" />
+        <!-- Re-registers alarms after a restart, before the first unlock. -->
+        <receiver
+            android:name=".alarm.data.LockedBootReceiver"
+            android:directBootAware="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

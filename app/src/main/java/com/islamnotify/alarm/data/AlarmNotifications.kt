@@ -151,6 +151,42 @@ class AlarmNotifications @Inject constructor(
     }
 
     /**
+     * Creates the two alarm channels if they don't exist yet (no-op otherwise; user changes are
+     * kept). Needed before startForeground on the before-unlock path, where Application skips
+     * channel setup and the ringing channel may be new in this version.
+     */
+    fun ensureChannels() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        if (manager.getNotificationChannel(RING_CHANNEL_ID) == null) {
+            manager.createNotificationChannel(
+                android.app.NotificationChannel(
+                    RING_CHANNEL_ID,
+                    context.getString(R.string.alarm_notification_channel_name),
+                    android.app.NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    setSound(null, null)
+                    enableVibration(false)
+                    lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+                }
+            )
+        }
+        if (manager.getNotificationChannel(STATUS_CHANNEL_ID) == null) {
+            manager.createNotificationChannel(
+                android.app.NotificationChannel(
+                    STATUS_CHANNEL_ID,
+                    context.getString(R.string.alarm_status_channel_name),
+                    android.app.NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    setSound(null, null)
+                    enableVibration(false)
+                    lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+                }
+            )
+        }
+    }
+
+    /**
      * Whether the ringing notification can be shown at all (permission granted, app notifications
      * on, ringing channel not blocked). Without it there'd be no screen and no buttons.
      */
