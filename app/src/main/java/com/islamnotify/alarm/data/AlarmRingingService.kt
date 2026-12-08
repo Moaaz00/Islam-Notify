@@ -203,10 +203,10 @@ class AlarmRingingService : Service() {
         sendBroadcast(Intent(SoundsMediaService.CANCEL_AZAN_ACTION).setPackage(packageName))
         ensureWakeLock()
 
+        restartTimeLimit() // first: even if starting the sound fails, the ring still ends
         audio = AlarmAudio(this, crashReporter) { inCall -> session.setInCall(inCall) }.also {
             it.start(alarm.sound, alarm.vibrate, alarm.gentleStart)
         }
-        restartTimeLimit()
         // Keeps "in N min" and the snooze limit current while ringing.
         refreshJob = scope.launch {
             while (isActive) {
@@ -279,7 +279,12 @@ class AlarmRingingService : Service() {
         withContext(NonCancellable) {
             for (ringing in state.alarms) {
                 try {
-                    val alarm = repository.get(ringing.id) ?: continue
+                    val alarm = repository.get(ringing.id) ?: continue // deleted while ringing
+                    if (!alarm.enabled) {
+                        // Switched off while ringing: just end it (no snooze, no notification).
+                        finishQuietly(alarm)
+                        continue
+                    }
                     // Re-checked now (the screen's numbers can be up to 30 s old).
                     val max = maxSnoozeMinutes(alarm, now)
                     when (outcome) {
@@ -317,6 +322,13 @@ class AlarmRingingService : Service() {
         session.release(alarm.id) // before rescheduling: the scheduler skips active alarms
         scheduler.reschedule(alarm.id)
         notifications.postSnoozed(snoozed, automatic = !manual)
+    }
+
+    private suspend fun finishQuietly(alarm: PrayerAlarm) {
+        repository.save(alarm.endOfRing())
+        session.release(alarm.id)
+        scheduler.reschedule(alarm.id)
+        notifications.cancelStatus(alarm.id)
     }
 
     private suspend fun finish(alarm: PrayerAlarm, missed: Boolean) {
@@ -377,6 +389,8 @@ class AlarmRingingService : Service() {
 
     override fun onDestroy() {
         stopRingingEffects()
+        wakeLock?.let { if (it.isHeld) it.release() } // nothing can use it any more
+        wakeLock = null
         // If the system destroyed us mid-ring, the saved "ringing since" is reported as missed by
         // the scheduler's next run (at the latest the next app start).
         session.clear()

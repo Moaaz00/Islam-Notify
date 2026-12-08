@@ -48,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,6 +57,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -83,17 +88,33 @@ import java.time.temporal.ChronoUnit
 fun AlarmEditRoute(onClose: () -> Unit, viewModel: AlarmEditViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
-    var showDiscard by remember { mutableStateOf(false) }
-    var showPrayerPicker by remember { mutableStateOf(false) }
-    var showSoundPicker by remember { mutableStateOf(false) }
-    var showSnoozePicker by remember { mutableStateOf(false) }
+    var showDiscard by rememberSaveable { mutableStateOf(false) }
+    var showPrayerPicker by rememberSaveable { mutableStateOf(false) }
+    var showSoundPicker by rememberSaveable { mutableStateOf(false) }
+    var showSnoozePicker by rememberSaveable { mutableStateOf(false) }
 
     // Saving the first alarm is the moment to ask for notifications (Android 13+).
     val notificationPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { onClose() }
 
+    // Results come back as one-shot events, handled only while this screen is shown.
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                AlarmEditViewModel.Event.SAVED -> {
+                    val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        !AlarmWarnings.notificationsAllowed(context)
+                    if (needsPermission) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    else onClose()
+                }
+                AlarmEditViewModel.Event.DELETED -> onClose()
+            }
+        }
+    }
+
     fun close() {
+        if (state.saving) return // finishing the save; it closes the screen itself
         if (viewModel.hasChanges()) showDiscard = true else onClose()
     }
 
@@ -126,14 +147,7 @@ fun AlarmEditRoute(onClose: () -> Unit, viewModel: AlarmEditViewModel = hiltView
             )
             TextButton(
                 enabled = state.loaded && !state.saving,
-                onClick = {
-                    viewModel.save {
-                        val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                            !AlarmWarnings.notificationsAllowed(context)
-                        if (needsPermission) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        else onClose()
-                    }
-                }
+                onClick = viewModel::save
             ) {
                 Text(stringResource(R.string.alarm_save), fontFamily = MainFont, fontWeight = FontWeight.Bold)
             }
@@ -175,9 +189,8 @@ fun AlarmEditRoute(onClose: () -> Unit, viewModel: AlarmEditViewModel = hiltView
                                 .size(36.dp)
                                 .background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape)
                                 .border(1.dp, if (on) Color.Transparent else MaterialTheme.colorScheme.outline, CircleShape)
-                                .clickable(role = Role.Checkbox, onClickLabel = AlarmDays.full(context, day)) {
-                                    viewModel.toggleDay(day)
-                                },
+                                .toggleable(value = on, role = Role.Checkbox) { viewModel.toggleDay(day) }
+                                .semantics { contentDescription = AlarmDays.full(context, day) },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -204,7 +217,7 @@ fun AlarmEditRoute(onClose: () -> Unit, viewModel: AlarmEditViewModel = hiltView
                 OptionRow(
                     icon = R.drawable.ic_sounds_loud,
                     title = stringResource(R.string.alarm_sound),
-                    value = AlarmSounds.name(context, state.draft.sound),
+                    value = rememberSoundName(state.draft.sound),
                     onClick = { showSoundPicker = true }
                 )
                 Divider()
@@ -225,9 +238,13 @@ fun AlarmEditRoute(onClose: () -> Unit, viewModel: AlarmEditViewModel = hiltView
                     onClick = { showSnoozePicker = true }
                 )
                 Divider()
+                var nameText by rememberSaveable(state.loaded) { mutableStateOf(state.draft.name) }
                 OutlinedTextField(
-                    value = state.draft.name,
-                    onValueChange = viewModel::setName,
+                    value = nameText,
+                    onValueChange = {
+                        nameText = it
+                        viewModel.setName(it)
+                    },
                     singleLine = true,
                     label = { Text(stringResource(R.string.alarm_name), fontFamily = MainFont) },
                     placeholder = {
@@ -242,7 +259,7 @@ fun AlarmEditRoute(onClose: () -> Unit, viewModel: AlarmEditViewModel = hiltView
 
             if (!state.isNew) {
                 TextButton(
-                    onClick = { viewModel.delete(onClose) },
+                    onClick = viewModel::delete,
                     modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp)
                 ) {
                     Text(
@@ -374,7 +391,12 @@ private fun RingsCard(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    StepperButton(R.drawable.ic_remove, enabled = state.minutes > 1, onStep = { onMinutes(-it) })
+                    StepperButton(
+                        R.drawable.ic_remove,
+                        label = stringResource(R.string.alarm_minutes_less),
+                        enabled = state.minutes > 1,
+                        onStep = { onMinutes(-it) }
+                    )
                     Text(
                         AlarmText.duration(context, state.minutes.toLong()),
                         fontFamily = MainFont,
@@ -384,6 +406,7 @@ private fun RingsCard(
                     )
                     StepperButton(
                         R.drawable.ic_add,
+                        label = stringResource(R.string.alarm_minutes_more),
                         enabled = state.minutes < AlarmDefaults.MAX_OFFSET_MINUTES,
                         onStep = { onMinutes(it) }
                     )
@@ -447,7 +470,8 @@ private fun RingsCard(
 /** Tap = 5 minutes, long-press = 1 minute. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun StepperButton(iconRes: Int, enabled: Boolean, onStep: (Int) -> Unit) {
+private fun StepperButton(iconRes: Int, label: String, enabled: Boolean, onStep: (Int) -> Unit) {
+    val oneMinute = stringResource(R.string.alarm_one_minute_step)
     Box(
         modifier = Modifier
             .size(36.dp)
@@ -455,9 +479,12 @@ private fun StepperButton(iconRes: Int, enabled: Boolean, onStep: (Int) -> Unit)
             .combinedClickable(
                 enabled = enabled,
                 role = Role.Button,
+                onClickLabel = label,
+                onLongClickLabel = oneMinute,
                 onClick = { onStep(AlarmDefaults.OFFSET_STEP_MINUTES) },
                 onLongClick = { onStep(1) }
-            ),
+            )
+            .semantics { contentDescription = label },
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -485,7 +512,21 @@ private fun FixedTimeCard(hour: Int, minute: Int, preview: ZonedDateTime?, onTim
 
     Card(Modifier.padding(top = 8.dp)) {
         Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (dial) TimePicker(state = pickerState) else TimeInput(state = pickerState)
+            // The app's greens instead of Material's default purple/pink.
+            val primary = MaterialTheme.colorScheme.primary
+            val colors = TimePickerDefaults.colors(
+                clockDialColor = MaterialTheme.colorScheme.background,
+                selectorColor = primary,
+                clockDialSelectedContentColor = MaterialTheme.colorScheme.onPrimary,
+                periodSelectorBorderColor = MaterialTheme.colorScheme.outline,
+                periodSelectorSelectedContainerColor = primary.copy(alpha = 0.18f),
+                periodSelectorSelectedContentColor = MaterialTheme.colorScheme.onSurface,
+                timeSelectorSelectedContainerColor = primary.copy(alpha = 0.18f),
+                timeSelectorSelectedContentColor = MaterialTheme.colorScheme.onSurface,
+                timeSelectorUnselectedContainerColor = MaterialTheme.colorScheme.background,
+                timeSelectorUnselectedContentColor = MaterialTheme.colorScheme.onSurface
+            )
+            if (dial) TimePicker(state = pickerState, colors = colors) else TimeInput(state = pickerState, colors = colors)
             Text(ringsLabel(preview), fontFamily = MainFont, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = { dial = !dial }) {
                 Text(
@@ -529,7 +570,7 @@ private fun SwitchRow(icon: Int, title: String, description: String?, checked: B
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(role = Role.Switch) { onChange(!checked) }
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

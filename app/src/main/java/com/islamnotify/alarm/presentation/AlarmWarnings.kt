@@ -37,7 +37,12 @@ object AlarmWarnings {
         val permission = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
-        return permission && NotificationManagerCompat.from(context).areNotificationsEnabled()
+        if (!permission) return false
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return false
+        // The ringing channel switched off counts too: alarms refuse to ring without it.
+        val ringing = manager.getNotificationChannelCompat(com.islamnotify.alarm.data.AlarmNotifications.RING_CHANNEL_ID)
+        return ringing == null || ringing.importance != NotificationManagerCompat.IMPORTANCE_NONE
     }
 
     /** Only Android 12/12L can turn this off; 13+ has USE_EXACT_ALARM. */

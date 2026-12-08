@@ -62,7 +62,7 @@
     <string name="alarm_preset_before_fajr_ends">Before Fajr ends</string>
     <string name="alarm_preset_desc">%1$s · every day</string>
     <string name="alarm_new">New alarm</string>
-    <string name="alarm_new_other">Create another alarm</string>
+    <string name="alarm_new_other">Create your own alarm</string>
     <string name="alarm_new_question">What should the alarm follow?</string>
     <string name="alarm_kind_prayer">Prayer alarm</string>
     <string name="alarm_kind_prayer_desc">Before, at or after a prayer. Moves with it every day.</string>
@@ -134,4 +134,9 @@
     <string name="alarm_sound_pick_phone">Choose from the phone…</string>
     <string name="alarm_done">Done</string>
     <string name="alarm_preview">Preview</string>
+    <string name="alarm_preview_named">Preview %1$s</string>
+    <string name="alarm_minutes_less">Fewer minutes</string>
+    <string name="alarm_minutes_more">More minutes</string>
+    <string name="alarm_one_minute_step">Change by 1 minute</string>
+    <string name="alarm_days_description">Repeats on %1$s</string>
 </resources>

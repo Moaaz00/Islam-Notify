@@ -74,7 +74,7 @@
     <string name="alarm_preset_before_fajr_ends">قبل خروج وقت الفجر</string>
     <string name="alarm_preset_desc">%1$s · كل يوم</string>
     <string name="alarm_new">منبّه جديد</string>
-    <string name="alarm_new_other">إنشاء منبّه آخر</string>
+    <string name="alarm_new_other">إنشاء منبّه خاص بك</string>
     <string name="alarm_new_question">بماذا يرتبط المنبّه؟</string>
     <string name="alarm_kind_prayer">منبّه صلاة</string>
     <string name="alarm_kind_prayer_desc">قبل صلاة أو عندها أو بعدها، ويتغيّر معها كل يوم.</string>
@@ -146,4 +146,9 @@
     <string name="alarm_sound_pick_phone">اختيار من الهاتف…</string>
     <string name="alarm_done">تم</string>
     <string name="alarm_preview">معاينة</string>
+    <string name="alarm_preview_named">معاينة %1$s</string>
+    <string name="alarm_minutes_less">دقائق أقل</string>
+    <string name="alarm_minutes_more">دقائق أكثر</string>
+    <string name="alarm_one_minute_step">التغيير بدقيقة واحدة</string>
+    <string name="alarm_days_description">يتكرر أيام %1$s</string>
 </resources>

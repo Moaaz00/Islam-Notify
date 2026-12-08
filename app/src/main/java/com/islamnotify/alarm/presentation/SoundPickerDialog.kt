@@ -10,7 +10,8 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -35,6 +36,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -76,10 +80,29 @@ object AlarmSounds {
                 .firstOrNull { context.resources.getResourceEntryName(it.rawResId) == sound.entryName }
                 ?.let { context.getString(it.nameResId) }
                 ?: context.getString(R.string.alarm_sound_default)
-        is AlarmSound.DeviceTone ->
-            runCatching { RingtoneManager.getRingtone(context, Uri.parse(sound.uri))?.getTitle(context) }
-                .getOrNull() ?: context.getString(R.string.alarm_sound_phone)
+        // The real title is read off the main thread by rememberSoundName (a Ringtone would
+        // create and prepare a MediaPlayer on old Androids just to read it).
+        is AlarmSound.DeviceTone -> context.getString(R.string.alarm_sound_phone)
     }
+
+    /** A phone tone's title from MediaStore, or null. Call off the main thread. */
+    fun toneTitle(context: Context, uri: String): String? = runCatching {
+        context.contentResolver.query(
+            Uri.parse(uri), arrayOf(android.provider.MediaStore.MediaColumns.TITLE), null, null, null
+        )?.use { if (it.moveToFirst()) it.getString(0) else null }
+    }.getOrNull()
+}
+
+/** The sound's display name; a phone tone's title is looked up once, in the background. */
+@Composable
+fun rememberSoundName(sound: AlarmSound): String {
+    val context = LocalContext.current
+    val fallback = remember(sound) { AlarmSounds.name(context, sound) }
+    if (sound !is AlarmSound.DeviceTone) return fallback
+    val title by produceState(fallback, sound.uri) {
+        value = withContext(Dispatchers.IO) { AlarmSounds.toneTitle(context, sound.uri) } ?: fallback
+    }
+    return title
 }
 
 /**
@@ -114,9 +137,10 @@ fun SoundPickerDialog(
             )
             player.setDataSource(context, uri)
             player.setOnCompletionListener { stopPreview() }
-            player.prepare()
-            player.start()
+            player.setOnErrorListener { _, _, _ -> stopPreview(); true }
+            player.setOnPreparedListener { it.start() }
             previewing = sound
+            player.prepareAsync()
         } catch (e: Exception) {
             com.islamnotify.common.domain.CrashReporterProvider.instance?.recordNonFatal(e)
             stopPreview()
@@ -190,7 +214,7 @@ fun SoundPickerDialog(
                 (selection as? AlarmSound.DeviceTone)?.let { tone ->
                     item {
                         SoundRow(
-                            label = AlarmSounds.name(context, tone),
+                            label = rememberSoundName(tone),
                             isSelected = true,
                             isPreviewing = previewing == tone,
                             onSelect = {},
@@ -257,7 +281,7 @@ private fun SoundRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onSelect)
+            .selectable(selected = isSelected, role = Role.RadioButton, onClick = onSelect)
             .padding(vertical = 2.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -281,7 +305,7 @@ private fun SoundRow(
         IconButton(onClick = onPreview) {
             Icon(
                 painter = painterResource(if (isPreviewing) R.drawable.ic_stop_sounds else R.drawable.ic_sounds_loud),
-                contentDescription = stringResource(R.string.alarm_preview),
+                contentDescription = stringResource(R.string.alarm_preview_named, label),
                 tint = if (isPreviewing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(22.dp)
             )

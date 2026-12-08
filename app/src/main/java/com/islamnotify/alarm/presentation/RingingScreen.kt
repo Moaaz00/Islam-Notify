@@ -251,7 +251,8 @@ private fun NoSnoozeMessage(state: AlarmRingingSession.State, now: ZonedDateTime
         }
         // The prayer's time already ended during the ring.
         else -> {
-            val alarm = state.alarms.first()
+            val alarm = state.alarms.firstOrNull { it.kind == com.islamnotify.alarm.domain.AlarmKind.PRAYER }
+                ?: state.alarms.first()
             val prayer = com.islamnotify.alarm.domain.PrayerWindow.mainPrayerOf(alarm.prayer)
                 .let { if (it == PrayerTypes.SUNRISE) PrayerTypes.FAJR else it }
             stringResource(R.string.alarm_snooze_blocked_ended, AlarmText.prayerName(context, prayer))

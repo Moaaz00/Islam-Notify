@@ -125,6 +125,13 @@ object AlarmText {
         PrayerTypes.EMPTY -> R.drawable.ic_drawer_clock
     }
 
+    @androidx.annotation.DrawableRes
+    fun iconFor(preset: com.islamnotify.alarm.domain.AlarmPreset): Int = when (preset) {
+        com.islamnotify.alarm.domain.AlarmPreset.WAKE_FOR_FAJR -> R.drawable.ic_fajr2
+        com.islamnotify.alarm.domain.AlarmPreset.QIYAM_AL_LAYL -> R.drawable.ic_last_third2
+        com.islamnotify.alarm.domain.AlarmPreset.BEFORE_FAJR_ENDS -> R.drawable.ic_sunrise2
+    }
+
     fun presetName(context: Context, preset: com.islamnotify.alarm.domain.AlarmPreset): String =
         context.getString(
             when (preset) {

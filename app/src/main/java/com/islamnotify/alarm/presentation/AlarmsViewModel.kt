@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.islamnotify.alarm.data.AlarmNotifications
+import com.islamnotify.alarm.data.AlarmRingingService
+import com.islamnotify.alarm.data.AlarmRingingSession
 import com.islamnotify.alarm.data.AlarmPrayerTimes
 import com.islamnotify.alarm.domain.AlarmKind
 import com.islamnotify.alarm.domain.AlarmRepository
@@ -54,6 +56,7 @@ class AlarmsViewModel @Inject constructor(
     private val scheduler: AlarmScheduler,
     private val prayerTimes: AlarmPrayerTimes,
     private val notifications: AlarmNotifications,
+    private val session: AlarmRingingSession,
     reader: PrayerInputsReader,
     savedEvents: AlarmSavedEvents
 ) : ViewModel() {
@@ -145,6 +148,13 @@ class AlarmsViewModel @Inject constructor(
         exactAllowed = nowExact
     }
 
+    /** Ends the ring of [id] if it's ringing right now (switched off or deleted meanwhile). */
+    private fun stopIfRinging(id: Long) {
+        if (session.state.value?.ids?.contains(id) == true) {
+            AlarmRingingService.send(appContext, AlarmRingingService.ACTION_STOP)
+        }
+    }
+
     fun setEnabled(alarm: PrayerAlarm, enabled: Boolean) = viewModelScope.launch {
         val updated = if (enabled) {
             alarm.freshStart()
@@ -152,6 +162,7 @@ class AlarmsViewModel @Inject constructor(
             alarm.copy(enabled = false)
         }
         repository.save(updated)
+        if (!enabled) stopIfRinging(alarm.id)
         if (enabled) notifications.cancelStatus(alarm.id)
         scheduler.reschedule(alarm.id)
         if (enabled) {
@@ -172,6 +183,7 @@ class AlarmsViewModel @Inject constructor(
     }
 
     fun delete(alarm: PrayerAlarm) = viewModelScope.launch {
+        stopIfRinging(alarm.id)
         scheduler.cancel(alarm.id)
         repository.delete(alarm.id)
         _message.value = Message.Deleted(alarm)

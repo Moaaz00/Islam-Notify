@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -106,7 +107,15 @@ class AndroidAlarmScheduler @Inject constructor(
         val nowMs = System.currentTimeMillis()
 
         val check = RingBookkeeping.check(original, nowMs, ignoreInFlightGrace = afterBoot)
-        if (check is RingBookkeeping.Check.InFlight) return
+        if (check is RingBookkeeping.Check.InFlight) {
+            // If it really was in flight it will ring; if not (e.g. it came due just before a
+            // reschedule after a late unlock), look again once the grace has passed.
+            scope.launch {
+                delay(RingBookkeeping.IN_FLIGHT_GRACE_MS + 10_000)
+                reschedule(original.id)
+            }
+            return
+        }
         check as RingBookkeeping.Check.Proceed
         var alarm = check.alarm
         if (check.missedAt != null && check.reportMissed) notifications.postMissed(alarm, check.missedAt)

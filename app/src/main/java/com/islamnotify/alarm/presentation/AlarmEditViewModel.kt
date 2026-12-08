@@ -25,6 +25,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
@@ -63,6 +64,12 @@ class AlarmEditViewModel @Inject constructor(
     ) {
         val hasLocation: Boolean get() = todayTimes.isNotEmpty()
     }
+
+    /** One-shot results for the screen (it closes on them). */
+    enum class Event { SAVED, DELETED }
+
+    private val _events = kotlinx.coroutines.channels.Channel<Event>(kotlinx.coroutines.channels.Channel.BUFFERED)
+    val events: kotlinx.coroutines.flow.Flow<Event> = _events.receiveAsFlow()
 
     private val route = savedStateHandle.toRoute<Screen.AlarmEdit>()
     private val _state = MutableStateFlow(State())
@@ -161,11 +168,8 @@ class AlarmEditViewModel @Inject constructor(
     }
 
     private fun State.withPreview(): State {
-        val ring = NextRingCalculator.next(
-            draft.copy(enabled = true, skipUntil = null),
-            ZonedDateTime.now(),
-            source
-        )
+        // Exactly what saving will schedule.
+        val ring = NextRingCalculator.next(toSave(draft, isNew), ZonedDateTime.now(), source)
         return copy(preview = ring?.ringAt)
     }
 
@@ -174,33 +178,53 @@ class AlarmEditViewModel @Inject constructor(
     /** True when leaving now would lose changes. */
     fun hasChanges(): Boolean {
         val s = _state.value
-        return s.loaded && (s.isNew || s.draft != initialDraft)
+        return s.loaded && s.draft != initialDraft
     }
 
-    /** Saves, schedules, and reports the next ring to the Alarms tab. Calls [onDone] when finished. */
-    fun save(onDone: () -> Unit) {
+    /**
+     * What saving stores. A change to when it rings (rule, time, days) or switching it back on
+     * starts it fresh: no skip, no leftover ring state, and an edited rule may ring again today.
+     * Only cosmetic changes (name, sound, …) keep an active snooze or "skip next time".
+     */
+    private fun toSave(draft: PrayerAlarm, isNew: Boolean): PrayerAlarm {
+        val original = initialDraft
+        val sameTiming = original != null && !isNew && original.enabled &&
+            original.kind == draft.kind && original.prayer == draft.prayer &&
+            original.offsetMinutes == draft.offsetMinutes && original.hour == draft.hour &&
+            original.minute == draft.minute && original.repeatDays == draft.repeatDays
+        val base = if (sameTiming) draft else draft.freshStart()
+        return base.copy(name = base.name.trim(), nameIsCustom = base.name.isNotBlank())
+    }
+
+    /** Saves, schedules, reports the next ring to the Alarms tab, then emits [Event.SAVED]. */
+    fun save() {
         val s = _state.value
         if (!s.loaded || s.saving) return
+        if (!s.isNew && s.draft == initialDraft) {
+            _events.trySend(Event.SAVED) // nothing changed: keep snooze/skip as they are
+            return
+        }
         _state.update { it.copy(saving = true) }
         viewModelScope.launch {
-            // Saving (re)starts the alarm fresh: on, no skip, no leftover ring state; an edited
-            // rule may ring again today.
-            val toSave = s.draft.freshStart().let { it.copy(name = it.name.trim(), nameIsCustom = it.name.isNotBlank()) }
+            val toSave = toSave(s.draft, s.isNew)
             val id = repository.save(toSave)
-            notifications.cancelStatus(id) // an edit ends any snooze ("Snoozed until…" goes away)
+            if (toSave.snoozedUntil == null) notifications.cancelStatus(id) // a timing edit ends a snooze
             scheduler.reschedule(id)
             savedEvents.saved(repository.get(id)?.nextRingAt)
-            onDone()
+            _events.send(Event.SAVED)
         }
     }
 
-    fun delete(onDone: () -> Unit) {
+    fun delete() {
         val id = _state.value.draft.id
-        if (id == 0L) return onDone()
+        if (id == 0L) {
+            _events.trySend(Event.DELETED)
+            return
+        }
         viewModelScope.launch {
             scheduler.cancel(id)
             repository.delete(id)
-            onDone()
+            _events.send(Event.DELETED)
         }
     }
 }

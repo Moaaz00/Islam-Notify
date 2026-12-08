@@ -6,6 +6,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -54,6 +56,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -67,6 +71,7 @@ import com.islamnotify.alarm.domain.AlarmKind
 import com.islamnotify.alarm.domain.AlarmPreset
 import com.islamnotify.alarm.domain.PrayerAlarm
 import com.islamnotify.main.presentation.MainFont
+import kotlinx.coroutines.flow.filterNotNull
 import java.time.Duration
 import java.time.ZonedDateTime
 
@@ -82,7 +87,6 @@ fun AlarmsRoute(
     viewModel: AlarmsViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
-    val message by viewModel.message.collectAsState()
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
 
@@ -96,8 +100,9 @@ fun AlarmsRoute(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(message) {
-        when (val m = message) {
+    // One long-lived collector: clearing the message must not cancel the snackbar being shown.
+    LaunchedEffect(viewModel) {
+        viewModel.message.filterNotNull().collect { m -> when (m) {
             is AlarmsViewModel.Message.Saved -> {
                 viewModel.messageShown()
                 val text = m.ringAt?.let {
@@ -117,14 +122,14 @@ fun AlarmsRoute(
                 )
                 if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete(m.alarm)
             }
-            null -> Unit
-        }
+        } }
     }
 
     var showAddSheet by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0),
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             if (state.items.isNotEmpty()) {
@@ -386,7 +391,16 @@ private fun AlarmCard(
 @Composable
 private fun DaysRow(days: Set<java.time.DayOfWeek>, alpha: Float) {
     val context = LocalContext.current
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 6.dp)) {
+    val description = stringResource(
+        R.string.alarm_days_description,
+        AlarmDays.ordered(context).filter { it in days }.joinToString(", ") { AlarmDays.full(context, it) }
+    )
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier
+            .padding(top = 6.dp)
+            .clearAndSetSemantics { contentDescription = description }
+    ) {
         AlarmDays.ordered(context).forEach { day ->
             val on = day in days
             Box(
@@ -455,7 +469,7 @@ private fun PresetRow(preset: AlarmPreset, onClick: () -> Unit) {
     ) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(
-                painterResource(AlarmText.iconFor(preset.prayer)),
+                painterResource(AlarmText.iconFor(preset)),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(22.dp)
@@ -489,7 +503,7 @@ internal fun SectionLabel(text: String, modifier: Modifier = Modifier) {
 
 // ---------------------------------------------------------------------------- + sheet
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun AddAlarmSheet(
     hasLocation: Boolean,
@@ -533,21 +547,25 @@ private fun AddAlarmSheet(
                 onClick = { onChoose(AlarmKind.FIXED, null) }
             )
             SectionLabel(stringResource(R.string.alarm_quick_start), Modifier.padding(top = 18.dp))
-            AlarmPreset.entries.forEach { preset ->
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = Color.Transparent,
-                    modifier = Modifier
-                        .padding(bottom = 6.dp)
-                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(50))
-                        .clickable { onChoose(AlarmKind.PRAYER, preset) }
-                ) {
-                    Text(
-                        AlarmText.presetName(context, preset),
-                        fontFamily = MainFont,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                    )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                AlarmPreset.entries.forEach { preset ->
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color.Transparent,
+                        modifier = Modifier
+                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(50))
+                            .clickable { onChoose(AlarmKind.PRAYER, preset) }
+                    ) {
+                        Text(
+                            AlarmText.presetName(context, preset),
+                            fontFamily = MainFont,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                        )
+                    }
                 }
             }
         }
