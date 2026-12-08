@@ -215,8 +215,10 @@ class AlarmEditViewModel @Inject constructor(
             if (isCosmeticEdit(s.draft, s.isNew)) {
                 // Only the user's fields go onto the CURRENT row, so ring state that changed while
                 // the screen was open (a ring, a snooze) isn't overwritten with the old copy.
+                // Keeps the current on/off state too (a one-time alarm may have rung and switched
+                // itself off meanwhile).
                 val current = repository.get(toSave.id)
-                if (current != null && current.enabled && sameTiming(current, toSave)) {
+                if (current != null && sameTiming(current, toSave)) {
                     toSave = current.copy(
                         name = toSave.name, nameIsCustom = toSave.nameIsCustom, sound = toSave.sound,
                         vibrate = toSave.vibrate, gentleStart = toSave.gentleStart, maxSnoozes = toSave.maxSnoozes

@@ -8,9 +8,8 @@ import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import android.content.Context
-import android.content.res.Configuration
 import androidx.activity.ComponentActivity
-import androidx.appcompat.app.AppCompatDelegate
+import com.islamnotify.alarm.data.AlarmAppLanguage
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -38,18 +37,8 @@ import javax.inject.Inject
 class AlarmRingingActivity : ComponentActivity() {
 
     override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(withAppLanguage(newBase))
-    }
-
-    /** Below Android 13: the in-app language AppCompat already knows in this process, if any (no I/O). */
-    private fun withAppLanguage(base: Context): Context {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return base
-        val locale = AppCompatDelegate.getApplicationLocales()[0] ?: return base
-        val config = Configuration(base.resources.configuration).apply {
-            setLocale(locale)
-            setLayoutDirection(locale)
-        }
-        return base.createConfigurationContext(config)
+        // In-app language and its layout direction (RTL for Arabic), also before unlock.
+        super.attachBaseContext(AlarmAppLanguage.localize(newBase))
     }
 
     @Inject lateinit var session: AlarmRingingSession

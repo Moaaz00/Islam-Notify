@@ -14,6 +14,7 @@ import com.islamnotify.alarm.domain.NextRingCalculator
 import com.islamnotify.alarm.domain.PrayerAlarm
 import com.islamnotify.alarm.domain.PrayerDaySource
 import com.islamnotify.alarm.domain.RingBookkeeping
+import com.islamnotify.alarm.domain.RingPlan
 import com.islamnotify.alarm.domain.endOfRing
 import com.islamnotify.common.domain.CrashReporter
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -179,16 +180,20 @@ class AndroidAlarmScheduler @Inject constructor(
     )
 
     /** Registers [alarm]'s ring and keeps the before-unlock copy in step. */
-    private fun register(alarm: PrayerAlarm, triggerAtMs: Long, followingAt: Long?) {
-        lockedStore.putRing(alarm, triggerAtMs, followingAt)
+    private fun register(alarm: PrayerAlarm, triggerAtMs: Long, following: RingPlan?) {
+        lockedStore.putRing(
+            alarm, triggerAtMs,
+            following?.ringAt?.toInstant()?.toEpochMilli(),
+            following?.prayerDate?.toEpochDay()
+        )
         registerWithAlarmManager(alarm.id, triggerAtMs)
     }
 
     /** The regular ring after the one at [regularAt] (kept in the copy for before unlock). */
-    private fun followingAfter(alarm: PrayerAlarm, regularAt: Long?, source: PrayerDaySource?): Long? {
+    private fun followingAfter(alarm: PrayerAlarm, regularAt: Long?, source: PrayerDaySource?): RingPlan? {
         if (regularAt == null || !alarm.isRepeating) return null
         val after = ZonedDateTime.ofInstant(Instant.ofEpochMilli(regularAt), ZoneId.systemDefault())
-        return NextRingCalculator.next(alarm, after, source ?: NO_PRAYER_TIMES)?.ringAt?.toInstant()?.toEpochMilli()
+        return NextRingCalculator.next(alarm, after, source ?: NO_PRAYER_TIMES)
     }
 
     private fun registerWithAlarmManager(alarmId: Long, triggerAtMs: Long) {
@@ -223,16 +228,21 @@ class AndroidAlarmScheduler @Inject constructor(
 
     /** After a locked restart: registers the copied ring again (no Room access). */
     fun registerLocked(ring: LockedRing) {
-        lockedStore.putRing(ring.toAlarm(), ring.at, ring.followingAt)
+        lockedStore.putRing(ring.toAlarm(), ring.at, ring.followingAt, ring.followingPrayerEpochDay)
         registerWithAlarmManager(ring.id, ring.at)
     }
 
     /** Snoozed before unlock: registers the snooze and records it for after unlock. */
     suspend fun snoozeLocked(alarm: PrayerAlarm, snoozedUntil: Long) = mutex.withLock {
-        val following = lockedStore.ring(alarm.id)?.followingAt
-        lockedStore.putRing(alarm, snoozedUntil, following)
+        val copy = lockedStore.ring(alarm.id)
+        lockedStore.putRing(alarm, snoozedUntil, copy?.followingAt, copy?.followingPrayerEpochDay)
         registerWithAlarmManager(alarm.id, snoozedUntil)
-        lockedStore.addOutcome(LockedOutcome(alarm.id, alarm.nextRingAt, snoozedUntil, alarm.snoozeCount))
+        lockedStore.addOutcome(
+            LockedOutcome(
+                alarm.id, alarm.nextRingAt, snoozedUntil, alarm.snoozeCount,
+                regularRingPrayerEpochDay = alarm.nextRingPrayerEpochDay
+            )
+        )
     }
 
     /**
@@ -244,7 +254,9 @@ class AndroidAlarmScheduler @Inject constructor(
 
     private fun endLockedHeld(alarmId: Long) {
         val ring = lockedStore.ring(alarmId) ?: return
-        lockedStore.addOutcome(LockedOutcome(alarmId, ring.regularRingAt, ended = true))
+        lockedStore.addOutcome(
+            LockedOutcome(alarmId, ring.regularRingAt, ended = true, regularRingPrayerEpochDay = ring.regularRingPrayerEpochDay)
+        )
         cancelRegistration(alarmId)
         ring.next(System.currentTimeMillis())?.let(::registerLocked)
     }
@@ -254,15 +266,23 @@ class AndroidAlarmScheduler @Inject constructor(
 
     /** Puts what happened before unlock into Room, so those rings don't count as missed. */
     private suspend fun applyLockedOutcomes() {
-        for (outcome in lockedStore.drainOutcomes()) {
-            val alarm = repository.get(outcome.id) ?: continue
-            val updated = outcome.applyTo(alarm)
-            if (updated == null) {
-                Log.d(TAG, "stale before-unlock outcome for alarm ${outcome.id}: ignored")
-                continue
+        val outcomes = lockedStore.outcomes()
+        var handled = 0
+        try {
+            for (outcome in outcomes) {
+                val alarm = repository.get(outcome.id)
+                val updated = alarm?.let(outcome::applyTo)
+                if (updated != null) {
+                    repository.save(updated)
+                    Log.d(TAG, "applied before-unlock outcome for alarm ${outcome.id}: ${if (outcome.ended) "ended" else "snoozed"}")
+                } else {
+                    Log.d(TAG, "before-unlock outcome for alarm ${outcome.id} ignored (deleted or stale)")
+                }
+                handled++
             }
-            repository.save(updated)
-            Log.d(TAG, "applied before-unlock outcome for alarm ${outcome.id}: ${if (outcome.ended) "ended" else "snoozed"}")
+        } finally {
+            // Only what was handled: if Room failed midway, the rest is tried again next time.
+            lockedStore.dropOutcomes(handled)
         }
     }
 

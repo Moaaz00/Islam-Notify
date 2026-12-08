@@ -47,8 +47,8 @@ class LockedBootStore internal constructor(private val storage: Storage) {
      * The ring of [alarm] registered at [at] (replaces any earlier copy of it). [followingAt] is
      * the regular ring after it, so a repeating alarm ended before unlock can still be set again.
      */
-    fun putRing(alarm: PrayerAlarm, at: Long, followingAt: Long? = null) = update { s ->
-        s.copy(rings = s.rings.filterNot { it.id == alarm.id } + LockedRing.of(alarm, at, followingAt))
+    fun putRing(alarm: PrayerAlarm, at: Long, followingAt: Long? = null, followingPrayerEpochDay: Long? = null) = update { s ->
+        s.copy(rings = s.rings.filterNot { it.id == alarm.id } + LockedRing.of(alarm, at, followingAt, followingPrayerEpochDay))
     }
 
     /** Keeps only the copies of [ids] (drops leftovers of deleted alarms). Returns the dropped ids. */
@@ -69,6 +69,15 @@ class LockedBootStore internal constructor(private val storage: Storage) {
         val s = load()
         if (s.outcomes.isNotEmpty()) save(s.copy(outcomes = emptyList()))
         s.outcomes
+    }
+
+    /** The recorded outcomes, oldest first (not removed; see [dropOutcomes]). */
+    fun outcomes(): List<LockedOutcome> = snapshot().outcomes
+
+    /** Removes the [count] oldest outcomes, once they have been applied. */
+    fun dropOutcomes(count: Int) {
+        if (count <= 0) return
+        update { s -> s.copy(outcomes = s.outcomes.drop(count)) }
     }
 
     private fun update(transform: (LockedSnapshot) -> LockedSnapshot) = synchronized(lock) {
@@ -130,7 +139,10 @@ data class LockedRing(
     /** The regular ring this belongs to (for matching outcomes after unlock). */
     val regularRingAt: Long?,
     /** The regular ring after [regularRingAt], if known. */
-    val followingAt: Long? = null
+    val followingAt: Long? = null,
+    /** Prayer days (epoch day) of [regularRingAt] / [followingAt], for prayer alarms. */
+    val regularRingPrayerEpochDay: Long? = null,
+    val followingPrayerEpochDay: Long? = null
 ) {
     /** A [PrayerAlarm] good enough to ring (texts, sound, snooze rules); no prayer times needed. */
     fun toAlarm(): PrayerAlarm = PrayerAlarm(
@@ -149,7 +161,8 @@ data class LockedRing(
         maxSnoozes = maxSnoozes,
         snoozeCount = snoozeCount,
         lastSnoozeMinutes = lastSnoozeMinutes,
-        nextRingAt = regularRingAt
+        nextRingAt = regularRingAt,
+        nextRingPrayerEpochDay = regularRingPrayerEpochDay
     )
 
     /**
@@ -159,11 +172,14 @@ data class LockedRing(
     fun next(now: Long): LockedRing? {
         val following = followingAt ?: return null
         if (repeatDays == 0 || following <= now) return null
-        return copy(at = following, regularRingAt = following, followingAt = null, snoozeCount = 0)
+        return copy(
+            at = following, regularRingAt = following, regularRingPrayerEpochDay = followingPrayerEpochDay,
+            followingAt = null, followingPrayerEpochDay = null, snoozeCount = 0
+        )
     }
 
     companion object {
-        fun of(alarm: PrayerAlarm, at: Long, followingAt: Long? = null) = LockedRing(
+        fun of(alarm: PrayerAlarm, at: Long, followingAt: Long? = null, followingPrayerEpochDay: Long? = null) = LockedRing(
             id = alarm.id,
             at = at,
             kind = alarm.kind.name,
@@ -180,7 +196,9 @@ data class LockedRing(
             snoozeCount = alarm.snoozeCount,
             lastSnoozeMinutes = alarm.lastSnoozeMinutes,
             regularRingAt = alarm.nextRingAt,
-            followingAt = followingAt
+            followingAt = followingAt,
+            regularRingPrayerEpochDay = alarm.nextRingPrayerEpochDay,
+            followingPrayerEpochDay = followingPrayerEpochDay
         )
     }
 }
@@ -195,19 +213,34 @@ data class LockedOutcome(
     val snoozedUntil: Long? = null,
     val snoozeCount: Int = 0,
     /** True when it ended for good (stopped or missed). */
-    val ended: Boolean = false
+    val ended: Boolean = false,
+    /** Prayer day (epoch day) of [regularRingAt], for prayer alarms. */
+    val regularRingPrayerEpochDay: Long? = null
 ) {
     /**
-     * [alarm] with this outcome applied, or null when the outcome is stale: it belongs to a
-     * different regular ring than the one Room has now (e.g. already handled after unlock).
+     * [alarm] with this outcome applied, or null when it's stale (an earlier ring than the one
+     * Room has now). An outcome for a LATER ring — one registered from the copy before unlock,
+     * after the previous one ended — first moves the alarm to that ring, then applies.
      */
     fun applyTo(alarm: PrayerAlarm): PrayerAlarm? {
-        if (regularRingAt != null && alarm.nextRingAt != null && regularRingAt != alarm.nextRingAt) return null
-        if (alarm.nextRingAt == null && alarm.snoozedUntil == null) return null // its ring already ended
-        return if (ended) {
-            alarm.endOfRing()
+        val regular = regularRingAt
+        val current = alarm.nextRingAt
+        if (regular != null && current != null && regular < current) return null
+        val base = if (regular != null && (current == null || regular > current)) {
+            alarm.copy(
+                nextRingAt = regular,
+                nextRingPrayerEpochDay = regularRingPrayerEpochDay ?: alarm.nextRingPrayerEpochDay,
+                snoozedUntil = null,
+                snoozeCount = 0,
+                ringingSince = null
+            )
         } else {
-            alarm.copy(snoozedUntil = snoozedUntil, snoozeCount = snoozeCount, ringingSince = null)
+            alarm
+        }
+        return if (ended) {
+            base.endOfRing()
+        } else {
+            base.copy(snoozedUntil = snoozedUntil, snoozeCount = snoozeCount, ringingSince = null)
         }
     }
 }

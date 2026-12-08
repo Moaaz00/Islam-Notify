@@ -139,11 +139,38 @@ class LockedBootStoreTest {
     }
 
     @Test
-    fun `a stale outcome (another regular ring) is ignored`() {
+    fun `an outcome for an earlier ring than Room's is ignored`() {
         val moved = daily.copy(nextRingAt = ms("2026-01-14", "07:30"))
         assertNull(LockedOutcome(9, daily.nextRingAt, ended = true).applyTo(moved))
-        // …and one whose ring already ended after unlock, too.
-        assertNull(LockedOutcome(9, daily.nextRingAt, ended = true).applyTo(daily.copy(nextRingAt = null)))
+    }
+
+    @Test
+    fun `outcomes chain across two rings before unlock - a snooze on the following ring is kept`() {
+        // Tue 07:30 stopped before unlock -> Wed 07:30 registered from the copy -> Wed snoozed
+        // until 07:40 -> unlock at 07:35.
+        val tuesdayStopped = LockedOutcome(9, daily.nextRingAt, ended = true)
+        val wednesdaySnoozed = LockedOutcome(
+            9, ms("2026-01-14", "07:30"), snoozedUntil = ms("2026-01-14", "07:40"), snoozeCount = 1
+        )
+        val afterTuesday = tuesdayStopped.applyTo(daily)!!
+        assertNull(afterTuesday.nextRingAt)
+        val afterWednesday = wednesdaySnoozed.applyTo(afterTuesday)!!
+        assertEquals(ms("2026-01-14", "07:30"), afterWednesday.nextRingAt)
+        assertEquals(ms("2026-01-14", "07:40"), afterWednesday.snoozedUntil)
+        assertEquals(1, afterWednesday.snoozeCount)
+        // At unlock (07:35) the snooze is still ahead: nothing missed, the snooze stays registered.
+        val check = com.islamnotify.alarm.domain.RingBookkeeping.check(afterWednesday, ms("2026-01-14", "07:35"))
+                as com.islamnotify.alarm.domain.RingBookkeeping.Check.Proceed
+        assertNull(check.missedAt)
+        assertEquals(ms("2026-01-14", "07:40"), check.alarm.snoozedUntil)
+    }
+
+    @Test
+    fun `outcomes are removed only once applied`() {
+        store.addOutcome(LockedOutcome(1, 1L, ended = true))
+        store.addOutcome(LockedOutcome(2, 2L, ended = true))
+        store.dropOutcomes(1)
+        assertEquals(listOf(2L), store.outcomes().map { it.id })
     }
 
     @Test

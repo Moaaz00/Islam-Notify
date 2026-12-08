@@ -57,7 +57,10 @@ class AlarmNotifications @Inject constructor(
         fun slotOf(alarmId: Long): Int = 7001 + (alarmId % 999).toInt()
     }
 
-    private fun localized(): Context = context.getLocalizedContext()
+    /** Notification texts in the in-app language (also from background processes below 13). */
+    private fun localized(): Context =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) context.getLocalizedContext()
+        else AlarmAppLanguage.localize(context)
 
     // ---------------------------------------------------------------- PendingIntents
 
