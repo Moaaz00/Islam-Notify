@@ -7,7 +7,6 @@
     <string name="calendar_mode_gregorian">ميلادي</string>
     <string name="calendar_previous_month">الشهر السابق</string>
     <string name="calendar_next_month">الشهر التالي</string>
-    <string name="calendar_open">فتح التقويم</string>
     <string name="calendar_back">رجوع</string>
     <string name="calendar_no_location">مواقيت الصلاة تحتاج إلى موقعك. افتح الشاشة الرئيسية مرة واحدة لتحديده.</string>
     <string name="calendar_prayer_error">تعذّر حساب مواقيت الصلاة لهذا اليوم.</string>

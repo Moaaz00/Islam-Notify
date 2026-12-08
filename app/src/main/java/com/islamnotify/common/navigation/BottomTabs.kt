@@ -44,11 +44,11 @@ import kotlinx.serialization.Serializable
  *
  * A tab whose feature isn't finished has [readyForRelease] = false: it shows in debug builds only.
  *
- * How a feature plugs its tab in (Calendar shown; Athkar is the same with Screen.Athkar):
- *  1. here: `CALENDAR(Screen.Calendar, …, readyForRelease = true)`;
- *  2. here: delete the calendar line in [placeholderTabs], [CalendarPlaceholderRoute] and
- *     [CalendarTabPlaceholder];
- *  3. in NavigationRoot: register its own `composable<Screen.Calendar> { CalendarRoute(onBack = null) }`.
+ * How a feature plugs its tab in (Athkar shown; Calendar already did this):
+ *  1. here: `ATHKAR(Screen.Athkar, …, readyForRelease = true)`;
+ *  2. here: delete the athkar line in [placeholderTabs], [AthkarPlaceholderRoute] and
+ *     [AthkarTabPlaceholder];
+ *  3. in NavigationRoot: register its own `composable<Screen.Athkar> { … }`.
  */
 enum class BottomTab(
     val route: Any,
@@ -58,7 +58,8 @@ enum class BottomTab(
 ) {
     HOME(Screen.Main, R.string.tab_home, R.drawable.ic_drawer_mosque, readyForRelease = true),
     ALARMS(Screen.Alarms, R.string.tab_alarms, R.drawable.ic_drawer_clock, readyForRelease = true),
-    CALENDAR(CalendarPlaceholderRoute, R.string.tab_calendar, R.drawable.ic_drawer_calendar, readyForRelease = false),
+    // Debug-only until the user approves releasing the calendar.
+    CALENDAR(Screen.Calendar, R.string.tab_calendar, R.drawable.ic_drawer_calendar, readyForRelease = false),
     // The app has no athkar icon yet; the Athkar feature brings its own drawable.
     ATHKAR(AthkarPlaceholderRoute, R.string.tab_athkar, iconRes = null, readyForRelease = false);
 
@@ -78,18 +79,13 @@ enum class BottomTab(
     }
 }
 
-/** Temporary tab roots until the Calendar / Athkar features plug in their own routes. */
-@Keep @Serializable data object CalendarPlaceholderRoute
+/** Temporary tab root until the Athkar feature plugs in its own route. */
 @Keep @Serializable data object AthkarPlaceholderRoute
 
 /** Registers the placeholder tab screens. Called once from NavigationRoot's NavHost. */
 fun NavGraphBuilder.placeholderTabs() {
-    composable<CalendarPlaceholderRoute> { CalendarTabPlaceholder() }
     composable<AthkarPlaceholderRoute> { AthkarTabPlaceholder() }
 }
-
-@Composable
-fun CalendarTabPlaceholder() = ComingSoonScreen(BottomTab.CALENDAR)
 
 @Composable
 fun AthkarTabPlaceholder() = ComingSoonScreen(BottomTab.ATHKAR)

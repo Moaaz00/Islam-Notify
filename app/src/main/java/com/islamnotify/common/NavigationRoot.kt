@@ -233,16 +233,8 @@ fun NavigationRoot(
                 onRefresh = { viewModel.refreshData() },
                 onSettingsClick = {
                     navController.navigate(Screen.Settings)
-                },
-                onCalendarClick = {
-                    navController.navigate(Screen.Calendar)
                 }
             )
-        }
-
-        // A pushed screen for now; it becomes a bottom-navigation tab (onBack = null) later.
-        composable<Screen.Calendar> {
-            CalendarRoute(onBack = { navController.popBackStack() })
         }
 
         composable<Screen.Settings> {
@@ -547,7 +539,12 @@ fun NavigationRoot(
             AlarmEditRoute(onClose = { navController.popBackStack() })
         }
 
-        // Calendar / Athkar tabs until those features plug in (see BottomTabs.kt).
+        // Calendar tab: a tab root, so no back arrow (the bar's Scaffold handles the bottom inset).
+        composable<Screen.Calendar> {
+            CalendarRoute(onBack = null)
+        }
+
+        // Athkar tab until that feature plugs in (see BottomTabs.kt).
         placeholderTabs()
     }
     }

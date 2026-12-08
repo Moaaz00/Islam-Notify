@@ -7,7 +7,6 @@
     <string name="calendar_mode_gregorian">Gregorian</string>
     <string name="calendar_previous_month">Previous month</string>
     <string name="calendar_next_month">Next month</string>
-    <string name="calendar_open">Open calendar</string>
     <string name="calendar_back">Back</string>
     <string name="calendar_no_location">Prayer times need your location. Open the main screen once to set it.</string>
     <string name="calendar_prayer_error">Couldn\'t calculate the prayer times for this day.</string>
