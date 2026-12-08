@@ -12,12 +12,14 @@ import com.islamnotify.prayer_times.domain.model.PrayerEntities
 import com.islamnotify.prayer_times.domain.model.PrayerTypes
 import com.islamnotify.prayer_times.domain.model.nextEventTypes
 import com.islamnotify.prayer_times.util.PrayerUtils.toPrayersEntities
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
 
 class PrayerDataUseCase @Inject constructor(
@@ -84,6 +86,37 @@ class PrayerDataUseCase @Inject constructor(
                 crashReporter.log("PrayerDataUseCase: LocationError (${locationResult.failureCause})")
                 LocationPrayerResult.LocationError(locationResult.failureCause)
             }
+        }
+    }
+
+
+    /**
+     * Prayer times of [date] at the location the app last saved. Never asks for a new location and
+     * never writes the prayer-times cache, so it cannot disturb notifications.
+     */
+    suspend fun getPrayerTimesForDate(date: LocalDate): DatePrayerResult {
+        val location = try {
+            locationRepository.getCachedLocation()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Not reported to Crashlytics: cached-location exceptions may carry coordinates. Local log only.
+            Log.e("PrayerDataUseCase", "getPrayerTimesForDate: cached location error", e)
+            return DatePrayerResult.Error
+        }
+
+        if (location == null || location.latitude !in -90.0..90.0 || location.longitude !in -180.0..180.0) {
+            return DatePrayerResult.NoLocation
+        }
+
+        return when (val result = prayerDataRepository.getPrayerTimesForDate(
+            date = date,
+            latitude = location.latitude,
+            longitude = location.longitude,
+            countryCode = location.countryCode
+        )) {
+            is PrayerDataResult.Success -> DatePrayerResult.Success(result.prayerTimes, location)
+            PrayerDataResult.Error -> DatePrayerResult.Error
         }
     }
 

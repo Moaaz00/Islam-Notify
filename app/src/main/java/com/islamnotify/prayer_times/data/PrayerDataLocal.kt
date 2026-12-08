@@ -21,15 +21,15 @@ class PrayerDataLocal(private val crashReporter: CrashReporter) {
         longitude: Double,
         zoneId: ZoneId,
         method: CalculationMethod,
-        prayerConfig: PrayerConfig
+        prayerConfig: PrayerConfig,
+        date: LocalDate = LocalDate.now()
     ): PrayerTimes {
 
         val coordinates = Coordinates(latitude = latitude, longitude = longitude)
-        val currentDate: LocalDate = LocalDate.now()
         val dateComponents = DateComponents(
-            year = currentDate.year,
-            month = currentDate.monthValue,
-            day = currentDate.dayOfMonth
+            year = date.year,
+            month = date.monthValue,
+            day = date.dayOfMonth
         )
 
         val fetchedPrayerTimes =

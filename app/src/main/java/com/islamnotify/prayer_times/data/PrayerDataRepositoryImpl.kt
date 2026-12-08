@@ -9,8 +9,10 @@ import com.islamnotify.prayer_times.domain.PrayerDataRepository
 import com.islamnotify.prayer_times.domain.PrayerDataResult
 import com.islamnotify.prayer_times.domain.model.PrayerTimes
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
+import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
 
@@ -47,6 +49,35 @@ class PrayerDataRepositoryImpl @Inject constructor(
             Log.e("FetchPrayerTimes", "getPrayerDataForToday failed; falling back to cache", e)
             crashReporter.recordNonFatal(e)
             fetchCachedData()
+        }
+    }
+
+
+    override suspend fun getPrayerTimesForDate(
+        date: LocalDate,
+        latitude: Double,
+        longitude: Double,
+        countryCode: String?
+    ): PrayerDataResult {
+        return try {
+            val prayerConfig: PrayerConfig = prayerDataStore.getPrayerConfig(countryCode).first()
+            val prayerTimes = prayerDataLocal.fetchPrayerTimes(
+                latitude = latitude,
+                longitude = longitude,
+                zoneId = ZoneId.systemDefault(),
+                prayerConfig = prayerConfig,
+                method = prayerConfig.method,
+                date = date
+            )
+            PrayerDataResult.Success(prayerTimes)
+        } catch (e: CancellationException) {
+            // The calendar cancels this when the user taps another day — not a failure.
+            throw e
+        } catch (e: Exception) {
+            // No location context attached (no country code / coordinates) — privacy.
+            Log.e("FetchPrayerTimes", "getPrayerTimesForDate failed", e)
+            crashReporter.recordNonFatal(e)
+            PrayerDataResult.Error
         }
     }
 
