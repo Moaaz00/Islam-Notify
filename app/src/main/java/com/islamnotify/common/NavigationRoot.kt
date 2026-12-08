@@ -65,11 +65,14 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import com.islamnotify.alarm.presentation.AlarmEditRoute
 import com.islamnotify.alarm.presentation.AlarmsRoute
+import com.islamnotify.common.domain.CrashReporterProvider
 import com.islamnotify.common.navigation.AppBottomBar
 import com.islamnotify.common.navigation.BottomTab
 import com.islamnotify.common.navigation.isTabRoot
 import com.islamnotify.common.navigation.navigateToTab
+import com.islamnotify.common.navigation.openTabFromLink
 import com.islamnotify.common.navigation.placeholderTabs
 import com.islamnotify.main.presentation.MainScreenContent
 import com.islamnotify.main.presentation.MainViewModel
@@ -122,10 +125,15 @@ fun NavigationRoot(
         val route = pending ?: return@LaunchedEffect
         if (!graphReady) return@LaunchedEffect
         val tab = BottomTab.forRoute(route)
-        when {
-            tab == null -> navController.navigate(route)
-            tab in tabs -> navController.navigateToTab(tab)
-            else -> Unit // a tab hidden in this build (unfinished feature): ignore the link
+        try {
+            when {
+                tab == null -> navController.navigate(route)
+                tab in tabs -> navController.openTabFromLink(tab)
+                else -> Unit // a tab hidden in this build (unfinished feature): ignore the link
+            }
+        } catch (e: IllegalArgumentException) {
+            // A route that isn't in the graph: ignore the link rather than crash.
+            CrashReporterProvider.instance?.recordNonFatal(e, "deepLinkRoute" to route::class.java.name)
         }
         onRouteConsumed()
     }
@@ -518,7 +526,16 @@ fun NavigationRoot(
 
         // ===== Prayer Alarms =====
         composable<Screen.Alarms> {
-            AlarmsRoute()
+            AlarmsRoute(
+                onAdd = { kind, preset ->
+                    navController.navigate(Screen.AlarmEdit(kind = kind.name, preset = preset?.name))
+                },
+                onEdit = { id -> navController.navigate(Screen.AlarmEdit(id = id)) },
+                onOpenHome = { navController.navigateToTab(BottomTab.HOME) }
+            )
+        }
+        composable<Screen.AlarmEdit> {
+            AlarmEditRoute(onClose = { navController.popBackStack() })
         }
 
         // Calendar / Athkar tabs until those features plug in (see BottomTabs.kt).

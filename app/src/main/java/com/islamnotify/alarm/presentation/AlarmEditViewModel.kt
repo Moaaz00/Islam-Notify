@@ -1,0 +1,206 @@
+package com.islamnotify.alarm.presentation
+
+import android.content.Context
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.navigation.toRoute
+import com.islamnotify.alarm.data.AlarmNotifications
+import com.islamnotify.alarm.data.AlarmPrayerTimes
+import com.islamnotify.alarm.domain.AlarmDefaults
+import com.islamnotify.alarm.domain.AlarmKind
+import com.islamnotify.alarm.domain.AlarmPreset
+import com.islamnotify.alarm.domain.AlarmRepository
+import com.islamnotify.alarm.domain.AlarmScheduler
+import com.islamnotify.alarm.domain.AlarmSound
+import com.islamnotify.alarm.domain.NextRingCalculator
+import com.islamnotify.alarm.domain.PrayerAlarm
+import com.islamnotify.alarm.domain.PrayerDaySource
+import com.islamnotify.alarm.domain.freshStart
+import com.islamnotify.common.AppUtils.getLocalizedContext
+import com.islamnotify.common.Screen
+import com.islamnotify.prayer_times.domain.model.PrayerTypes
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZonedDateTime
+import javax.inject.Inject
+import kotlin.math.abs
+
+/** Before / At / After a prayer. */
+enum class OffsetDirection { BEFORE, AT, AFTER }
+
+@HiltViewModel
+class AlarmEditViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
+    @param:ApplicationContext private val appContext: Context,
+    private val repository: AlarmRepository,
+    private val scheduler: AlarmScheduler,
+    private val prayerTimes: AlarmPrayerTimes,
+    private val savedEvents: AlarmSavedEvents,
+    private val notifications: AlarmNotifications
+) : ViewModel() {
+
+    data class State(
+        val loaded: Boolean = false,
+        val isNew: Boolean = true,
+        val draft: PrayerAlarm = PrayerAlarm(kind = AlarmKind.PRAYER),
+        /** Minutes shown in the stepper; kept while "At" is selected, so switching back restores it. */
+        val minutes: Int = 10,
+        val direction: OffsetDirection = OffsetDirection.BEFORE,
+        /** When the draft would ring next; null when it can't be computed (no location yet). */
+        val preview: ZonedDateTime? = null,
+        /** Today's prayer times for the picker; empty without a saved location. */
+        val todayTimes: Map<PrayerTypes, ZonedDateTime> = emptyMap(),
+        val saving: Boolean = false
+    ) {
+        val hasLocation: Boolean get() = todayTimes.isNotEmpty()
+    }
+
+    private val route = savedStateHandle.toRoute<Screen.AlarmEdit>()
+    private val _state = MutableStateFlow(State())
+    val state: StateFlow<State> = _state.asStateFlow()
+
+    private var source: PrayerDaySource = PrayerDaySource { null }
+    /** The draft as first shown, to know whether leaving would lose changes. */
+    private var initialDraft: PrayerAlarm? = null
+
+    init {
+        viewModelScope.launch {
+            source = prayerTimes.currentSource() ?: PrayerDaySource { null }
+            val today = source.dayOf(LocalDate.now())?.times.orEmpty()
+            val draft = if (route.id != 0L) {
+                repository.get(route.id) ?: newDraft()
+            } else {
+                newDraft()
+            }
+            initialDraft = draft
+            _state.value = State(
+                loaded = true,
+                isNew = route.id == 0L,
+                draft = draft,
+                minutes = abs(draft.offsetMinutes).takeIf { it > 0 } ?: 10,
+                direction = when {
+                    draft.offsetMinutes < 0 -> OffsetDirection.BEFORE
+                    draft.offsetMinutes > 0 -> OffsetDirection.AFTER
+                    else -> OffsetDirection.AT
+                },
+                todayTimes = today
+            ).withPreview()
+        }
+    }
+
+    private fun newDraft(): PrayerAlarm {
+        val preset = route.preset?.let { name -> AlarmPreset.entries.find { it.name == name } }
+        if (preset != null) {
+            return PrayerAlarm(
+                kind = AlarmKind.PRAYER,
+                prayer = preset.prayer,
+                offsetMinutes = preset.offsetMinutes,
+                repeatDays = DayOfWeek.values().toSet(),
+                name = AlarmText.presetName(appContext.getLocalizedContext(), preset),
+                nameIsCustom = true
+            )
+        }
+        return if (route.kind == AlarmKind.FIXED.name) {
+            val inAnHour = LocalTime.now().plusHours(1)
+            PrayerAlarm(kind = AlarmKind.FIXED, hour = inAnHour.hour, minute = 0)
+        } else {
+            PrayerAlarm(kind = AlarmKind.PRAYER, prayer = PrayerTypes.FAJR, offsetMinutes = -10)
+        }
+    }
+
+    // ------------------------------------------------------------------ edits
+
+    fun setPrayer(type: PrayerTypes) = edit { it.copy(prayer = type) }
+
+    fun setDirection(direction: OffsetDirection) {
+        _state.update { s -> s.copy(direction = direction).withOffset() }
+    }
+
+    /** ± [delta] minutes on the stepper (5 per tap, 1 per long-press). */
+    fun changeMinutes(delta: Int) {
+        _state.update { s ->
+            val next = (s.minutes + delta).coerceIn(1, AlarmDefaults.MAX_OFFSET_MINUTES)
+            s.copy(minutes = next).withOffset()
+        }
+    }
+
+    fun setTime(hour: Int, minute: Int) = edit { it.copy(hour = hour, minute = minute) }
+
+    fun toggleDay(day: DayOfWeek) = edit {
+        it.copy(repeatDays = if (day in it.repeatDays) it.repeatDays - day else it.repeatDays + day)
+    }
+
+    fun setSound(sound: AlarmSound) = edit { it.copy(sound = sound) }
+    fun setVibrate(on: Boolean) = edit { it.copy(vibrate = on) }
+    fun setGentleStart(on: Boolean) = edit { it.copy(gentleStart = on) }
+    fun setMaxSnoozes(count: Int) = edit { it.copy(maxSnoozes = count) }
+
+    /** A blank name goes back to the automatic one (the prayer's name). */
+    fun setName(text: String) = edit { it.copy(name = text, nameIsCustom = text.isNotBlank()) }
+
+    private fun edit(transform: (PrayerAlarm) -> PrayerAlarm) {
+        _state.update { s -> s.copy(draft = transform(s.draft)).withPreview() }
+    }
+
+    private fun State.withOffset(): State {
+        val signed = when (direction) {
+            OffsetDirection.BEFORE -> -minutes
+            OffsetDirection.AT -> 0
+            OffsetDirection.AFTER -> minutes
+        }
+        return copy(draft = draft.copy(offsetMinutes = signed)).withPreview()
+    }
+
+    private fun State.withPreview(): State {
+        val ring = NextRingCalculator.next(
+            draft.copy(enabled = true, skipUntil = null),
+            ZonedDateTime.now(),
+            source
+        )
+        return copy(preview = ring?.ringAt)
+    }
+
+    // ------------------------------------------------------------------ save / delete
+
+    /** True when leaving now would lose changes. */
+    fun hasChanges(): Boolean {
+        val s = _state.value
+        return s.loaded && (s.isNew || s.draft != initialDraft)
+    }
+
+    /** Saves, schedules, and reports the next ring to the Alarms tab. Calls [onDone] when finished. */
+    fun save(onDone: () -> Unit) {
+        val s = _state.value
+        if (!s.loaded || s.saving) return
+        _state.update { it.copy(saving = true) }
+        viewModelScope.launch {
+            // Saving (re)starts the alarm fresh: on, no skip, no leftover ring state; an edited
+            // rule may ring again today.
+            val toSave = s.draft.freshStart().let { it.copy(name = it.name.trim(), nameIsCustom = it.name.isNotBlank()) }
+            val id = repository.save(toSave)
+            notifications.cancelStatus(id) // an edit ends any snooze ("Snoozed until…" goes away)
+            scheduler.reschedule(id)
+            savedEvents.saved(repository.get(id)?.nextRingAt)
+            onDone()
+        }
+    }
+
+    fun delete(onDone: () -> Unit) {
+        val id = _state.value.draft.id
+        if (id == 0L) return onDone()
+        viewModelScope.launch {
+            scheduler.cancel(id)
+            repository.delete(id)
+            onDone()
+        }
+    }
+}

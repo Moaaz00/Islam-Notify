@@ -159,6 +159,18 @@ fun NavDestination?.isTabRoot(tabs: List<BottomTab>): Boolean =
     this != null && tabs.any { hasRoute(it.route::class) }
 
 /**
+ * For deep links (notification taps): opens [tab] and drops — without saving — whatever was on
+ * screen (e.g. Settings with a dialog), so a later tap on Home shows Home, not that old stack.
+ */
+fun NavController.openTabFromLink(tab: BottomTab) {
+    navigate(tab.route) {
+        popUpTo(graph.findStartDestination().id) { saveState = false }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
+/**
  * Standard bottom-bar navigation: one copy of each tab, each tab keeps its state, Back from any
  * tab returns to Home.
  */
