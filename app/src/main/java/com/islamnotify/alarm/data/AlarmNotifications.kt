@@ -15,7 +15,6 @@ import com.islamnotify.R
 import com.islamnotify.alarm.domain.PrayerAlarm
 import com.islamnotify.alarm.presentation.AlarmRingingActivity
 import com.islamnotify.alarm.presentation.AlarmText
-import com.islamnotify.common.AppUtils.getLocalizedContext
 import com.islamnotify.main.presentation.MainActivity
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Instant
@@ -57,10 +56,8 @@ class AlarmNotifications @Inject constructor(
         fun slotOf(alarmId: Long): Int = 7001 + (alarmId % 999).toInt()
     }
 
-    /** Notification texts in the in-app language (also from background processes below 13). */
-    private fun localized(): Context =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) context.getLocalizedContext()
-        else AlarmAppLanguage.localize(context)
+    /** Notification texts in the in-app language (also before unlock and from background processes). */
+    private fun localized(): Context = AlarmAppLanguage.localize(context)
 
     // ---------------------------------------------------------------- PendingIntents
 

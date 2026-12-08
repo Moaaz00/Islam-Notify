@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.core.os.UserManagerCompat
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import com.islamnotify.alarm.data.AlarmAppLanguage
 import com.islamnotify.common.NotificationChannelInitializer
 import com.islamnotify.common.data.PrayerInputsWatcher
 import com.islamnotify.common.data.PrayerScheduleNotifier
@@ -46,6 +47,8 @@ class Application : Application(), Configuration.Provider{
         super.onCreate()
         // Bridge the injected reporter to static/Room-instantiated code (see CrashReporterProvider).
         CrashReporterProvider.instance = crashReporter
+        // Prayer Alarms: keeps a copy of the in-app language that alarms can use before unlock.
+        registerActivityLifecycleCallbacks(AlarmAppLanguage.Tracker)
         // Create channels here (not just in the UI) so background workers that post foreground
         // notifications don't crash with "Bad notification for startForeground" on a fresh install.
         // Not before the first unlock after a restart (an alarm can start the process then): the

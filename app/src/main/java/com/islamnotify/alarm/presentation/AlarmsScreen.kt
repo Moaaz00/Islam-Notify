@@ -126,10 +126,6 @@ fun AlarmsRoute(
         } }
     }
 
-    // Keep a copy of the in-app language for the ringing screen and notifications (see
-    // AlarmAppLanguage); AppCompat has the real choice loaded here.
-    LaunchedEffect(Unit) { com.islamnotify.alarm.data.AlarmAppLanguage.remember(context) }
-
     var showAddSheet by remember { mutableStateOf(false) }
 
     Scaffold(
