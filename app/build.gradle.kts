@@ -88,6 +88,11 @@ android {
     }
 }
 
+// Room exports each database's schema here (committed) so future migrations can be written and tested.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
 
     implementation(libs.androidx.activity.ktx)
