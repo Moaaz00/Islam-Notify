@@ -9,14 +9,19 @@ import androidx.room.Room
 import com.islamnotify.athkar.data.AthkarDatabase
 import com.islamnotify.athkar.data.AthkarPrayerTimes
 import com.islamnotify.athkar.data.AthkarRepositoryImpl
+import com.islamnotify.athkar.data.AthkarScheduleListener
 import com.islamnotify.athkar.domain.AthkarRepository
 import com.islamnotify.athkar.domain.AthkarSessionSource
+import com.islamnotify.athkar.presentation.AthkarDeepLinkHandler
+import com.islamnotify.common.domain.PrayerScheduleListener
+import com.islamnotify.common.navigation.DeepLinkHandler
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.IntoSet
 import javax.inject.Qualifier
 import javax.inject.Singleton
 
@@ -51,4 +56,14 @@ abstract class AthkarBindingsModule {
     @Binds
     @Singleton
     abstract fun bindAthkarSessionSource(impl: AthkarPrayerTimes): AthkarSessionSource
+
+    /** Reminders follow the shared prayer-schedule hook (boot, clock, prayer inputs). */
+    @Binds
+    @IntoSet
+    abstract fun bindAthkarScheduleListener(impl: AthkarScheduleListener): PrayerScheduleListener
+
+    /** A reminder tap opens its list. */
+    @Binds
+    @IntoSet
+    abstract fun bindAthkarDeepLinkHandler(impl: AthkarDeepLinkHandler): DeepLinkHandler
 }

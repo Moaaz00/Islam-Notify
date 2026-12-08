@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.islamnotify.athkar.data.AthkarDataStore
+import com.islamnotify.athkar.data.AthkarNotifications
 import com.islamnotify.athkar.domain.AthkarDay
 import com.islamnotify.athkar.domain.AthkarRepository
 import com.islamnotify.athkar.domain.AthkarSession
@@ -14,6 +15,7 @@ import com.islamnotify.athkar.domain.model.AthkarList
 import com.islamnotify.athkar.domain.model.AthkarPrayer
 import com.islamnotify.athkar.domain.model.AthkarSettings
 import com.islamnotify.athkar.domain.model.ListItem
+import com.islamnotify.athkar.domain.model.ReminderKind
 import com.islamnotify.common.Screen
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -61,7 +64,8 @@ class AthkarReaderViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: AthkarRepository,
     private val sessionSource: AthkarSessionSource,
-    private val dataStore: AthkarDataStore
+    private val dataStore: AthkarDataStore,
+    private val notifications: AthkarNotifications
 ) : ViewModel() {
 
     private val listId: Long = savedStateHandle.toRoute<Screen.AthkarList>().listId
@@ -153,6 +157,15 @@ class AthkarReaderViewModel @Inject constructor(
             initialPage = initial.coerceAtMost(visible.size)
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReaderUiState())
+
+    init {
+        // A finished morning/evening list no longer needs its reminder in the shade.
+        viewModelScope.launch {
+            state.filter { it.isComplete }.collect { done ->
+                ReminderKind.entries.firstOrNull { it.listKey == done.list?.builtInKey }?.let(notifications::cancel)
+            }
+        }
+    }
 
     /** Re-reads the athkar day (e.g. on return to the screen after Fajr). */
     fun refreshSession(selectCurrentPrayer: Boolean = false) {

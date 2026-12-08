@@ -6,6 +6,7 @@ import androidx.navigation.compose.composable
 import com.islamnotify.athkar.presentation.edit.AthkarEditScreen
 import com.islamnotify.athkar.presentation.home.AthkarHomeScreen
 import com.islamnotify.athkar.presentation.reader.AthkarReaderScreen
+import com.islamnotify.athkar.presentation.settings.AthkarSettingsScreen
 import com.islamnotify.common.Screen
 
 /** Every athkar destination; the tab root is [Screen.Athkar]. */
@@ -22,6 +23,9 @@ fun NavGraphBuilder.athkarGraph(navController: NavController) {
             onBack = { navController.popBackStack() },
             onListDeleted = { navController.popBackStack<Screen.Athkar>(inclusive = false) }
         )
+    }
+    composable<Screen.AthkarSettings> {
+        AthkarSettingsScreen(onBack = { navController.popBackStack() })
     }
     composable<Screen.AthkarList> {
         AthkarReaderScreen(
