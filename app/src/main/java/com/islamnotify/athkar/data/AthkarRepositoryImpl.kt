@@ -194,6 +194,7 @@ class AthkarRepositoryImpl @Inject constructor(
                 customText = text,
                 customVirtue = draft.virtue.blankToNull(),
                 customReference = draft.reference.blankToNull(),
+                customTranslation = draft.translation.blankToNull(),
                 target = draft.target.coerceIn(1, MAX_TARGET)
             )
         )
@@ -209,6 +210,7 @@ class AthkarRepositoryImpl @Inject constructor(
                 text = text,
                 virtue = draft.virtue.blankToNull(),
                 reference = draft.reference.blankToNull(),
+                translation = draft.translation.blankToNull(),
                 target = draft.target.coerceIn(1, MAX_TARGET)
             )
             if (draft.sectionKey != item.sectionKey) {

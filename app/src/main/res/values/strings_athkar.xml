@@ -31,6 +31,7 @@
     <string name="athkar_level_reached">You completed %1$d: %2$s</string>
     <string name="athkar_level_reached_plain">You completed %1$d</string>
     <string name="athkar_level_next">Continue to %1$d:</string>
+    <string name="athkar_virtue_label">Virtue</string>
     <string name="athkar_text_size">Text size</string>
     <string name="athkar_reset_title">Reset the count?</string>
     <string name="athkar_reset_message">“%1$s” goes back from %2$d to 0. The rest of the list is not affected.</string>
@@ -56,6 +57,8 @@
     <string name="athkar_field_virtue_hint">e.g. its reward or why it is said</string>
     <string name="athkar_field_reference">Source (optional)</string>
     <string name="athkar_field_reference_hint">e.g. Tirmidhi 2140</string>
+    <string name="athkar_field_translation">Translation (optional)</string>
+    <string name="athkar_field_translation_hint">Its meaning in English</string>
     <string name="athkar_field_section">Section</string>
     <string name="athkar_add">Add</string>
     <string name="athkar_save">Save</string>
@@ -93,6 +96,8 @@
     <string name="athkar_settings_after_prayer">%1$d minutes after %2$s</string>
     <string name="athkar_settings_vibrate">Vibrate when counting</string>
     <string name="athkar_settings_vibrate_sub">A light vibration with each tap</string>
+    <string name="athkar_settings_translation">English translation</string>
+    <string name="athkar_settings_translation_sub">The meaning in English under the dhikr text</string>
     <string name="athkar_time_after_prayer">After %1$s prayer</string>
     <string name="athkar_time_after_label">After</string>
     <string name="athkar_time_minutes">minutes · today %1$s</string>

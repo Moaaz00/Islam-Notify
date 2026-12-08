@@ -32,6 +32,8 @@ data class ReminderSetting(
 
 data class AthkarSettings(
     val vibrate: Boolean = true,
+    /** Show the English meaning under the dhikr text (both UI languages). */
+    val showTranslation: Boolean = true,
     /** Multiplier for the dhikr text on the reading page. */
     val textScale: Float = 1f,
     /** True once the first-use "tap anywhere to count" hint has been seen. */

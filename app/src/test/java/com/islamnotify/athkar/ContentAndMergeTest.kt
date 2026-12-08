@@ -16,7 +16,7 @@ class ContentAndMergeTest {
     {
       "version": 1,
       "athkar": [
-        { "id": "tahlil", "title": "لا إله إلا الله", "text": "لا إله إلا الله وحده",
+        { "id": "tahlil", "title": "لا إله إلا الله", "text": "لا إله إلا الله وحده", "translation": "None but Allah",
           "hadiths": [ { "text": "حديث", "source": "مسلم" }, { } ] },
         { "id": "plain", "text": "سبحان الله" },
         { "id": "broken" }
@@ -28,11 +28,14 @@ class ContentAndMergeTest {
             { "dhikr": "tahlil", "count": 100, "section": "other", "levels": [
                 { "count": 100, "virtue": "v100", "reference": "r100" },
                 { "count": 10, "virtue": "v10", "reference": "r10" } ] },
-            { "dhikr": "plain", "section": "nope", "virtue": "  ", "reference": "ref" },
+            { "dhikr": "plain", "section": "nope", "virtue": "  ", "reference": "ref", "translation": "Glory be to Allah" },
             { "dhikr": "missing", "count": 3 }
           ] },
         { "key": "after_prayer", "items": [
-            { "dhikr": "tahlil", "text": "يحيي ويميت", "count": 10, "prayers": ["fajr", "maghrib", "bogus"] } ] }
+            { "dhikr": "tahlil", "text": "يحيي ويميت", "count": 10, "prayers": ["fajr", "maghrib", "bogus"] } ] },
+        { "key": "evening", "items": [
+            { "dhikr": "tahlil", "text": "أمسينا", "translation": "We have reached the evening" },
+            { "dhikr": "plain", "translation": "   " } ] }
       ]
     }
     """.trimIndent()
@@ -66,6 +69,27 @@ class ContentAndMergeTest {
         val after = content.item("after_prayer", "tahlil")!!
         assertEquals(setOf(AthkarPrayer.FAJR, AthkarPrayer.MAGHRIB), after.prayers)
         assertEquals("يحيي ويميت", after.text)
+    }
+
+    @Test
+    fun translationFollowsTheWordingOnScreen() {
+        assertEquals("None but Allah", content.athkar["tahlil"]!!.translation)
+        assertNull(content.athkar["plain"]!!.translation)
+        // Same wording as the dhikr: the dhikr's translation.
+        assertEquals("None but Allah", ItemMerger.merge(entity("morning", "tahlil", 100), content)!!.translation)
+        // The list's own translation of the same wording.
+        assertEquals("Glory be to Allah", ItemMerger.merge(entity("morning", "plain", 1), content)!!.translation)
+        // Own wording without its own translation: none, never the other wording's.
+        assertNull(ItemMerger.merge(entity("after_prayer", "tahlil", 10), content)!!.translation)
+        // Own wording with its own translation.
+        assertEquals("We have reached the evening", ItemMerger.merge(entity("evening", "tahlil", 1), content)!!.translation)
+        // A blank translation is absent.
+        assertNull(ItemMerger.merge(entity("evening", "plain", 1), content)!!.translation)
+        // The user's own dhikr: its stored translation, trimmed; blank is absent.
+        val custom = entity(null, null, 3, text = "ذكري")
+        assertEquals("My dhikr", ItemMerger.merge(custom.copy(customTranslation = " My dhikr "), content)!!.translation)
+        assertNull(ItemMerger.merge(custom.copy(customTranslation = " "), content)!!.translation)
+        assertNull(ItemMerger.merge(custom, content)!!.translation)
     }
 
     @Test

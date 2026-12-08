@@ -34,6 +34,7 @@
     <string name="athkar_level_reached">أتممت %1$d: %2$s</string>
     <string name="athkar_level_reached_plain">أتممت %1$d</string>
     <string name="athkar_level_next">واصل إلى %1$d:</string>
+    <string name="athkar_virtue_label">الفضل</string>
     <string name="athkar_text_size">حجم الخط</string>
     <string name="athkar_reset_title">تصفير العدّ؟</string>
     <string name="athkar_reset_message">يعود عدّ «%1$s» من %2$d إلى ٠. باقي القائمة لا يتأثر.</string>
@@ -59,6 +60,8 @@
     <string name="athkar_field_virtue_hint">مثلًا: ثواب الذكر أو سبب قوله</string>
     <string name="athkar_field_reference">المصدر (اختياري)</string>
     <string name="athkar_field_reference_hint">مثلًا: الترمذي ٢١٤٠</string>
+    <string name="athkar_field_translation">الترجمة (اختياري)</string>
+    <string name="athkar_field_translation_hint">معنى الذكر بالإنجليزية</string>
     <string name="athkar_field_section">القسم</string>
     <string name="athkar_add">إضافة</string>
     <string name="athkar_save">حفظ</string>
@@ -96,6 +99,8 @@
     <string name="athkar_settings_after_prayer">بعد %2$s بـ %1$d دقيقة</string>
     <string name="athkar_settings_vibrate">الاهتزاز عند العدّ</string>
     <string name="athkar_settings_vibrate_sub">اهتزاز خفيف مع كل ضغطة</string>
+    <string name="athkar_settings_translation">الترجمة الإنجليزية</string>
+    <string name="athkar_settings_translation_sub">معنى الذكر بالإنجليزية تحت النص</string>
     <string name="athkar_time_after_prayer">بعد صلاة %1$s</string>
     <string name="athkar_time_after_label">بعد</string>
     <string name="athkar_time_minutes">دقيقة · اليوم %1$s</string>

@@ -40,6 +40,7 @@ object AthkarContentParser {
                 id = id,
                 title = obj.string("title") ?: text.take(TITLE_LENGTH),
                 text = text,
+                translation = obj.string("translation"),
                 hadiths = obj.array("hadiths").mapNotNull { it.asObjectOrNull()?.toHadith() }
                     .filterNot { it.isEmpty }
             )
@@ -102,6 +103,7 @@ object AthkarContentParser {
         return BuiltInItem(
             dhikrId = dhikrId,
             text = string("text"),
+            translation = string("translation"),
             count = maxOf(count, levels.lastOrNull()?.count ?: 1),
             sectionKey = string("section")?.takeIf { it in sectionKeys },
             prayers = array("prayers").mapNotNull { p ->

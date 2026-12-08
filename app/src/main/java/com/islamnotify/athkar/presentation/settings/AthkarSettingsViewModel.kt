@@ -55,6 +55,10 @@ class AthkarSettingsViewModel @Inject constructor(
         setting.copy(enabled = it.enabled)
     }
 
+    fun setShowTranslation(show: Boolean) {
+        viewModelScope.launch { dataStore.setShowTranslation(show) }
+    }
+
     fun setVibrate(enabled: Boolean) {
         viewModelScope.launch { dataStore.setVibrate(enabled) }
     }

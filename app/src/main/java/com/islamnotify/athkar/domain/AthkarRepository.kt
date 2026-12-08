@@ -76,6 +76,7 @@ data class CustomDhikrDraft(
     val target: Int,
     val virtue: String?,
     val reference: String?,
+    val translation: String?,
     val sectionKey: String?
 )
 

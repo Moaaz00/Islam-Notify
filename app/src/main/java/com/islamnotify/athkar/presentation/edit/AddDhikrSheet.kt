@@ -224,6 +224,7 @@ private fun CustomForm(editing: ListItem?, onSave: (CustomDhikrDraft) -> Unit) {
     var count by rememberSaveable { mutableStateOf((editing?.target ?: 1).toString()) }
     var virtue by rememberSaveable { mutableStateOf(editing?.virtue.orEmpty()) }
     var reference by rememberSaveable { mutableStateOf(editing?.reference.orEmpty()) }
+    var translation by rememberSaveable { mutableStateOf(editing?.translation.orEmpty()) }
     val target = count.toIntOrNull()?.takeIf { it in 1..9999 }
     val valid = text.isNotBlank() && target != null
 
@@ -239,6 +240,15 @@ private fun CustomForm(editing: ListItem?, onSave: (CustomDhikrDraft) -> Unit) {
             onValueChange = { text = it.take(2000) },
             label = { Text(stringResource(R.string.athkar_field_text), fontFamily = MainFont) },
             minLines = 3,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = translation,
+            onValueChange = { translation = it.take(2000) },
+            label = { Text(stringResource(R.string.athkar_field_translation), fontFamily = MainFont) },
+            placeholder = { Text(stringResource(R.string.athkar_field_translation_hint), fontFamily = MainFont) },
+            minLines = 2,
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth()
         )
@@ -272,7 +282,7 @@ private fun CustomForm(editing: ListItem?, onSave: (CustomDhikrDraft) -> Unit) {
         Button(
             onClick = {
                 if (target != null) {
-                    onSave(CustomDhikrDraft(text = text, target = target, virtue = virtue, reference = reference, sectionKey = null))
+                    onSave(CustomDhikrDraft(text = text, target = target, virtue = virtue, reference = reference, translation = translation, sectionKey = null))
                 }
             },
             enabled = valid,

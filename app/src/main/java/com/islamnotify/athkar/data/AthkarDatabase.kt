@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.Flow
  */
 @Database(
     entities = [ListEntity::class, ItemEntity::class, ProgressEntity::class],
+    // Still 1: athkar.db has never shipped, so schema changes edit v1 in place. Real versioning
+    // (and migrations) start after the first release that contains athkar.
     version = 1,
     exportSchema = true
 )
@@ -62,7 +64,8 @@ data class ItemEntity(
     val customText: String?,
     val customVirtue: String?,
     val customReference: String?,
-    val target: Int
+    val target: Int,
+    val customTranslation: String? = null
 )
 
 @Entity(
@@ -137,9 +140,9 @@ interface AthkarDao {
 
     @Query(
         "UPDATE items SET customText = :text, customVirtue = :virtue, customReference = :reference, " +
-            "target = :target WHERE id = :id AND dhikrId IS NULL"
+            "customTranslation = :translation, target = :target WHERE id = :id AND dhikrId IS NULL"
     )
-    suspend fun updateCustom(id: Long, text: String, virtue: String?, reference: String?, target: Int)
+    suspend fun updateCustom(id: Long, text: String, virtue: String?, reference: String?, translation: String?, target: Int)
 
     @Query("DELETE FROM items WHERE id = :id")
     suspend fun deleteItem(id: Long)

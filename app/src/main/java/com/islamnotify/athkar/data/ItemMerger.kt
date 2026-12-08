@@ -4,6 +4,7 @@ import com.islamnotify.athkar.domain.model.AthkarContent
 import com.islamnotify.athkar.domain.model.BuiltInItem
 import com.islamnotify.athkar.domain.model.BuiltInList
 import com.islamnotify.athkar.domain.model.ListItem
+import com.islamnotify.athkar.domain.model.translationOf
 
 /** Turns stored items into [ListItem]s by merging in the shipped content. */
 internal object ItemMerger {
@@ -27,6 +28,7 @@ internal object ItemMerger {
                 dhikrId = null,
                 title = text.take(TITLE_LENGTH),
                 text = text,
+                translation = entity.customTranslation?.trim()?.takeIf { it.isNotEmpty() },
                 target = target,
                 virtue = entity.customVirtue?.trim()?.takeIf { it.isNotEmpty() },
                 virtueEn = null,
@@ -61,6 +63,7 @@ internal object ItemMerger {
             dhikrId = dhikrId,
             title = dhikr.title,
             text = source?.text ?: dhikr.text,
+            translation = translationOf(source, dhikr),
             target = target,
             virtue = plain?.first,
             virtueEn = plain?.second,
@@ -83,6 +86,7 @@ internal object ItemMerger {
                 customText = null,
                 customVirtue = null,
                 customReference = null,
+                customTranslation = null,
                 target = item.count
             )
         }

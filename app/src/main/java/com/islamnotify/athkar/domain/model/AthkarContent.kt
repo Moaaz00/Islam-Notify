@@ -22,6 +22,8 @@ data class Dhikr(
     /** Short Arabic name (the note's name). Used in lists and the library, never on the reading page. */
     val title: String,
     val text: String,
+    /** English meaning of [text]; shown under the Arabic in both UI languages. */
+    val translation: String?,
     val hadiths: List<Hadith>
 )
 
@@ -53,6 +55,11 @@ data class BuiltInItem(
     val dhikrId: String,
     /** Per-list wording (e.g. أمسينا in the evening list); null = use [Dhikr.text]. */
     val text: String?,
+    /**
+     * Translation of the per-list wording. Only read when [text] is set: the dhikr's own
+     * translation would describe the other wording (morning instead of evening).
+     */
+    val translation: String?,
     val count: Int,
     val sectionKey: String?,
     /** Prayers this item applies to (after-prayer list only); empty = every prayer. */
@@ -63,6 +70,13 @@ data class BuiltInItem(
     /** Reward levels in ascending count order; empty for an ordinary single-target dhikr. */
     val levels: List<RewardLevel>
 )
+
+/**
+ * The translation matching the wording on screen: a list with its own wording uses only its own
+ * translation; otherwise the list's, then the dhikr's. [item] is null when the list dropped it.
+ */
+fun translationOf(item: BuiltInItem?, dhikr: Dhikr): String? =
+    if (item?.text != null) item.translation else item?.translation ?: dhikr.translation
 
 data class RewardLevel(
     val count: Int,

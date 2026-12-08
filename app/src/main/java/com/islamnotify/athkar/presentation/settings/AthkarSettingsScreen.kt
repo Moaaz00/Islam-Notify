@@ -175,6 +175,13 @@ fun AthkarSettingsScreen(
             item {
                 SettingsSection(title = stringResource(R.string.athkar_settings_reading)) {
                     SettingsToggleItem(
+                        title = stringResource(R.string.athkar_settings_translation),
+                        subtitle = stringResource(R.string.athkar_settings_translation_sub),
+                        isChecked = current.showTranslation,
+                        onCheckedChange = viewModel::setShowTranslation,
+                        showDivider = true
+                    )
+                    SettingsToggleItem(
                         title = stringResource(R.string.athkar_settings_vibrate),
                         subtitle = stringResource(R.string.athkar_settings_vibrate_sub),
                         isChecked = current.vibrate,

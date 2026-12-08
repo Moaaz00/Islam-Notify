@@ -77,6 +77,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -398,25 +399,44 @@ private fun DhikrPage(
                     onOpenHadith = onOpenHadith,
                     onTextScale = onTextScale
                 )
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        text = item.text,
-                        style = ContentText,
-                        fontFamily = MainFont,
-                        fontSize = (21 * settings.textScale).sp,
-                        lineHeight = (21 * settings.textScale * 1.9f).sp,
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Virtue(item = item, countState = countState)
+                // One scroll for the dhikr, its translation and the virtue, in that order of weight:
+                // the Arabic largest and darkest, the translation right under it as its gloss, the
+                // virtue after a line under its own label. The counter below never scrolls away.
+                val scroll = rememberScrollState()
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(scroll)
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = item.text,
+                            style = ContentText,
+                            fontFamily = MainFont,
+                            fontSize = (21 * settings.textScale).sp,
+                            lineHeight = (21 * settings.textScale * 1.9f).sp,
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (settings.showTranslation) {
+                            item.translation?.let { Translation(text = it, textScale = settings.textScale) }
+                        }
+                        Virtue(item = item, countState = countState)
+                    }
+                    // A soft edge while there is more below, so a long page doesn't look finished.
+                    if (scroll.canScrollForward) {
+                        val surface = MaterialTheme.colorScheme.surface
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(40.dp)
+                                .background(Brush.verticalGradient(listOf(surface.copy(alpha = 0f), surface)))
+                        )
+                    }
                 }
             }
         }
@@ -536,23 +556,54 @@ private fun PageCorners(
 }
 
 /**
- * The virtue under the text. With reward levels: the next level's reward first; once a level is
- * reached, a check with that reward and the next level's reward. Nothing when there is none.
+ * The English meaning, right under the Arabic with no line between so it reads as part of it.
+ * Smaller and softer than the dhikr but darker than the virtue; scales with the text size.
+ */
+@Composable
+private fun Translation(text: String, textScale: Float) {
+    Text(
+        text = text,
+        style = ContentText,
+        fontFamily = MainFont,
+        fontSize = (14 * textScale).sp,
+        lineHeight = (14 * textScale * 1.6f).sp,
+        textAlign = TextAlign.Center,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+        modifier = Modifier.padding(top = 10.dp).widthIn(max = 300.dp)
+    )
+}
+
+/**
+ * The virtue (fadl), after a line and under its own label so it never reads as the translation.
+ * With reward levels: the next level's reward first; once a level is reached, a check with that
+ * reward and the next level's reward. Nothing at all (no line, no label) when there is none.
  */
 @Composable
 private fun Virtue(item: ListItem, countState: CountState) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    if (item.levels.isEmpty()) {
-        val virtue = localized(item.virtue, item.virtueEn) ?: return
-        VirtueText(virtue, muted)
-        return
-    }
-    val reached = countState.reachedLevel
-    val next = countState.nextLevel
+    val plain = if (item.levels.isEmpty()) localized(item.virtue, item.virtueEn) else null
+    val reached = if (item.levels.isEmpty()) null else countState.reachedLevel
+    val next = if (item.levels.isEmpty()) null else countState.nextLevel
+    val nextReward = next?.let { localized(it.virtue, it.virtueEn) }
+    if (plain == null && reached == null && nextReward == null) return
+
+    HorizontalDivider(
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp),
+        color = MaterialTheme.colorScheme.outlineVariant
+    )
+    Text(
+        text = stringResource(R.string.athkar_virtue_label),
+        fontFamily = MainFont,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 12.dp)
+    )
+    plain?.let { VirtueText(it, muted, top = 4.dp) }
     if (reached != null) {
         val reward = localized(reached.virtue, reached.virtueEn)
         Row(
-            modifier = Modifier.padding(top = 16.dp),
+            modifier = Modifier.padding(top = 4.dp),
             verticalAlignment = Alignment.Top
         ) {
             Icon(
@@ -571,18 +622,16 @@ private fun Virtue(item: ListItem, countState: CountState) {
                 color = MaterialTheme.colorScheme.primary
             )
         }
-        if (next != null) {
-            localized(next.virtue, next.virtueEn)?.let { reward ->
-                VirtueText(stringResource(R.string.athkar_level_next, next.count) + " " + reward, muted)
-            }
+        if (next != null && nextReward != null) {
+            VirtueText(stringResource(R.string.athkar_level_next, next.count) + " " + nextReward, muted, top = 8.dp)
         }
-    } else if (next != null) {
-        localized(next.virtue, next.virtueEn)?.let { VirtueText(it, muted) }
+    } else if (nextReward != null) {
+        VirtueText(nextReward, muted, top = 4.dp)
     }
 }
 
 @Composable
-private fun VirtueText(text: String, color: Color) {
+private fun VirtueText(text: String, color: Color, top: Dp) {
     Text(
         text = text,
         style = ContentText,
@@ -591,7 +640,7 @@ private fun VirtueText(text: String, color: Color) {
         lineHeight = 21.sp,
         textAlign = TextAlign.Center,
         color = color,
-        modifier = Modifier.padding(top = 16.dp)
+        modifier = Modifier.padding(top = top)
     )
 }
 

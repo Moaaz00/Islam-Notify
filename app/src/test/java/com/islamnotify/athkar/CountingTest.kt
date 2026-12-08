@@ -16,7 +16,7 @@ class CountingTest {
     private val hundred = RewardLevel(100, "reward of hundred", null, null)
 
     private fun item(target: Int, levels: List<RewardLevel> = emptyList()) = ListItem(
-        id = 1, position = 0, sectionKey = null, dhikrId = "x", title = "t", text = "t",
+        id = 1, position = 0, sectionKey = null, dhikrId = "x", title = "t", text = "t", translation = null,
         target = target, virtue = null, virtueEn = null, reference = null,
         hadiths = emptyList(), levels = levels, prayers = emptySet()
     )

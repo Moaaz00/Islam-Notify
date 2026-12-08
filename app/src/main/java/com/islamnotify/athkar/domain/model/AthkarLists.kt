@@ -32,6 +32,8 @@ data class ListItem(
     /** Short name for lists (edit screen, library); the start of [text] for the user's own athkar. */
     val title: String,
     val text: String,
+    /** English meaning of [text], or null when there is none. */
+    val translation: String?,
     /** How many times in total (the user may have changed it). Always >= 1. */
     val target: Int,
     val virtue: String?,

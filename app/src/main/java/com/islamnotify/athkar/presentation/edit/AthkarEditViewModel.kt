@@ -7,6 +7,7 @@ import androidx.navigation.toRoute
 import com.islamnotify.athkar.domain.AthkarRepository
 import com.islamnotify.athkar.domain.AthkarSessionSource
 import com.islamnotify.athkar.domain.CustomDhikrDraft
+import com.islamnotify.athkar.domain.model.translationOf
 import com.islamnotify.athkar.domain.model.AthkarList
 import com.islamnotify.athkar.domain.model.BuiltInSection
 import com.islamnotify.athkar.domain.model.ListItem
@@ -28,8 +29,9 @@ data class CatalogEntry(
     val listNameEn: String,
     val dhikrId: String,
     val text: String,
+    val translation: String?,
     val count: Int,
-    /** Text without diacritics, for search. */
+    /** Text and translation without diacritics, for search. */
     val searchText: String
 )
 
@@ -64,15 +66,18 @@ class AthkarEditViewModel @Inject constructor(
             val content = repository.content()
             catalog.value = content.lists.flatMap { builtIn ->
                 builtIn.items.mapNotNull { item ->
-                    val text = item.text ?: content.athkar[item.dhikrId]?.text ?: return@mapNotNull null
+                    val dhikr = content.athkar[item.dhikrId] ?: return@mapNotNull null
+                    val text = item.text ?: dhikr.text
+                    val translation = translationOf(item, dhikr)
                     CatalogEntry(
                         sourceListKey = builtIn.key,
                         listNameAr = builtIn.nameAr,
                         listNameEn = builtIn.nameEn,
                         dhikrId = item.dhikrId,
                         text = text,
+                        translation = translation,
                         count = item.count,
-                        searchText = normalizeForSearch(text)
+                        searchText = normalizeForSearch(listOfNotNull(text, translation).joinToString(" "))
                     )
                 }
             }

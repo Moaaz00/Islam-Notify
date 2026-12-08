@@ -25,6 +25,7 @@ class AthkarDataStore @Inject constructor(
 ) {
     private object Keys {
         val VIBRATE = booleanPreferencesKey("vibrate")
+        val SHOW_TRANSLATION = booleanPreferencesKey("show_translation")
         val TEXT_SCALE = floatPreferencesKey("text_scale")
         val HINT_SEEN = booleanPreferencesKey("hint_seen")
         fun enabled(kind: ReminderKind) = booleanPreferencesKey("${kind.name.lowercase()}_enabled")
@@ -36,6 +37,7 @@ class AthkarDataStore @Inject constructor(
     val settings: Flow<AthkarSettings> = dataStore.data.map { prefs ->
         AthkarSettings(
             vibrate = prefs[Keys.VIBRATE] ?: true,
+            showTranslation = prefs[Keys.SHOW_TRANSLATION] ?: true,
             textScale = (prefs[Keys.TEXT_SCALE] ?: 1f)
                 .coerceIn(AthkarSettings.MIN_TEXT_SCALE, AthkarSettings.MAX_TEXT_SCALE),
             hintSeen = prefs[Keys.HINT_SEEN] ?: false,
@@ -56,6 +58,8 @@ class AthkarDataStore @Inject constructor(
     }
 
     suspend fun setVibrate(enabled: Boolean) = dataStore.edit { it[Keys.VIBRATE] = enabled }.let { }
+
+    suspend fun setShowTranslation(show: Boolean) = dataStore.edit { it[Keys.SHOW_TRANSLATION] = show }.let { }
 
     suspend fun setTextScale(scale: Float) = dataStore.edit {
         it[Keys.TEXT_SCALE] = scale.coerceIn(AthkarSettings.MIN_TEXT_SCALE, AthkarSettings.MAX_TEXT_SCALE)
