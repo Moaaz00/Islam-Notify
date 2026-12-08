@@ -53,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -240,20 +241,24 @@ private fun WarningCard(warning: AlarmWarning, onFix: () -> Unit) {
         AlarmWarning.ALARM_VOLUME_OFF -> R.string.alarm_warn_volume to R.string.alarm_action_raise
         AlarmWarning.NO_LOCATION -> R.string.alarm_warn_location to R.string.alarm_action_open_home
     }
-    Surface(shape = RoundedCornerShape(12.dp), color = WarningColors.background) {
+    // Warm amber card in light themes, a muted dark-amber one in the app's dark themes.
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val background = if (dark) WarningColors.darkBackground else WarningColors.background
+    val content = if (dark) WarningColors.darkText else WarningColors.text
+    Surface(shape = RoundedCornerShape(12.dp), color = background) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = stringResource(text),
-                color = WarningColors.text,
+                color = content,
                 fontSize = 13.sp,
                 fontFamily = MainFont,
                 modifier = Modifier.weight(1f)
             )
             TextButton(onClick = onFix) {
-                Text(stringResource(action), color = WarningColors.text, fontWeight = FontWeight.Bold, fontFamily = MainFont)
+                Text(stringResource(action), color = content, fontWeight = FontWeight.Bold, fontFamily = MainFont)
             }
         }
     }
@@ -262,6 +267,8 @@ private fun WarningCard(warning: AlarmWarning, onFix: () -> Unit) {
 private object WarningColors {
     val background = Color(0xFFF7E9DC)
     val text = Color(0xFF6B3A10)
+    val darkBackground = Color(0xFF3A2A1C)
+    val darkText = Color(0xFFE7A063)
 }
 
 // ---------------------------------------------------------------------------- alarm card
