@@ -17,5 +17,13 @@
             android:name=".alarm.debug.AlarmDebugReceiver"
             android:exported="true"
             tools:ignore="ExportedReceiver" />
+
+        <!-- Athkar tab on its own until it joins the bottom bar:
+             adb -s emulator-5554 shell am start -n com.islamnotify/.athkar.debug.AthkarDebugActivity -->
+        <activity
+            android:name=".athkar.debug.AthkarDebugActivity"
+            android:exported="true"
+            android:label="Athkar debug"
+            android:theme="@style/Theme.IslamNotify" />
     </application>
 </manifest>

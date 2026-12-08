@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="athkar_title">الأذكار</string>
+    <string name="athkar_my_lists">قوائمي</string>
+    <string name="athkar_settings">إعدادات الأذكار</string>
+    <string name="athkar_back">رجوع</string>
+    <string name="athkar_edit">تعديل القائمة</string>
+    <string name="athkar_more">خيارات أخرى</string>
+    <string name="athkar_add_list">قائمة جديدة</string>
+    <string name="athkar_done">تمّت</string>
+    <string name="athkar_progress">%1$d من %2$d</string>
+    <string name="athkar_progress_short">%1$d / %2$d</string>
+    <string name="athkar_empty_list">هذه القائمة فارغة. أضف ذكرًا من شاشة التعديل.</string>
+    <plurals name="athkar_items">
+        <item quantity="zero">لا أذكار</item>
+        <item quantity="one">ذكر واحد</item>
+        <item quantity="two">ذكران</item>
+        <item quantity="few">%d أذكار</item>
+        <item quantity="many">%d ذكرًا</item>
+        <item quantity="other">%d ذكر</item>
+    </plurals>
+    <string name="athkar_prayers_done">%1$d من ٥ صلوات</string>
+    <string name="athkar_reminder_after">التذكير بعد %2$s بـ %1$d د</string>
+    <string name="athkar_reminder_at">التذكير %1$s</string>
+    <string name="athkar_status_with_reminder">%1$s · %2$s</string>
+
+    <!-- Reader -->
+    <string name="athkar_previous">السابق</string>
+    <string name="athkar_next">التالي</string>
+    <string name="athkar_count_of">من %1$d</string>
+    <string name="athkar_hint_tap">اضغط في أي مكان للعدّ · اسحب للتنقل</string>
+    <string name="athkar_hint_reset">اضغط مطوّلًا على العدّاد للتصفير</string>
+    <string name="athkar_hint_continue">اضغط للمواصلة إلى %1$d</string>
+    <string name="athkar_level_reached">أتممت %1$d: %2$s</string>
+    <string name="athkar_level_reached_plain">أتممت %1$d</string>
+    <string name="athkar_level_next">واصل إلى %1$d:</string>
+    <string name="athkar_text_size">حجم الخط</string>
+    <string name="athkar_reset_title">تصفير العدّ؟</string>
+    <string name="athkar_reset_message">يعود عدّ «%1$s» من %2$d إلى ٠. باقي القائمة لا يتأثر.</string>
+    <string name="athkar_reset_confirm">تصفير</string>
+    <string name="athkar_cancel">إلغاء</string>
+    <string name="athkar_hadith">الحديث</string>
+    <string name="athkar_hadith_narrator">الراوي</string>
+    <string name="athkar_hadith_source">المصدر</string>
+    <string name="athkar_hadith_grade">الحكم</string>
+    <string name="athkar_finished_title">أتممت %1$s</string>
+    <string name="athkar_finished_back">العودة إلى الأذكار</string>
+    <string name="athkar_review">القراءة مرة أخرى</string>
+
+    <!-- Edit -->
+    <string name="athkar_edit_title">تعديل %1$s</string>
+    <string name="athkar_add_dhikr">إضافة ذكر</string>
+    <string name="athkar_add_existing">ذكر موجود</string>
+    <string name="athkar_add_new">ذكر جديد</string>
+    <string name="athkar_search">بحث</string>
+    <string name="athkar_field_text">نص الذكر</string>
+    <string name="athkar_field_count">عدد المرات</string>
+    <string name="athkar_field_virtue">الفضل (اختياري)</string>
+    <string name="athkar_field_virtue_hint">مثلًا: ثواب الذكر أو سبب قوله</string>
+    <string name="athkar_field_reference">المصدر (اختياري)</string>
+    <string name="athkar_field_reference_hint">مثلًا: الترمذي ٢١٤٠</string>
+    <string name="athkar_field_section">القسم</string>
+    <string name="athkar_add">إضافة</string>
+    <string name="athkar_save">حفظ</string>
+    <string name="athkar_delete_item">حذف</string>
+    <string name="athkar_drag">اسحب لإعادة الترتيب</string>
+    <string name="athkar_increase">زيادة</string>
+    <string name="athkar_decrease">إنقاص</string>
+    <string name="athkar_menu_reset_today">تصفير تقدّم اليوم</string>
+    <string name="athkar_menu_restore">استعادة الافتراضي</string>
+    <string name="athkar_menu_rename">إعادة التسمية</string>
+    <string name="athkar_menu_delete_list">حذف القائمة</string>
+    <string name="athkar_restore_title">استعادة القائمة الافتراضية؟</string>
+    <string name="athkar_restore_message">ستُفقد تعديلاتك على هذه القائمة وتقدّم اليوم فيها.</string>
+    <string name="athkar_reset_today_title">تصفير تقدّم اليوم؟</string>
+    <string name="athkar_reset_today_message">يعود كل العدّ في هذه القائمة إلى ٠ لهذا اليوم.</string>
+    <string name="athkar_delete_list_title">حذف هذه القائمة؟</string>
+    <string name="athkar_delete_list_message">ستُحذف القائمة وأذكارها.</string>
+    <string name="athkar_list_name">اسم القائمة</string>
+    <string name="athkar_create">إنشاء</string>
+    <string name="athkar_confirm">تأكيد</string>
+    <string name="athkar_no_section">أخرى</string>
+
+    <!-- Settings -->
+    <string name="athkar_settings_reminders">التذكير</string>
+    <string name="athkar_settings_reading">القراءة</string>
+    <string name="athkar_settings_morning">تذكير أذكار الصباح</string>
+    <string name="athkar_settings_evening">تذكير أذكار المساء</string>
+    <string name="athkar_settings_morning_sub">إشعار يفتح أذكار الصباح</string>
+    <string name="athkar_settings_evening_sub">إشعار يفتح أذكار المساء</string>
+    <string name="athkar_settings_morning_time">وقت تذكير الصباح</string>
+    <string name="athkar_settings_evening_time">وقت تذكير المساء</string>
+    <string name="athkar_settings_after_prayer">بعد %2$s بـ %1$d دقيقة</string>
+    <string name="athkar_settings_vibrate">الاهتزاز عند العدّ</string>
+    <string name="athkar_settings_vibrate_sub">اهتزاز خفيف مع كل ضغطة</string>
+    <string name="athkar_time_after_prayer">بعد صلاة %1$s</string>
+    <string name="athkar_time_after_label">بعد</string>
+    <string name="athkar_time_minutes">دقيقة · اليوم %1$s</string>
+    <string name="athkar_time_minutes_no_times">دقيقة</string>
+    <string name="athkar_time_fixed">وقت ثابت</string>
+    <string name="athkar_time_no_location">مواقيت الصلاة غير معروفة بعد (لا يوجد موقع محفوظ)، لذلك يتاح الوقت الثابت فقط.</string>
+
+    <!-- Notification -->
+    <string name="athkar_channel_name">تذكير الأذكار</string>
+    <string name="athkar_channel_description">تذكير أذكار الصباح والمساء</string>
+    <string name="athkar_notification_morning">حان وقت أذكار الصباح</string>
+    <string name="athkar_notification_evening">حان وقت أذكار المساء</string>
+</resources>

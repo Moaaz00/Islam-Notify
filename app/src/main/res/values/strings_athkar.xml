@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Athkar feature. Prayer names reuse fajr_name … isha_name from strings.xml. -->
+<resources>
+    <string name="athkar_title">Athkar</string>
+    <string name="athkar_my_lists">My lists</string>
+    <string name="athkar_settings">Athkar settings</string>
+    <string name="athkar_back">Back</string>
+    <string name="athkar_edit">Edit list</string>
+    <string name="athkar_more">More options</string>
+    <string name="athkar_add_list">New list</string>
+    <string name="athkar_done">Done</string>
+    <string name="athkar_progress">%1$d of %2$d</string>
+    <string name="athkar_progress_short">%1$d / %2$d</string>
+    <string name="athkar_empty_list">This list is empty. Add a dhikr from the edit screen.</string>
+    <plurals name="athkar_items">
+        <item quantity="one">%d dhikr</item>
+        <item quantity="other">%d athkar</item>
+    </plurals>
+    <string name="athkar_prayers_done">%1$d of 5 prayers</string>
+    <string name="athkar_reminder_after">Reminder %1$d min after %2$s</string>
+    <string name="athkar_reminder_at">Reminder at %1$s</string>
+    <string name="athkar_status_with_reminder">%1$s · %2$s</string>
+
+    <!-- Reader -->
+    <string name="athkar_previous">Previous</string>
+    <string name="athkar_next">Next</string>
+    <string name="athkar_count_of">of %1$d</string>
+    <string name="athkar_hint_tap">Tap anywhere to count · swipe to move</string>
+    <string name="athkar_hint_reset">Long-press the counter to reset</string>
+    <string name="athkar_hint_continue">Tap to continue to %1$d</string>
+    <string name="athkar_level_reached">You completed %1$d: %2$s</string>
+    <string name="athkar_level_reached_plain">You completed %1$d</string>
+    <string name="athkar_level_next">Continue to %1$d:</string>
+    <string name="athkar_text_size">Text size</string>
+    <string name="athkar_reset_title">Reset the count?</string>
+    <string name="athkar_reset_message">“%1$s” goes back from %2$d to 0. The rest of the list is not affected.</string>
+    <string name="athkar_reset_confirm">Reset</string>
+    <string name="athkar_cancel">Cancel</string>
+    <string name="athkar_hadith">Hadith</string>
+    <string name="athkar_hadith_narrator">Narrator</string>
+    <string name="athkar_hadith_source">Source</string>
+    <string name="athkar_hadith_grade">Grade</string>
+    <string name="athkar_finished_title">You completed %1$s</string>
+    <string name="athkar_finished_back">Back to athkar</string>
+    <string name="athkar_review">Read again</string>
+
+    <!-- Edit -->
+    <string name="athkar_edit_title">Edit %1$s</string>
+    <string name="athkar_add_dhikr">Add dhikr</string>
+    <string name="athkar_add_existing">Existing dhikr</string>
+    <string name="athkar_add_new">New dhikr</string>
+    <string name="athkar_search">Search</string>
+    <string name="athkar_field_text">Dhikr text</string>
+    <string name="athkar_field_count">Times</string>
+    <string name="athkar_field_virtue">Virtue (optional)</string>
+    <string name="athkar_field_virtue_hint">e.g. its reward or why it is said</string>
+    <string name="athkar_field_reference">Source (optional)</string>
+    <string name="athkar_field_reference_hint">e.g. Tirmidhi 2140</string>
+    <string name="athkar_field_section">Section</string>
+    <string name="athkar_add">Add</string>
+    <string name="athkar_save">Save</string>
+    <string name="athkar_delete_item">Remove</string>
+    <string name="athkar_drag">Drag to reorder</string>
+    <string name="athkar_increase">Increase</string>
+    <string name="athkar_decrease">Decrease</string>
+    <string name="athkar_menu_reset_today">Reset today\'s progress</string>
+    <string name="athkar_menu_restore">Restore default</string>
+    <string name="athkar_menu_rename">Rename</string>
+    <string name="athkar_menu_delete_list">Delete list</string>
+    <string name="athkar_restore_title">Restore the default list?</string>
+    <string name="athkar_restore_message">Your changes to this list and today\'s progress in it will be lost.</string>
+    <string name="athkar_reset_today_title">Reset today\'s progress?</string>
+    <string name="athkar_reset_today_message">All counts in this list go back to 0 for today.</string>
+    <string name="athkar_delete_list_title">Delete this list?</string>
+    <string name="athkar_delete_list_message">The list and its athkar will be removed.</string>
+    <string name="athkar_list_name">List name</string>
+    <string name="athkar_create">Create</string>
+    <string name="athkar_confirm">Confirm</string>
+    <string name="athkar_no_section">Other</string>
+
+    <!-- Settings -->
+    <string name="athkar_settings_reminders">Reminders</string>
+    <string name="athkar_settings_reading">Reading</string>
+    <string name="athkar_settings_morning">Morning athkar reminder</string>
+    <string name="athkar_settings_evening">Evening athkar reminder</string>
+    <string name="athkar_settings_morning_sub">A notification that opens the morning athkar</string>
+    <string name="athkar_settings_evening_sub">A notification that opens the evening athkar</string>
+    <string name="athkar_settings_morning_time">Morning reminder time</string>
+    <string name="athkar_settings_evening_time">Evening reminder time</string>
+    <string name="athkar_settings_after_prayer">%1$d minutes after %2$s</string>
+    <string name="athkar_settings_vibrate">Vibrate when counting</string>
+    <string name="athkar_settings_vibrate_sub">A light vibration with each tap</string>
+    <string name="athkar_time_after_prayer">After %1$s prayer</string>
+    <string name="athkar_time_after_label">After</string>
+    <string name="athkar_time_minutes">minutes · today %1$s</string>
+    <string name="athkar_time_minutes_no_times">minutes</string>
+    <string name="athkar_time_fixed">Fixed time</string>
+    <string name="athkar_time_no_location">Prayer times aren\'t known yet (no saved location), so only a fixed time is available.</string>
+
+    <!-- Notification -->
+    <string name="athkar_channel_name">Athkar reminders</string>
+    <string name="athkar_channel_description">Morning and evening athkar reminders</string>
+    <string name="athkar_notification_morning">It\'s time for the morning athkar</string>
+    <string name="athkar_notification_evening">It\'s time for the evening athkar</string>
+</resources>
