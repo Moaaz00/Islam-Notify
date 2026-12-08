@@ -11,9 +11,6 @@ interface AlarmScheduler {
      */
     suspend fun rescheduleAll(afterBoot: Boolean = false)
 
-    /** Runs [rescheduleAll] once for this process, on a background scope (from Application). */
-    fun rescheduleAllOnStart()
-
     /** Recomputes and re-registers one alarm (after it was created, edited, switched or rang). */
     suspend fun reschedule(alarmId: Long)
 

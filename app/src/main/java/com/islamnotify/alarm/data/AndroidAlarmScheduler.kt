@@ -29,7 +29,6 @@ import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -58,7 +57,6 @@ class AndroidAlarmScheduler @Inject constructor(
     private fun isLocked() = !UserManagerCompat.isUserUnlocked(context)
 
     private val mutex = Mutex()
-    private val startedOnce = AtomicBoolean(false)
     private val scope = CoroutineScope(
         SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, t ->
             Log.e(TAG, "background reschedule failed", t)
@@ -75,11 +73,6 @@ class AndroidAlarmScheduler @Inject constructor(
         alarms.forEach { schedule(it, source, afterBoot) }
         // Copies (and registrations) left by alarms that no longer exist must never ring.
         lockedStore.retainOnly(alarms.mapTo(HashSet()) { it.id }).forEach(::cancelRegistration)
-    }
-
-    override fun rescheduleAllOnStart() {
-        if (!startedOnce.compareAndSet(false, true)) return
-        scope.launch { rescheduleAll() }
     }
 
     override suspend fun reschedule(alarmId: Long) = mutex.withLock {

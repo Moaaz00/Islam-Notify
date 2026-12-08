@@ -4,12 +4,17 @@ import android.app.Application
 import androidx.core.os.UserManagerCompat
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
-import com.islamnotify.alarm.domain.AlarmScheduler
 import com.islamnotify.common.NotificationChannelInitializer
 import com.islamnotify.common.data.PrayerInputsWatcher
+import com.islamnotify.common.data.PrayerScheduleNotifier
+import com.islamnotify.common.domain.PrayerScheduleListener
 import com.islamnotify.common.domain.CrashReporter
 import com.islamnotify.common.domain.CrashReporterProvider
 import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -27,7 +32,10 @@ class Application : Application(), Configuration.Provider{
     lateinit var prayerInputsWatcher: PrayerInputsWatcher
 
     @Inject
-    lateinit var alarmScheduler: AlarmScheduler
+    lateinit var prayerScheduleNotifier: PrayerScheduleNotifier
+
+    /** For work started here that must not block onCreate; lives as long as the process. */
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
@@ -49,9 +57,10 @@ class Application : Application(), Configuration.Provider{
         // Non-blocking: collects on its own background scope.
         if (UserManagerCompat.isUserUnlocked(this)) {
             prayerInputsWatcher.start()
-            // Prayer Alarms: repairs any alarm left unregistered (process killed mid-ring, a ring
-            // that couldn't start, force stop). Idempotent; leaves ringing/snoozed alarms as they are.
-            alarmScheduler.rescheduleAllOnStart()
+            // Lets every feature on the prayer-schedule hook repair what the system dropped while
+            // the app wasn't running (a force stop clears all alarms). Once per process; the
+            // listeners are idempotent. Errors are contained per listener by the notifier.
+            appScope.launch { prayerScheduleNotifier.notifyChanged(PrayerScheduleListener.Reason.APP_START) }
         }
     }
 }
