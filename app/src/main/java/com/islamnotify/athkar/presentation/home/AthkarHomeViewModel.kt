@@ -3,7 +3,6 @@ package com.islamnotify.athkar.presentation.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.islamnotify.athkar.data.AthkarDataStore
-import com.islamnotify.athkar.data.AthkarReminderScheduler
 import com.islamnotify.athkar.domain.AthkarDay
 import com.islamnotify.athkar.domain.AthkarRepository
 import com.islamnotify.athkar.domain.AthkarSession
@@ -60,7 +59,6 @@ data class HomeUiState(
 class AthkarHomeViewModel @Inject constructor(
     private val repository: AthkarRepository,
     private val sessionSource: AthkarSessionSource,
-    private val reminderScheduler: AthkarReminderScheduler,
     dataStore: AthkarDataStore
 ) : ViewModel() {
 
@@ -71,8 +69,6 @@ class AthkarHomeViewModel @Inject constructor(
         viewModelScope.launch {
             repository.pruneProgress(sessionSource.current(ZonedDateTime.now()).date.minusDays(KEEP_DAYS))
         }
-        // Android drops an app's alarms when it is force-stopped; opening the tab re-arms them.
-        viewModelScope.launch { reminderScheduler.rescheduleAll() }
     }
 
     private val listsWithItems: Flow<List<Pair<AthkarList, List<ListItem>>>> =
