@@ -44,11 +44,11 @@ import kotlinx.serialization.Serializable
  *
  * A tab whose feature isn't finished has [readyForRelease] = false: it shows in debug builds only.
  *
- * How a feature plugs its tab in (Athkar shown; Calendar already did this):
- *  1. here: `ATHKAR(Screen.Athkar, …, readyForRelease = true)`;
- *  2. here: delete the athkar line in [placeholderTabs], [AthkarPlaceholderRoute] and
- *     [AthkarTabPlaceholder];
- *  3. in NavigationRoot: register its own `composable<Screen.Athkar> { … }`.
+ * How a feature plugs its tab in (Calendar and Athkar did this):
+ *  1. here: point the tab at the feature's own root route, e.g. `ATHKAR(Screen.Athkar, …)`;
+ *  2. in NavigationRoot: register its screens, e.g. `athkarGraph(navController)`;
+ *  3. once the user approves the release: `readyForRelease = true`.
+ * A tab without its feature yet points at a placeholder route registered in [placeholderTabs].
  */
 enum class BottomTab(
     val route: Any,
@@ -60,8 +60,8 @@ enum class BottomTab(
     ALARMS(Screen.Alarms, R.string.tab_alarms, R.drawable.ic_drawer_clock, readyForRelease = true),
     // Debug-only until the user approves releasing the calendar.
     CALENDAR(Screen.Calendar, R.string.tab_calendar, R.drawable.ic_drawer_calendar, readyForRelease = false),
-    // The app has no athkar icon yet; the Athkar feature brings its own drawable.
-    ATHKAR(AthkarPlaceholderRoute, R.string.tab_athkar, iconRes = null, readyForRelease = false);
+    // Debug-only until the user approves releasing the athkar.
+    ATHKAR(Screen.Athkar, R.string.tab_athkar, R.drawable.ic_athkar_tab, readyForRelease = false);
 
     @Composable
     fun painter(): Painter =
@@ -79,16 +79,11 @@ enum class BottomTab(
     }
 }
 
-/** Temporary tab root until the Athkar feature plugs in its own route. */
-@Keep @Serializable data object AthkarPlaceholderRoute
-
-/** Registers the placeholder tab screens. Called once from NavigationRoot's NavHost. */
-fun NavGraphBuilder.placeholderTabs() {
-    composable<AthkarPlaceholderRoute> { AthkarTabPlaceholder() }
-}
-
-@Composable
-fun AthkarTabPlaceholder() = ComingSoonScreen(BottomTab.ATHKAR)
+/**
+ * Registers a [ComingSoonScreen] root for each tab whose feature isn't in yet. Every tab has its
+ * own feature at the moment, so there are none. Called once from NavigationRoot's NavHost.
+ */
+fun NavGraphBuilder.placeholderTabs() = Unit
 
 @Composable
 private fun ComingSoonScreen(tab: BottomTab) {

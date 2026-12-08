@@ -22,7 +22,7 @@ import javax.inject.Singleton
 /** The morning/evening reminder notifications and their channel. */
 @Singleton
 class AthkarNotifications @Inject constructor(
-    @ApplicationContext private val context: Context
+    @param:ApplicationContext private val context: Context
 ) {
 
     /**

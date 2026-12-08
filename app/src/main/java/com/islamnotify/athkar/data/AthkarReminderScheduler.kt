@@ -27,7 +27,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class AthkarReminderScheduler @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val dataStore: AthkarDataStore,
     private val prayerTimes: AthkarPrayerTimes,
     private val repository: AthkarRepository,
