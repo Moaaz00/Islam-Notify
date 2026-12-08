@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.islamnotify.R
+import com.islamnotify.alarm.data.AlarmNotifications
 import com.islamnotify.common.AppUtils.getLocalizedContext
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -75,14 +76,6 @@ class NotificationChannelInitializer @Inject constructor(
                 vibrationPattern = null
             }
 
-            val alarmChannel = NotificationChannel(
-                AppUtils.ALARM_NOTIFICATION_CHANNEL,
-                localizedContext.getString(R.string.alarm_notification_channel_name),
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                setSound(null, null)
-                enableVibration(true)
-            }
 
             // Register the channels with the system
             context.getSystemService(NotificationManager::class.java).apply {
@@ -92,10 +85,37 @@ class NotificationChannelInitializer @Inject constructor(
                         eventsChannel,
                         mediaChannel,
                         othersChannel
-                        //,alarmChannel
                     )
                 )
             }
+
+            // ===== Prayer Alarms channels =====
+            // Ringing alarm: high importance for the full-screen intent. Silent and without channel
+            // vibration, because AlarmRingingService plays the sound and vibrates itself.
+            val alarmChannel = NotificationChannel(
+                AppUtils.ALARM_NOTIFICATION_CHANNEL,
+                localizedContext.getString(R.string.alarm_notification_channel_name),
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                setSound(null, null)
+                enableVibration(false)
+                vibrationPattern = null
+                lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+            }
+            // "Snoozed until…" / "Missed alarm": visible but silent, no heads-up.
+            val alarmStatusChannel = NotificationChannel(
+                AlarmNotifications.STATUS_CHANNEL_ID,
+                localizedContext.getString(R.string.alarm_status_channel_name),
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = localizedContext.getString(R.string.alarm_status_channel_description)
+                setSound(null, null)
+                enableVibration(false)
+                vibrationPattern = null
+                lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+            }
+            context.getSystemService(NotificationManager::class.java)
+                .createNotificationChannels(listOf(alarmChannel, alarmStatusChannel))
 
         }
     }

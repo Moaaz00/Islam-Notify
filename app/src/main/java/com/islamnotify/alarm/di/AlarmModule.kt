@@ -5,8 +5,13 @@ import androidx.room.Room
 import com.islamnotify.alarm.data.AlarmDao
 import com.islamnotify.alarm.data.AlarmDatabase
 import com.islamnotify.alarm.data.AlarmRepositoryImpl
+import com.islamnotify.alarm.data.AlarmScheduleListener
+import com.islamnotify.alarm.data.AndroidAlarmScheduler
 import com.islamnotify.alarm.domain.AlarmRepository
+import com.islamnotify.alarm.domain.AlarmScheduler
+import com.islamnotify.common.domain.PrayerScheduleListener
 import dagger.Binds
+import dagger.multibindings.IntoSet
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -35,4 +40,13 @@ abstract class AlarmBindingsModule {
     @Binds
     @Singleton
     abstract fun bindAlarmRepository(impl: AlarmRepositoryImpl): AlarmRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindAlarmScheduler(impl: AndroidAlarmScheduler): AlarmScheduler
+
+    /** Alarms listen to the shared prayer-schedule hook (boot, clock, prayer inputs). */
+    @Binds
+    @IntoSet
+    abstract fun bindAlarmScheduleListener(impl: AlarmScheduleListener): PrayerScheduleListener
 }

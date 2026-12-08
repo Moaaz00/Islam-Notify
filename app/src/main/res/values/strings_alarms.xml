@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Strings of the Prayer Alarms feature. Kept in their own file (per-feature string files). -->
+<resources>
+    <string name="alarm_default_title">Alarm</string>
+    <string name="alarm_fixed_time">Fixed time</string>
+    <string name="alarm_rule_before">%1$s before %2$s</string>
+    <string name="alarm_rule_after">%1$s after %2$s</string>
+    <string name="alarm_rule_at">At %1$s</string>
+
+    <plurals name="alarm_minutes">
+        <item quantity="one">%d min</item>
+        <item quantity="other">%d min</item>
+    </plurals>
+    <plurals name="alarm_hours">
+        <item quantity="one">%d h</item>
+        <item quantity="other">%d h</item>
+    </plurals>
+    <string name="alarm_hours_minutes">%1$s %2$s</string>
+    <string name="alarm_in">in %1$s</string>
+
+    <string name="alarm_info_starts">%1$s at %2$s · in %3$s</string>
+    <string name="alarm_info_sunrise">Sunrise at %1$s · in %2$s</string>
+    <string name="alarm_info_time_ends">%1$s time ends at %2$s · in %3$s</string>
+
+    <string name="alarm_snooze">Snooze</string>
+    <string name="alarm_snooze_action">Snooze %1$s</string>
+    <string name="alarm_snooze_shorter">Shorter snooze</string>
+    <string name="alarm_snooze_longer">Longer snooze</string>
+    <plurals name="alarm_snoozes_left">
+        <item quantity="one">%d snooze left</item>
+        <item quantity="other">%d snoozes left</item>
+    </plurals>
+    <string name="alarm_no_snoozes_left">No snoozes left</string>
+    <string name="alarm_snooze_blocked_deadline">No more snoozing — %1$s time ends in %2$s.</string>
+    <string name="alarm_slide_to_stop">Slide to stop</string>
+    <string name="alarm_stop">Stop</string>
+    <string name="alarm_dismiss">Dismiss</string>
+
+    <string name="alarm_ringing_title">%1$s — %2$s</string>
+    <string name="alarm_in_call_text">You\'re on a call · soft beeps until it ends</string>
+    <string name="alarm_snoozed_title">Snoozed until %1$s</string>
+    <string name="alarm_snoozed_auto_title">No response · snoozed until %1$s</string>
+    <string name="alarm_missed_title">Missed alarm — %1$s</string>
+
+    <string name="alarm_status_channel_name">Alarm status</string>
+    <string name="alarm_status_channel_description">Snoozed and missed alarms</string>
+</resources>

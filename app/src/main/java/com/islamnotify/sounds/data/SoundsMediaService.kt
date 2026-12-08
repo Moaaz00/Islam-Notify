@@ -96,7 +96,8 @@ class SoundsMediaService() : Service() {
         const val WAKE_LOCK_TAG = "IslamNotify:SoundsWakeLock"
         const val MEDIA_SESSION_TAG = "IslamNotify:MediaSession"
         val AUDIO_FOCUS_DELAYED_TIMEOUT = TimeUnit.MINUTES.toMillis(5)
-        private const val CANCEL_AZAN_ACTION = "com.islamnotify.action.CANCEL_AZAN_INTENT"
+        /** Also sent by the alarm feature: a ringing alarm stops the azan for good. */
+        const val CANCEL_AZAN_ACTION = "com.islamnotify.action.CANCEL_AZAN_INTENT"
     }
 
     override fun onCreate() {

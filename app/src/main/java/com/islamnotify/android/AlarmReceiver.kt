@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import com.islamnotify.alarm.data.AlarmRingingSession
 import com.islamnotify.common.AppUtils
 import com.islamnotify.common.domain.CrashReporter
 import com.islamnotify.events.domain.EventsWork
@@ -59,6 +60,9 @@ class AlarmReceiver : BroadcastReceiver() {
     @Inject
     lateinit var crashReporter: CrashReporter
 
+    @Inject
+    lateinit var alarmRingingSession: AlarmRingingSession
+
     companion object {
         private var lastTriggerTime: Long = 0
         const val TAG_SOUNDS_UNIQUE_WORK_REQUEST = "TAG_SOUNDS_UNIQUE_WORK_REQUEST"
@@ -86,6 +90,12 @@ class AlarmReceiver : BroadcastReceiver() {
             if (context == null) {
                 Log.e("SoundsFlow", "onReceive: context is null")
                 crashReporter.log("AlarmReceiver.onReceive: null context for sound action")
+                return
+            }
+
+            // A ringing prayer alarm wins: skip this azan/iqama/notify sound.
+            if (alarmRingingSession.isRinging) {
+                Log.d("SoundsFlow", "onReceive: an alarm is ringing, skipping ${intent?.action}")
                 return
             }
 

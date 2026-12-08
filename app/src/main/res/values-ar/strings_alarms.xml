@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- نصوص ميزة منبّهات الصلاة (ملف خاص بالميزة). -->
+<resources>
+    <string name="alarm_default_title">منبّه</string>
+    <string name="alarm_fixed_time">وقت ثابت</string>
+    <string name="alarm_rule_before">%1$s قبل %2$s</string>
+    <string name="alarm_rule_after">%1$s بعد %2$s</string>
+    <string name="alarm_rule_at">عند %1$s</string>
+
+    <plurals name="alarm_minutes">
+        <item quantity="zero">%d دقيقة</item>
+        <item quantity="one">دقيقة</item>
+        <item quantity="two">دقيقتان</item>
+        <item quantity="few">%d دقائق</item>
+        <item quantity="many">%d دقيقة</item>
+        <item quantity="other">%d دقيقة</item>
+    </plurals>
+    <plurals name="alarm_hours">
+        <item quantity="zero">%d ساعة</item>
+        <item quantity="one">ساعة</item>
+        <item quantity="two">ساعتان</item>
+        <item quantity="few">%d ساعات</item>
+        <item quantity="many">%d ساعة</item>
+        <item quantity="other">%d ساعة</item>
+    </plurals>
+    <string name="alarm_hours_minutes">%1$s و%2$s</string>
+    <string name="alarm_in">بعد %1$s</string>
+
+    <string name="alarm_info_starts">%1$s الساعة %2$s · بعد %3$s</string>
+    <string name="alarm_info_sunrise">الشروق الساعة %1$s · بعد %2$s</string>
+    <string name="alarm_info_time_ends">ينتهي وقت %1$s الساعة %2$s · بعد %3$s</string>
+
+    <string name="alarm_snooze">غفوة</string>
+    <string name="alarm_snooze_action">غفوة %1$s</string>
+    <string name="alarm_snooze_shorter">غفوة أقصر</string>
+    <string name="alarm_snooze_longer">غفوة أطول</string>
+    <plurals name="alarm_snoozes_left">
+        <item quantity="zero">لا غفوات متبقية</item>
+        <item quantity="one">غفوة واحدة متبقية</item>
+        <item quantity="two">غفوتان متبقيتان</item>
+        <item quantity="few">%d غفوات متبقية</item>
+        <item quantity="many">%d غفوة متبقية</item>
+        <item quantity="other">%d غفوة متبقية</item>
+    </plurals>
+    <string name="alarm_no_snoozes_left">لا غفوات متبقية</string>
+    <string name="alarm_snooze_blocked_deadline">لا مزيد من الغفوة — ينتهي وقت %1$s بعد %2$s.</string>
+    <string name="alarm_slide_to_stop">اسحب للإيقاف</string>
+    <string name="alarm_stop">إيقاف</string>
+    <string name="alarm_dismiss">إلغاء</string>
+
+    <string name="alarm_ringing_title">%1$s — %2$s</string>
+    <string name="alarm_in_call_text">أنت في مكالمة · تنبيهات خفيفة حتى تنتهي</string>
+    <string name="alarm_snoozed_title">مؤجَّل حتى %1$s</string>
+    <string name="alarm_snoozed_auto_title">لا استجابة · مؤجَّل حتى %1$s</string>
+    <string name="alarm_missed_title">منبّه فائت — %1$s</string>
+
+    <string name="alarm_status_channel_name">حالة المنبّهات</string>
+    <string name="alarm_status_channel_description">المنبّهات المؤجَّلة والفائتة</string>
+</resources>

@@ -11,6 +11,12 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Prayer Alarms: exact alarms on Android 12/12L (USE_EXACT_ALARM covers 13+), and showing the
+         ringing screen over the lock screen. -->
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <!-- Firebase Analytics contributes advertising-ID permissions via manifest merge. The app has
          no ads and does not use the advertising ID, so we remove both the legacy GMS AD_ID and the
@@ -98,6 +104,25 @@
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <!-- ===== Prayer Alarms ===== -->
+        <activity
+            android:name=".alarm.presentation.AlarmRingingActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.IslamNotify"
+            android:turnScreenOn="true"
+            tools:targetApi="27" />
+        <service
+            android:name=".alarm.data.AlarmRingingService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+        <receiver
+            android:name=".alarm.data.AlarmRingReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

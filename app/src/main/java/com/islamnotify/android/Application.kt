@@ -1,9 +1,11 @@
 package com.islamnotify.android
 
 import android.app.Application
+import androidx.core.os.UserManagerCompat
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.islamnotify.common.NotificationChannelInitializer
+import com.islamnotify.common.data.PrayerInputsWatcher
 import com.islamnotify.common.domain.CrashReporter
 import com.islamnotify.common.domain.CrashReporterProvider
 import dagger.hilt.android.HiltAndroidApp
@@ -20,6 +22,9 @@ class Application : Application(), Configuration.Provider{
     @Inject
     lateinit var channelInitializer: NotificationChannelInitializer
 
+    @Inject
+    lateinit var prayerInputsWatcher: PrayerInputsWatcher
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
@@ -32,5 +37,9 @@ class Application : Application(), Configuration.Provider{
         // Create channels here (not just in the UI) so background workers that post foreground
         // notifications don't crash with "Bad notification for startForeground" on a fresh install.
         channelInitializer.createNotificationChannels()
+        // Re-plans features on the prayer-schedule hook when location / method / adjustments change.
+        // Reads normal storage, so only once the user has unlocked (BootReceiver starts it otherwise).
+        // Non-blocking: collects on its own background scope.
+        if (UserManagerCompat.isUserUnlocked(this)) prayerInputsWatcher.start()
     }
 }

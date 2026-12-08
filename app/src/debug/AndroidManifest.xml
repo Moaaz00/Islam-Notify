@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Debug builds only: a screen that posts the prayer notification for fake moments. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <application>
         <!-- Exported so tests can open it from adb:
@@ -10,5 +11,11 @@
             android:exported="true"
             android:label="Notification debug"
             android:theme="@style/Theme.IslamNotify" />
+
+        <!-- Prayer Alarms test trigger (debug only). The adb command is in AlarmDebugReceiver.kt. -->
+        <receiver
+            android:name=".alarm.debug.AlarmDebugReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver" />
     </application>
 </manifest>
