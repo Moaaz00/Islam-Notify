@@ -12,6 +12,7 @@ import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.Settings
 import android.util.Log
 import androidx.core.net.toUri
 import androidx.media3.common.C
@@ -65,6 +66,8 @@ class AlarmAudio(
     private var toneGenerator: ToneGenerator? = null
     private var modeListener: Any? = null // AudioManager.OnModeChangedListener on API 31+
     private var released = false
+    private var rampScheduled = false
+    private var focusGranted = false
 
     fun start(sound: AlarmSound, vibrate: Boolean, gentleStart: Boolean) {
         this.vibrate = vibrate
@@ -104,6 +107,7 @@ class AlarmAudio(
         when (newMode) {
             Mode.NORMAL -> {
                 stopBeeps()
+                if (!focusGranted) requestFocus() // may have been refused during a call
                 playSound()
                 if (vibrate) startVibration()
             }
@@ -186,7 +190,10 @@ class AlarmAudio(
         if (gentleStart && volume < 1f) scheduleRamp()
     }
 
+    /** Once per ring: a fallback to the next sound keeps the same ramp. */
     private fun scheduleRamp() {
+        if (rampScheduled) return
+        rampScheduled = true
         handler.postDelayed(object : Runnable {
             override fun run() {
                 if (released) return
@@ -201,22 +208,19 @@ class AlarmAudio(
     private fun soundCandidates(sound: AlarmSound): List<Uri> {
         val chosen = when (val resolved = if (sound is AlarmSound.Default) AlarmDefaults.DEFAULT_SOUND else sound) {
             is AlarmSound.AppRecording -> rawUri(resolved.entryName)
-            is AlarmSound.DeviceTone ->
-                if (resolved.uri == AlarmDefaults.DEVICE_DEFAULT_ALARM_URI) deviceDefaultAlarm()
-                else resolved.uri.toUri()
+            is AlarmSound.DeviceTone -> resolved.uri.toUri()
             AlarmSound.Default -> null
         }
         return listOfNotNull(
             chosen,
-            deviceDefaultAlarm(),
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
+            // The system's alarm sound: served from SettingsProvider's own copy, so it plays even
+            // when the user's tone lives in storage this app may not read.
+            Settings.System.DEFAULT_ALARM_ALERT_URI,
+            RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_ALARM),
+            // Last resort, always readable: one of the app's own sounds (never the phone ringtone).
             "android.resource://${context.packageName}/${R.raw.notify_sound}".toUri()
         ).distinct()
     }
-
-    private fun deviceDefaultAlarm(): Uri? =
-        RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_ALARM)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
 
     @Suppress("DiscouragedApi") // recordings are stored by entry name because ids change between builds
     private fun rawUri(entryName: String): Uri? {
@@ -296,10 +300,12 @@ class AlarmAudio(
                 .setOnAudioFocusChangeListener { /* ignored on purpose, see class doc */ }
                 .build()
             focusRequest = request
-            audioManager.requestAudioFocus(request)
+            focusGranted = audioManager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         } else {
             @Suppress("DEPRECATION")
-            audioManager.requestAudioFocus(null, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            focusGranted = audioManager.requestAudioFocus(
+                null, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+            ) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         }
     }
 

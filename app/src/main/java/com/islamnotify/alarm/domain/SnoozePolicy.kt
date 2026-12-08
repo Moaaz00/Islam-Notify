@@ -13,18 +13,20 @@ import java.time.ZonedDateTime
 object SnoozePolicy {
 
     /**
-     * End of the prayer's time for the current ring, or null when there is no limit
-     * (fixed-time alarms, alarms after sunrise, or a rule that already landed after the end).
+     * End of the prayer's time for the ring scheduled at [ringAt], or null when there is no limit:
+     * fixed-time alarms, alarms after sunrise, or a rule whose ring already lands after the end
+     * (e.g. 3 h after Maghrib). Decided from the scheduled ring, not from "now", so the limit
+     * stays in force once the end has passed.
      */
     fun deadline(
         alarm: PrayerAlarm,
         prayerDate: LocalDate?,
-        now: ZonedDateTime,
+        ringAt: ZonedDateTime,
         source: PrayerDaySource
     ): ZonedDateTime? {
         if (alarm.kind != AlarmKind.PRAYER || prayerDate == null) return null
         val end = PrayerWindow.endOf(alarm.prayer, prayerDate, source) ?: return null
-        return end.takeIf { now.isBefore(it) }
+        return end.takeIf { ringAt.isBefore(it) }
     }
 
     /** Longest snooze allowed now, in minutes; 0 means snoozing isn't possible. */
@@ -32,6 +34,7 @@ object SnoozePolicy {
         if (alarm.snoozeCount >= alarm.maxSnoozes) return 0
         val cap = AlarmDefaults.SNOOZE_MAX_MINUTES
         if (deadline == null) return cap
+        if (!now.isBefore(deadline)) return 0
         val minutesLeft = Duration.between(now, deadline).toMinutes()
         val step = AlarmDefaults.SNOOZE_STEP_MINUTES
         val fitting = (minutesLeft / step * step).toInt()

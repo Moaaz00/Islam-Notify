@@ -49,6 +49,7 @@ object NextRingCalculator {
                 )
             }
             if (candidate != null && isEligible(alarm, candidate.ringAt, after) &&
+                !alreadyRang(alarm, candidate.prayerDate) &&
                 (best == null || candidate.ringAt.isBefore(best.ringAt))
             ) {
                 best = candidate
@@ -65,4 +66,8 @@ object NextRingCalculator {
         if (alarm.repeatDays.isNotEmpty() && ringAt.dayOfWeek !in alarm.repeatDays) return false
         return true
     }
+
+    /** A prayer day that already rang is never rung again (see [PrayerAlarm.lastRingPrayerEpochDay]). */
+    private fun alreadyRang(alarm: PrayerAlarm, prayerDate: LocalDate?): Boolean =
+        prayerDate != null && alarm.lastRingPrayerEpochDay == prayerDate.toEpochDay()
 }

@@ -92,8 +92,10 @@ class NotificationChannelInitializer @Inject constructor(
             // ===== Prayer Alarms channels =====
             // Ringing alarm: high importance for the full-screen intent. Silent and without channel
             // vibration, because AlarmRingingService plays the sound and vibrates itself.
+            // New id: earlier versions created ALARM_NOTIFICATION_CHANNEL with vibration, and a
+            // channel's settings can't change after creation, so that one is deleted below.
             val alarmChannel = NotificationChannel(
-                AppUtils.ALARM_NOTIFICATION_CHANNEL,
+                AlarmNotifications.RING_CHANNEL_ID,
                 localizedContext.getString(R.string.alarm_notification_channel_name),
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
@@ -114,8 +116,10 @@ class NotificationChannelInitializer @Inject constructor(
                 vibrationPattern = null
                 lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
             }
-            context.getSystemService(NotificationManager::class.java)
-                .createNotificationChannels(listOf(alarmChannel, alarmStatusChannel))
+            context.getSystemService(NotificationManager::class.java).apply {
+                deleteNotificationChannel(AppUtils.ALARM_NOTIFICATION_CHANNEL) // no-op if absent
+                createNotificationChannels(listOf(alarmChannel, alarmStatusChannel))
+            }
 
         }
     }

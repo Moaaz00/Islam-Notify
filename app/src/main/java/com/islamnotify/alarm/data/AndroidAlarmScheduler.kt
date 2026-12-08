@@ -12,13 +12,21 @@ import com.islamnotify.alarm.domain.AlarmScheduler
 import com.islamnotify.alarm.domain.NextRingCalculator
 import com.islamnotify.alarm.domain.PrayerAlarm
 import com.islamnotify.alarm.domain.PrayerDaySource
+import com.islamnotify.alarm.domain.RingBookkeeping
+import com.islamnotify.alarm.domain.endOfRing
 import com.islamnotify.common.domain.CrashReporter
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -26,10 +34,10 @@ import javax.inject.Singleton
  * Registers each alarm's next ring with [AlarmManager.setAlarmClock]: exact even in Doze, shown as
  * the system's "next alarm", respected by battery savers, and it lets the app start the ringing
  * service at that moment. Falls back to an inexact alarm only if exact alarms aren't allowed
- * (Android 12 with the permission turned off); the Alarms screen warns about that.
+ * (Android 12 with the permission turned off); the Alarms tab warns about that.
  *
  * Also notices rings that never happened (phone off, process killed while ringing) and reports
- * them as missed.
+ * them as missed — see [RingBookkeeping].
  */
 @Singleton
 class AndroidAlarmScheduler @Inject constructor(
@@ -43,17 +51,29 @@ class AndroidAlarmScheduler @Inject constructor(
 ) : AlarmScheduler {
 
     private val mutex = Mutex()
+    private val startedOnce = AtomicBoolean(false)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, t ->
+            Log.e(TAG, "background reschedule failed", t)
+            crashReporter.recordNonFatal(t)
+        }
+    )
 
-    override suspend fun rescheduleAll() = mutex.withLock {
+    override suspend fun rescheduleAll(afterBoot: Boolean) = mutex.withLock {
         val source = prayerTimes.currentSource()
         val alarms = repository.getAll()
-        Log.d(TAG, "rescheduleAll: ${alarms.size} alarm(s), prayer times ${if (source == null) "unavailable" else "ok"}")
-        alarms.forEach { schedule(it, source) }
+        Log.d(TAG, "rescheduleAll(afterBoot=$afterBoot): ${alarms.size} alarm(s), prayer times ${if (source == null) "unavailable" else "ok"}")
+        alarms.forEach { schedule(it, source, afterBoot) }
+    }
+
+    override fun rescheduleAllOnStart() {
+        if (!startedOnce.compareAndSet(false, true)) return
+        scope.launch { rescheduleAll() }
     }
 
     override suspend fun reschedule(alarmId: Long) = mutex.withLock {
         val alarm = repository.get(alarmId) ?: return@withLock cancelRegistration(alarmId)
-        schedule(alarm, prayerTimes.currentSource())
+        schedule(alarm, prayerTimes.currentSource(), afterBoot = false)
     }
 
     override suspend fun cancel(alarmId: Long) = mutex.withLock {
@@ -67,44 +87,37 @@ class AndroidAlarmScheduler @Inject constructor(
         if (alarm.snoozedUntil == null || session.isActive(alarmId)) return@withLock
         val ended = alarm.endOfRing()
         repository.save(ended)
-        schedule(ended, prayerTimes.currentSource())
+        schedule(ended, prayerTimes.currentSource(), afterBoot = false)
+    }
+
+    override suspend fun reportRingFailed(alarmId: Long) = mutex.withLock {
+        session.clearIncoming(alarmId)
+        val alarm = repository.get(alarmId) ?: return@withLock
+        val ringAt = alarm.snoozedUntil ?: alarm.nextRingAt ?: System.currentTimeMillis()
+        val ended = alarm.endOfRing()
+        repository.save(ended)
+        notifications.postMissed(ended, ringAt)
+        schedule(ended, prayerTimes.currentSource(), afterBoot = false)
     }
 
     /** Must be called with [mutex] held. */
-    private suspend fun schedule(original: PrayerAlarm, source: PrayerDaySource?) {
+    private suspend fun schedule(original: PrayerAlarm, source: PrayerDaySource?, afterBoot: Boolean) {
         if (session.isActive(original.id)) return // ringing or about to: the service owns it
         val nowMs = System.currentTimeMillis()
 
-        var alarm = original
-        var missedAt: Long? = null
-        val snoozedUntil = alarm.snoozedUntil
-        val nextRingAt = alarm.nextRingAt
-        when {
-            // Process died while ringing.
-            alarm.ringingSince != null -> {
-                missedAt = alarm.ringingSince
-                alarm = alarm.endOfRing()
-            }
-            snoozedUntil != null && snoozedUntil <= nowMs - IN_FLIGHT_GRACE_MS -> {
-                missedAt = snoozedUntil
-                alarm = alarm.endOfRing()
-            }
-            // A ring due a moment ago may still be on its way to the receiver: leave it alone.
-            snoozedUntil != null && snoozedUntil <= nowMs -> return
-            snoozedUntil == null && nextRingAt != null && nextRingAt <= nowMs - IN_FLIGHT_GRACE_MS && alarm.enabled -> {
-                missedAt = nextRingAt
-                alarm = alarm.endOfRing()
-            }
-            snoozedUntil == null && nextRingAt != null && nextRingAt <= nowMs && alarm.enabled -> return
-        }
-        if (missedAt != null && nowMs - missedAt < MISSED_REPORT_WINDOW_MS) {
-            notifications.postMissed(alarm, missedAt)
-        }
+        val check = RingBookkeeping.check(original, nowMs, ignoreInFlightGrace = afterBoot)
+        if (check is RingBookkeeping.Check.InFlight) return
+        check as RingBookkeeping.Check.Proceed
+        var alarm = check.alarm
+        if (check.missedAt != null && check.reportMissed) notifications.postMissed(alarm, check.missedAt)
 
         val activeSnooze = alarm.snoozedUntil
         alarm = when {
             !alarm.enabled -> {
                 cancelRegistration(alarm.id)
+                // Switched off while snoozed: drop the "Snoozed until…" notification (but keep a
+                // "Missed alarm" just posted above).
+                if (original.snoozedUntil != null && check.missedAt == null) notifications.cancelStatus(alarm.id)
                 alarm.copy(nextRingAt = null, nextRingPrayerEpochDay = null, snoozedUntil = null, snoozeCount = 0)
             }
             activeSnooze != null -> {
@@ -169,21 +182,6 @@ class AndroidAlarmScheduler @Inject constructor(
 
     private companion object {
         const val TAG = "AlarmFlow"
-        const val IN_FLIGHT_GRACE_MS = 60_000L
-        const val MISSED_REPORT_WINDOW_MS = 2 * 60 * 60_000L
         val NO_PRAYER_TIMES = PrayerDaySource { null }
     }
 }
-
-/**
- * The ring is over (stopped, missed, or ended while snoozed): clears ring state so the next
- * regular ring is computed fresh. A one-time alarm switches itself off.
- */
-internal fun PrayerAlarm.endOfRing(): PrayerAlarm = copy(
-    snoozeCount = 0,
-    snoozedUntil = null,
-    ringingSince = null,
-    nextRingAt = null,
-    nextRingPrayerEpochDay = null,
-    enabled = enabled && isRepeating
-)

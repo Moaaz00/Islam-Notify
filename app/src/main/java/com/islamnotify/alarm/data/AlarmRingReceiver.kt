@@ -33,9 +33,20 @@ class AlarmRingReceiver : BroadcastReceiver() {
                     // Allowed from the background: an alarm-clock alarm just fired for this app.
                     AlarmRingingService.start(context, alarmId)
                 } catch (e: Exception) {
+                    // E.g. Android 12 with exact alarms off: an inexact alarm doesn't allow
+                    // starting a foreground service. Report it as missed and register the next ring.
                     Log.e(TAG, "could not start the ringing service", e)
                     crashReporter.recordNonFatal(e)
-                    session.clearIncoming(alarmId)
+                    val pending = goAsync()
+                    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                        try {
+                            scheduler.reportRingFailed(alarmId)
+                        } catch (e2: Exception) {
+                            crashReporter.recordNonFatal(e2)
+                        } finally {
+                            pending.finish()
+                        }
+                    }
                 }
             }
             ACTION_DISMISS_SNOOZE -> {

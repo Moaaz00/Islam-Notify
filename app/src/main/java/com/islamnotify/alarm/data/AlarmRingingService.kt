@@ -17,32 +17,42 @@ import com.islamnotify.alarm.domain.PrayerAlarm
 import com.islamnotify.alarm.domain.PrayerDaySource
 import com.islamnotify.alarm.domain.RingInfo
 import com.islamnotify.alarm.domain.SnoozePolicy
+import com.islamnotify.alarm.domain.endOfRing
 import com.islamnotify.common.domain.CrashReporter
 import com.islamnotify.sounds.data.SoundsMediaService
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 
 /**
  * Plays a ring and owns it until it ends. Every way a ring can end — Snooze or Stop from the
  * screen, the notification or the volume keys, or the [AlarmDefaults.RING_MINUTES] time limit —
- * goes through [endRing], which saves the outcome and asks the scheduler for the next ring.
+ * goes through [endRing], which saves each alarm's outcome and asks the scheduler for its next ring.
  *
  * When the time limit passes without an answer, the alarm snoozes itself while it still can
  * (allowance left and before the prayer's end); otherwise it ends as missed.
+ *
+ * Everything that touches the ring runs under [mutex] on the main thread, in arrival order.
  */
 @AndroidEntryPoint
 class AlarmRingingService : Service() {
@@ -56,8 +66,16 @@ class AlarmRingingService : Service() {
 
     private enum class Outcome { SNOOZE, STOP, TIME_LIMIT }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, t ->
+            Log.e(TAG, "ringing service failed", t)
+            crashReporter.recordNonFatal(t)
+            stopIfIdle()
+        }
+    )
     private val mutex = Mutex()
+    /** ACTION_START requests received but not yet handled; the service must not stop meanwhile. */
+    private val pendingStarts = AtomicInteger(0)
     private var audio: AlarmAudio? = null
     private var timeLimitJob: Job? = null
     private var refreshJob: Job? = null
@@ -71,15 +89,39 @@ class AlarmRingingService : Service() {
         when (intent?.action) {
             ACTION_START -> {
                 val id = intent.getLongExtra(AlarmRingReceiver.EXTRA_ALARM_ID, -1L)
-                if (!enterForeground() || id < 0) {
-                    if (session.state.value == null) stopRinging()
+                // Right away: the device may sleep again before the alarm is loaded.
+                ensureWakeLock()
+                val foreground = enterForeground()
+                if (!foreground || id < 0) {
+                    if (id < 0) {
+                        stopIfIdle()
+                        return START_NOT_STICKY
+                    }
+                    // Report it as missed and register the next ring; stay alive until that's done.
+                    pendingStarts.incrementAndGet()
+                    scope.launch {
+                        try {
+                            mutex.withLock { scheduler.reportRingFailed(id) }
+                        } finally {
+                            pendingStarts.decrementAndGet()
+                            stopIfIdle()
+                        }
+                    }
                     return START_NOT_STICKY
                 }
-                scope.launch { mutex.withLock { addAlarm(id) } }
+                pendingStarts.incrementAndGet()
+                scope.launch {
+                    try {
+                        mutex.withLock { addAlarm(id) }
+                    } finally {
+                        pendingStarts.decrementAndGet()
+                        stopIfIdle()
+                    }
+                }
             }
             ACTION_SNOOZE -> scope.launch { mutex.withLock { endRing(Outcome.SNOOZE) } }
             ACTION_STOP -> scope.launch { mutex.withLock { endRing(Outcome.STOP) } }
-            else -> if (session.state.value == null) stopSelf()
+            else -> stopIfIdle()
         }
         // Not sticky: if the system kills the ring, the saved "ringing since" is reported as
         // missed later instead of a ring restarting at a random moment.
@@ -91,7 +133,8 @@ class AlarmRingingService : Service() {
         ServiceCompat.startForeground(
             this,
             AlarmNotifications.RING_NOTIFICATION_ID,
-            session.state.value?.let(notifications::ringing) ?: notifications.provisionalRinging(),
+            session.state.value?.takeIf { !it.ending }?.let(notifications::ringing)
+                ?: notifications.provisionalRinging(),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
         )
         true
@@ -104,15 +147,24 @@ class AlarmRingingService : Service() {
     // ------------------------------------------------------------------ start
 
     private suspend fun addAlarm(id: Long) {
-        session.clearIncoming(id)
         val current = session.state.value
-        if (current?.ids?.contains(id) == true) return
+        if (current?.ids?.contains(id) == true) {
+            session.clearIncoming(id)
+            return
+        }
         val alarm = repository.get(id)?.takeIf { it.enabled }
         if (alarm == null) {
             Log.w(TAG, "alarm $id is gone or off; not ringing")
-            if (current == null) stopRinging()
+            session.clearIncoming(id)
             return
         }
+        if (!notifications.canPostRinging()) {
+            // Without a notification there'd be no screen and no buttons: a ring nobody can stop.
+            Log.w(TAG, "notifications blocked; alarm $id can't ring")
+            scheduler.reportRingFailed(id)
+            return
+        }
+
         val now = System.currentTimeMillis()
         val ringing = alarm.copy(ringingSince = now)
         repository.save(ringing)
@@ -121,43 +173,49 @@ class AlarmRingingService : Service() {
         if (current == null) {
             source = prayerTimes.currentSource() ?: NO_PRAYER_TIMES
             publish(listOf(ringing), startedAt = now, previous = null)
+            session.clearIncoming(id) // only now: until published, "incoming" keeps it active
             startRingingEffects(ringing)
         } else {
-            // Two alarms in the same minute ring as one.
+            // Two alarms in the same minute ring as one; the newcomer gets a full ring.
             publish(current.alarms + ringing, startedAt = current.startedAt, previous = current)
+            session.clearIncoming(id)
+            restartTimeLimit()
         }
     }
 
     private fun startRingingEffects(alarm: PrayerAlarm) {
         // The app's azan only pauses when it loses audio focus; stop it for good.
         sendBroadcast(Intent(SoundsMediaService.CANCEL_AZAN_ACTION).setPackage(packageName))
-
-        wakeLock = (getSystemService(POWER_SERVICE) as PowerManager)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG)
-            .apply { acquire((AlarmDefaults.RING_MINUTES + 1) * 60_000L) }
+        ensureWakeLock()
 
         audio = AlarmAudio(this, crashReporter) { inCall -> session.setInCall(inCall) }.also {
             it.start(alarm.sound, alarm.vibrate, alarm.gentleStart)
         }
-
-        timeLimitJob = scope.launch {
-            delay(AlarmDefaults.RING_MINUTES * 60_000L)
-            mutex.withLock { endRing(Outcome.TIME_LIMIT) }
-        }
+        restartTimeLimit()
         // Keeps "in N min" and the snooze limit current while ringing.
         refreshJob = scope.launch {
             while (isActive) {
                 delay(REFRESH_MS)
                 mutex.withLock {
-                    session.state.value?.let { publish(it.alarms, it.startedAt, previous = it) }
+                    session.state.value?.takeIf { !it.ending }?.let { publish(it.alarms, it.startedAt, previous = it) }
                 }
             }
         }
         // Mirrors the screen state (snooze length, call state) into the notification.
         notificationJob = scope.launch {
             session.state.filterNotNull()
+                .filter { !it.ending }
                 .map { notifications.ringing(it) }
                 .collect { notifications.updateRinging(it) }
+        }
+    }
+
+    private fun restartTimeLimit() {
+        timeLimitJob?.cancel()
+        timeLimitJob = scope.launch {
+            delay(AlarmDefaults.RING_MINUTES * 60_000L)
+            // A separate job: endRing cancels timeLimitJob, which must not be the job running it.
+            scope.launch { mutex.withLock { endRing(Outcome.TIME_LIMIT) } }
         }
     }
 
@@ -165,9 +223,7 @@ class AlarmRingingService : Service() {
         val now = ZonedDateTime.now()
         val primary = alarms.firstOrNull { it.kind == AlarmKind.PRAYER } ?: alarms.first()
         val info = RingInfo.compute(primary, primary.prayerDate(), now, source)
-        val maxMinutes = alarms.minOf { a ->
-            SnoozePolicy.maxMinutes(a, now, SnoozePolicy.deadline(a, a.prayerDate(), now, source))
-        }
+        val maxMinutes = alarms.minOf { maxSnoozeMinutes(it, now) }
         val selected = SnoozePolicy.clamp(previous?.selectedSnoozeMinutes ?: primary.lastSnoozeMinutes, maxMinutes)
         session.publish(
             AlarmRingingSession.State(
@@ -182,51 +238,62 @@ class AlarmRingingService : Service() {
         )
     }
 
+    /** Allowance and prayer-end limit, measured from the ring's scheduled time. */
+    private fun maxSnoozeMinutes(alarm: PrayerAlarm, now: ZonedDateTime): Int {
+        val scheduledRing = alarm.nextRingAt?.let(::toZoned) ?: now
+        val deadline = SnoozePolicy.deadline(alarm, alarm.prayerDate(), scheduledRing, source)
+        return SnoozePolicy.maxMinutes(alarm, now, deadline)
+    }
+
     // ------------------------------------------------------------------ end
 
     private suspend fun endRing(outcome: Outcome) {
-        val state = session.state.value ?: run { stopRinging(); return }
+        val state = session.state.value ?: return stopIfIdle()
+        if (state.ending) return
         Log.d(TAG, "endRing: $outcome for ${state.ids}")
         stopRingingEffects()
-        // Cleared before rescheduling: the scheduler skips alarms the session still reports as
-        // ringing. Also closes the ringing screen.
-        session.clear()
+        session.beginEnding() // closes the screen; alarms stay "active" until released one by one
         val now = ZonedDateTime.now()
-        for (ringing in state.alarms) {
-            val alarm = repository.get(ringing.id) ?: continue
-            try {
-                when (outcome) {
-                    Outcome.SNOOZE ->
-                        if (state.canSnooze) snooze(alarm, state.selectedSnoozeMinutes, manual = true)
-                        else finish(alarm, missed = false)
-                    Outcome.STOP -> finish(alarm, missed = false)
-                    Outcome.TIME_LIMIT -> {
-                        val max = SnoozePolicy.maxMinutes(
-                            alarm, now, SnoozePolicy.deadline(alarm, alarm.prayerDate(), now, source)
-                        )
-                        if (max >= AlarmDefaults.SNOOZE_MIN_MINUTES) {
-                            snooze(alarm, SnoozePolicy.clamp(alarm.lastSnoozeMinutes, max), manual = false)
-                        } else {
-                            finish(alarm, missed = true)
+        // Outcomes must be saved even if the service is being torn down meanwhile.
+        withContext(NonCancellable) {
+            for (ringing in state.alarms) {
+                try {
+                    val alarm = repository.get(ringing.id) ?: continue
+                    // Re-checked now (the screen's numbers can be up to 30 s old).
+                    val max = maxSnoozeMinutes(alarm, now)
+                    when (outcome) {
+                        Outcome.SNOOZE -> {
+                            val minutes = SnoozePolicy.clamp(state.selectedSnoozeMinutes, max)
+                            if (minutes > 0) snooze(alarm, minutes, manual = true, now) else finish(alarm, missed = false)
                         }
+                        Outcome.STOP -> finish(alarm, missed = false)
+                        Outcome.TIME_LIMIT ->
+                            if (max >= AlarmDefaults.SNOOZE_MIN_MINUTES) {
+                                snooze(alarm, SnoozePolicy.clamp(alarm.lastSnoozeMinutes, max), manual = false, now)
+                            } else {
+                                finish(alarm, missed = true)
+                            }
                     }
+                } catch (e: Exception) {
+                    Log.e(TAG, "ending ring of ${ringing.id} failed", e)
+                    crashReporter.recordNonFatal(e)
+                } finally {
+                    session.release(ringing.id)
                 }
-            } catch (e: Exception) {
-                Log.e(TAG, "ending ring of ${alarm.id} failed", e)
-                crashReporter.recordNonFatal(e)
             }
         }
         stopRinging()
     }
 
-    private suspend fun snooze(alarm: PrayerAlarm, minutes: Int, manual: Boolean) {
+    private suspend fun snooze(alarm: PrayerAlarm, minutes: Int, manual: Boolean, now: ZonedDateTime) {
         val snoozed = alarm.copy(
             snoozeCount = alarm.snoozeCount + 1,
-            snoozedUntil = System.currentTimeMillis() + minutes * 60_000L,
+            snoozedUntil = now.toInstant().toEpochMilli() + minutes * 60_000L,
             ringingSince = null,
             lastSnoozeMinutes = if (manual) minutes else alarm.lastSnoozeMinutes
         )
         repository.save(snoozed)
+        session.release(alarm.id) // before rescheduling: the scheduler skips active alarms
         scheduler.reschedule(alarm.id)
         notifications.postSnoozed(snoozed, automatic = !manual)
     }
@@ -235,9 +302,12 @@ class AlarmRingingService : Service() {
         val ringStart = alarm.ringingSince ?: System.currentTimeMillis()
         val ended = alarm.endOfRing()
         repository.save(ended)
+        session.release(alarm.id)
         scheduler.reschedule(alarm.id)
         if (missed) notifications.postMissed(ended, ringStart) else notifications.cancelStatus(alarm.id)
     }
+
+    // ------------------------------------------------------------------ teardown
 
     private fun stopRingingEffects() {
         timeLimitJob?.cancel()
@@ -252,20 +322,36 @@ class AlarmRingingService : Service() {
     private fun stopRinging() {
         stopRingingEffects()
         session.clear()
+        stopIfIdle()
+    }
+
+    /** Stops the service unless something rings or a new ring is about to start. */
+    private fun stopIfIdle() {
+        if (session.state.value != null || pendingStarts.get() > 0) return
+        wakeLock?.let { if (it.isHeld) it.release() }
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
+    }
+
+    private fun ensureWakeLock() {
+        if (wakeLock?.isHeld == true) return
+        wakeLock = (getSystemService(POWER_SERVICE) as PowerManager)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG)
+            .apply { acquire((AlarmDefaults.RING_MINUTES + 1) * 60_000L) }
     }
 
     override fun onDestroy() {
         stopRingingEffects()
         // If the system destroyed us mid-ring, the saved "ringing since" is reported as missed by
-        // the scheduler's next run.
+        // the scheduler's next run (at the latest the next app start).
         session.clear()
         scope.cancel()
         super.onDestroy()
     }
 
     private fun PrayerAlarm.prayerDate(): LocalDate? = nextRingPrayerEpochDay?.let(LocalDate::ofEpochDay)
+
+    private fun toZoned(ms: Long): ZonedDateTime = ZonedDateTime.ofInstant(Instant.ofEpochMilli(ms), ZoneId.systemDefault())
 
     companion object {
         const val ACTION_START = "com.islamnotify.alarm.action.START_RING"

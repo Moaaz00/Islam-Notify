@@ -41,6 +41,11 @@ data class PrayerAlarm(
     val nextRingAt: Long? = null,
     /** The prayer day [nextRingAt] was calculated from (epoch day), for prayer alarms. */
     val nextRingPrayerEpochDay: Long? = null,
+    /**
+     * The prayer day that last rang (epoch day). Never rung again, so prayer times moving later
+     * after a ring (new location, changed adjustment) can't make the same day ring twice.
+     */
+    val lastRingPrayerEpochDay: Long? = null,
     /** Set while snoozed: when it rings again, epoch millis. */
     val snoozedUntil: Long? = null,
     /** Snoozes used for the current ring (manual and automatic). Reset when the ring ends. */

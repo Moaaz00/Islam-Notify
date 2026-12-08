@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "a6aea81abb7a73ccd37edec9e0c6402f",
+    "identityHash": "774239971189e5a15fca97409fdff180",
     "entities": [
       {
         "tableName": "alarms",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `kind` TEXT NOT NULL, `prayer` TEXT NOT NULL, `offsetMinutes` INTEGER NOT NULL, `hour` INTEGER NOT NULL, `minute` INTEGER NOT NULL, `repeatDays` INTEGER NOT NULL, `enabled` INTEGER NOT NULL, `name` TEXT NOT NULL, `nameIsCustom` INTEGER NOT NULL, `sound` TEXT NOT NULL, `vibrate` INTEGER NOT NULL, `gentleStart` INTEGER NOT NULL, `maxSnoozes` INTEGER NOT NULL, `lastSnoozeMinutes` INTEGER NOT NULL, `skipUntil` INTEGER, `nextRingAt` INTEGER, `nextRingPrayerEpochDay` INTEGER, `snoozedUntil` INTEGER, `snoozeCount` INTEGER NOT NULL, `ringingSince` INTEGER)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `kind` TEXT NOT NULL, `prayer` TEXT NOT NULL, `offsetMinutes` INTEGER NOT NULL, `hour` INTEGER NOT NULL, `minute` INTEGER NOT NULL, `repeatDays` INTEGER NOT NULL, `enabled` INTEGER NOT NULL, `name` TEXT NOT NULL, `nameIsCustom` INTEGER NOT NULL, `sound` TEXT NOT NULL, `vibrate` INTEGER NOT NULL, `gentleStart` INTEGER NOT NULL, `maxSnoozes` INTEGER NOT NULL, `lastSnoozeMinutes` INTEGER NOT NULL, `skipUntil` INTEGER, `nextRingAt` INTEGER, `nextRingPrayerEpochDay` INTEGER, `lastRingPrayerEpochDay` INTEGER, `snoozedUntil` INTEGER, `snoozeCount` INTEGER NOT NULL, `ringingSince` INTEGER)",
         "fields": [
           {
             "fieldPath": "id",
@@ -114,6 +114,11 @@
             "affinity": "INTEGER"
           },
           {
+            "fieldPath": "lastRingPrayerEpochDay",
+            "columnName": "lastRingPrayerEpochDay",
+            "affinity": "INTEGER"
+          },
+          {
             "fieldPath": "snoozedUntil",
             "columnName": "snoozedUntil",
             "affinity": "INTEGER"
@@ -140,7 +145,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'a6aea81abb7a73ccd37edec9e0c6402f')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '774239971189e5a15fca97409fdff180')"
     ]
   }
 }

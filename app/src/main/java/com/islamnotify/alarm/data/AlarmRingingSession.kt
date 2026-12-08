@@ -14,6 +14,9 @@ import javax.inject.Singleton
 /**
  * In-process state of the ring that is happening right now. Owned by [AlarmRingingService],
  * read by the ringing screen, the notification and the azan code (which stays quiet meanwhile).
+ *
+ * An alarm counts as "active" (the scheduler leaves it alone) from the moment its broadcast
+ * arrives until the service has saved its outcome and called [release].
  */
 @Singleton
 class AlarmRingingSession @Inject constructor() {
@@ -28,21 +31,24 @@ class AlarmRingingSession @Inject constructor() {
         /** The snooze length shown on the button. */
         val selectedSnoozeMinutes: Int,
         val snoozesLeft: Int,
-        val inCall: Boolean = false
+        val inCall: Boolean = false,
+        /** Snooze/Stop/time limit happened; outcomes are being saved. The screen closes. */
+        val ending: Boolean = false
     ) {
-        val canSnooze: Boolean get() = maxSnoozeMinutes >= AlarmDefaults.SNOOZE_MIN_MINUTES
+        val canSnooze: Boolean get() = !ending && maxSnoozeMinutes >= AlarmDefaults.SNOOZE_MIN_MINUTES
         val ids: Set<Long> get() = alarms.mapTo(HashSet()) { it.id }
     }
 
     private val _state = MutableStateFlow<State?>(null)
     val state: StateFlow<State?> = _state.asStateFlow()
 
-    /** Alarms whose broadcast arrived but whose ring hasn't started yet (id -> arrival time). */
+    /** Alarms whose broadcast arrived but whose ring hasn't been published yet (id -> arrival). */
     private val incoming = ConcurrentHashMap<Long, Long>()
 
     /** True while an alarm rings or is about to. The azan stays silent meanwhile. */
     val isRinging: Boolean
-        get() = _state.value != null || incoming.values.any { System.currentTimeMillis() - it < INCOMING_TTL_MS }
+        get() = _state.value?.alarms?.isNotEmpty() == true ||
+            incoming.values.any { System.currentTimeMillis() - it < INCOMING_TTL_MS }
 
     /** True if [id] is ringing or about to — the scheduler must not touch it. */
     fun isActive(id: Long): Boolean {
@@ -62,6 +68,12 @@ class AlarmRingingSession @Inject constructor() {
     fun publish(state: State) {
         _state.value = state
     }
+
+    /** The ring is ending: the screen closes, the alarms stay "active" until [release]d. */
+    fun beginEnding() = _state.update { it?.copy(ending = true) }
+
+    /** [id]'s outcome is saved: the scheduler may handle it again. */
+    fun release(id: Long) = _state.update { s -> s?.copy(alarms = s.alarms.filterNot { it.id == id }) }
 
     fun clear() {
         _state.value = null

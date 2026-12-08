@@ -12,6 +12,6 @@ class AlarmScheduleListener @Inject constructor(
     private val scheduler: AlarmScheduler
 ) : PrayerScheduleListener {
     override suspend fun onPrayerScheduleChanged(reason: PrayerScheduleListener.Reason) {
-        scheduler.rescheduleAll()
+        scheduler.rescheduleAll(afterBoot = reason == PrayerScheduleListener.Reason.BOOT_OR_UPDATE)
     }
 }

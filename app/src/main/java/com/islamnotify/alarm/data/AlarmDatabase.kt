@@ -49,6 +49,7 @@ data class AlarmEntity(
     val skipUntil: Long?,
     val nextRingAt: Long?,
     val nextRingPrayerEpochDay: Long?,
+    val lastRingPrayerEpochDay: Long?,
     val snoozedUntil: Long?,
     val snoozeCount: Int,
     val ringingSince: Long?
@@ -99,6 +100,7 @@ internal fun AlarmEntity.toDomain() = PrayerAlarm(
     skipUntil = skipUntil,
     nextRingAt = nextRingAt,
     nextRingPrayerEpochDay = nextRingPrayerEpochDay,
+    lastRingPrayerEpochDay = lastRingPrayerEpochDay,
     snoozedUntil = snoozedUntil,
     snoozeCount = snoozeCount,
     ringingSince = ringingSince
@@ -123,6 +125,7 @@ internal fun PrayerAlarm.toEntity() = AlarmEntity(
     skipUntil = skipUntil,
     nextRingAt = nextRingAt,
     nextRingPrayerEpochDay = nextRingPrayerEpochDay,
+    lastRingPrayerEpochDay = lastRingPrayerEpochDay,
     snoozedUntil = snoozedUntil,
     snoozeCount = snoozeCount,
     ringingSince = ringingSince

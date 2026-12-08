@@ -85,7 +85,10 @@ object AlarmText {
     fun time(context: Context, time: ZonedDateTime): String {
         val pattern = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"
         val locale = context.resources.configuration.locales[0]
-        return DateTimeFormatter.ofPattern(pattern, locale).format(time)
+        // Locale digits (Arabic-Indic in Arabic), like the rest of the app.
+        return DateTimeFormatter.ofPattern(pattern, locale)
+            .withDecimalStyle(java.time.format.DecimalStyle.of(locale))
+            .format(time)
     }
 
     /** "in 10 min"; never negative. */
@@ -93,6 +96,43 @@ object AlarmText {
         val minutes = Duration.between(now, target).toMinutes().coerceAtLeast(0)
         return context.getString(R.string.alarm_in, duration(context, minutes))
     }
+
+    /** "Today" / "Tomorrow" / short weekday ("Thu"). */
+    fun dayLabel(context: Context, ringAt: ZonedDateTime, now: ZonedDateTime): String {
+        val days = java.time.temporal.ChronoUnit.DAYS.between(now.toLocalDate(), ringAt.toLocalDate())
+        val locale = context.resources.configuration.locales[0]
+        return when (days) {
+            0L -> context.getString(R.string.alarm_day_today)
+            1L -> context.getString(R.string.alarm_day_tomorrow)
+            else -> ringAt.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, locale)
+        }
+    }
+
+    /** The app's own prayer icons (as on Home); prayers without one reuse the closest. */
+    @androidx.annotation.DrawableRes
+    fun iconFor(alarm: PrayerAlarm): Int =
+        if (alarm.kind == AlarmKind.FIXED) R.drawable.ic_drawer_clock else iconFor(alarm.prayer)
+
+    @androidx.annotation.DrawableRes
+    fun iconFor(type: PrayerTypes): Int = when (type) {
+        PrayerTypes.FAJR, PrayerTypes.IQAMA_FAJR -> R.drawable.ic_fajr2
+        PrayerTypes.SUNRISE -> R.drawable.ic_sunrise2
+        PrayerTypes.DUHA, PrayerTypes.ZUHR, PrayerTypes.IQAMA_ZUHR -> R.drawable.ic_zuhr2
+        PrayerTypes.ASR, PrayerTypes.IQAMA_ASR -> R.drawable.ic_asr2
+        PrayerTypes.SUNSET, PrayerTypes.IQAMA_SUNSET -> R.drawable.ic_sunset2
+        PrayerTypes.ISHA, PrayerTypes.IQAMA_ISHA, PrayerTypes.MIDNIGHT -> R.drawable.ic_isha2
+        PrayerTypes.LAST_THIRD -> R.drawable.ic_last_third2
+        PrayerTypes.EMPTY -> R.drawable.ic_drawer_clock
+    }
+
+    fun presetName(context: Context, preset: com.islamnotify.alarm.domain.AlarmPreset): String =
+        context.getString(
+            when (preset) {
+                com.islamnotify.alarm.domain.AlarmPreset.WAKE_FOR_FAJR -> R.string.alarm_preset_wake_fajr
+                com.islamnotify.alarm.domain.AlarmPreset.QIYAM_AL_LAYL -> R.string.alarm_preset_qiyam
+                com.islamnotify.alarm.domain.AlarmPreset.BEFORE_FAJR_ENDS -> R.string.alarm_preset_before_fajr_ends
+            }
+        )
 
     fun infoLine(context: Context, info: RingInfo, now: ZonedDateTime): String {
         val at = time(context, info.target)

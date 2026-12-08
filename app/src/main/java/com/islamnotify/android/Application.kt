@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.core.os.UserManagerCompat
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import com.islamnotify.alarm.domain.AlarmScheduler
 import com.islamnotify.common.NotificationChannelInitializer
 import com.islamnotify.common.data.PrayerInputsWatcher
 import com.islamnotify.common.domain.CrashReporter
@@ -25,6 +26,9 @@ class Application : Application(), Configuration.Provider{
     @Inject
     lateinit var prayerInputsWatcher: PrayerInputsWatcher
 
+    @Inject
+    lateinit var alarmScheduler: AlarmScheduler
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
@@ -40,6 +44,11 @@ class Application : Application(), Configuration.Provider{
         // Re-plans features on the prayer-schedule hook when location / method / adjustments change.
         // Reads normal storage, so only once the user has unlocked (BootReceiver starts it otherwise).
         // Non-blocking: collects on its own background scope.
-        if (UserManagerCompat.isUserUnlocked(this)) prayerInputsWatcher.start()
+        if (UserManagerCompat.isUserUnlocked(this)) {
+            prayerInputsWatcher.start()
+            // Prayer Alarms: repairs any alarm left unregistered (process killed mid-ring, a ring
+            // that couldn't start, force stop). Idempotent; leaves ringing/snoozed alarms as they are.
+            alarmScheduler.rescheduleAllOnStart()
+        }
     }
 }

@@ -40,7 +40,9 @@ class AlarmRingingActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this) { /* only Snooze or Stop end the ring */ }
 
         setContent {
-            val state by session.state.collectAsState()
+            val sessionState by session.state.collectAsState()
+            // An ending ring closes the screen right away (outcomes are saved in the background).
+            val state = sessionState?.takeIf { !it.ending && it.alarms.isNotEmpty() }
             val seenState = remember { mutableStateOf(false) }
             val now by produceState(ZonedDateTime.now()) {
                 while (true) {
@@ -56,7 +58,8 @@ class AlarmRingingActivity : AppCompatActivity() {
                     // Opened from the notification just before the alarm was loaded: give it a
                     // moment. Once a ring was shown and is gone, close right away.
                     if (!seenState.value) delay(STARTUP_GRACE_MS)
-                    if (session.state.value == null) finish()
+                    val latest = session.state.value
+                    if (latest == null || latest.ending) finish()
                 }
             }
 

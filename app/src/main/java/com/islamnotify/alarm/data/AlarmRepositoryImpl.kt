@@ -28,4 +28,8 @@ class AlarmRepositoryImpl @Inject constructor(
         }
 
     override suspend fun delete(id: Long) = dao.delete(id)
+
+    override suspend fun restore(alarm: PrayerAlarm) {
+        dao.insert(alarm.toEntity())
+    }
 }

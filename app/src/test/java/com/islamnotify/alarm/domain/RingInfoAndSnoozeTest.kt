@@ -110,6 +110,16 @@ class RingInfoAndSnoozeTest {
     }
 
     @Test
+    fun `the prayer-end limit stays once the end has passed`() {
+        // Rang 05:45, five minutes before sunrise; now it's after sunrise.
+        val alarm = prayerAlarm(PrayerTypes.SUNRISE, -15)
+        val deadline = SnoozePolicy.deadline(alarm, tuesday, at(tuesday, "05:45"), source)
+        assertEquals(at(tuesday, "06:00"), deadline)
+        assertEquals(0, SnoozePolicy.maxMinutes(alarm, at(tuesday, "06:00"), deadline))
+        assertEquals(0, SnoozePolicy.maxMinutes(alarm, at(tuesday, "06:01"), deadline))
+    }
+
+    @Test
     fun `no snooze once the allowance is used`() {
         val alarm = prayerAlarm(PrayerTypes.FAJR, -10).copy(maxSnoozes = 3, snoozeCount = 3)
         assertEquals(0, SnoozePolicy.maxMinutes(alarm, at(tuesday, "04:20"), null))

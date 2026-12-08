@@ -15,7 +15,6 @@ import com.islamnotify.R
 import com.islamnotify.alarm.domain.PrayerAlarm
 import com.islamnotify.alarm.presentation.AlarmRingingActivity
 import com.islamnotify.alarm.presentation.AlarmText
-import com.islamnotify.common.AppUtils
 import com.islamnotify.common.AppUtils.getLocalizedContext
 import com.islamnotify.main.presentation.MainActivity
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -37,6 +36,13 @@ class AlarmNotifications @Inject constructor(
     companion object {
         /** Foreground notification of the ring in progress. */
         const val RING_NOTIFICATION_ID = 7000
+
+        /**
+         * Channel of the ringing alarm (high importance, for the full-screen intent). A new id: the
+         * old AppUtils.ALARM_NOTIFICATION_CHANNEL was created with vibration by earlier versions
+         * and is deleted in NotificationChannelInitializer.
+         */
+        const val RING_CHANNEL_ID = "ALARM_RINGING_CHANNEL"
 
         /** Channel for "Snoozed until…" and "Missed alarm" (default importance, silent). */
         const val STATUS_CHANNEL_ID = "ALARM_STATUS_NOTIFICATION_CHANNEL"
@@ -126,7 +132,7 @@ class AlarmNotifications @Inject constructor(
 
     private fun ringingBuilder(title: String, text: String?): NotificationCompat.Builder {
         val screen = ringingScreenIntent()
-        return NotificationCompat.Builder(context, AppUtils.ALARM_NOTIFICATION_CHANNEL)
+        return NotificationCompat.Builder(context, RING_CHANNEL_ID)
             .setSmallIcon(R.drawable.notification_icon)
             .setColor(ContextCompat.getColor(context, R.color.light_green))
             .setContentTitle(title)
@@ -137,10 +143,26 @@ class AlarmNotifications @Inject constructor(
             .setOngoing(true)
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
-            .setSilent(true) // the service plays the sound and vibrates itself
+            // No setSilent() and no group: either makes Android treat it as a silent group child,
+            // which suppresses the heads-up and the full-screen intent. The channel is already
+            // silent and without vibration (the service plays the sound and vibrates itself).
             .setContentIntent(screen)
             .setFullScreenIntent(screen, true)
-            .setGroup(GROUP_ALARMS)
+    }
+
+    /**
+     * Whether the ringing notification can be shown at all (permission granted, app notifications
+     * on, ringing channel not blocked). Without it there'd be no screen and no buttons.
+     */
+    fun canPostRinging(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return false
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return false
+        val channel = manager.getNotificationChannelCompat(RING_CHANNEL_ID)
+        return channel == null || channel.importance != NotificationManagerCompat.IMPORTANCE_NONE
     }
 
     // ---------------------------------------------------------------- status

@@ -56,4 +56,93 @@
 
     <string name="alarm_status_channel_name">حالة المنبّهات</string>
     <string name="alarm_status_channel_description">المنبّهات المؤجَّلة والفائتة</string>
+
+    <!-- تبويب المنبّهات -->
+    <string name="alarm_next_label">المنبّه التالي</string>
+    <string name="alarm_next_value">%1$s %2$s · %3$s</string>
+    <string name="alarm_day_today">اليوم</string>
+    <string name="alarm_day_tomorrow">غدًا</string>
+    <string name="alarm_card_snoozed">مؤجَّل</string>
+    <string name="alarm_card_skipping">سيتخطّى المرة القادمة</string>
+    <string name="alarm_once">مرة واحدة</string>
+    <string name="alarm_empty_title">لا توجد منبّهات بعد</string>
+    <string name="alarm_empty_text">منبّهات الصلاة تتبع مواقيت الصلاة، فتتغيّر معها كل يوم.</string>
+    <string name="alarm_quick_start">بداية سريعة</string>
+    <string name="alarm_preset_wake_fajr">الاستيقاظ للفجر</string>
+    <string name="alarm_preset_qiyam">قيام الليل</string>
+    <string name="alarm_preset_before_fajr_ends">قبل خروج وقت الفجر</string>
+    <string name="alarm_preset_desc">%1$s · كل يوم</string>
+    <string name="alarm_new">منبّه جديد</string>
+    <string name="alarm_new_other">إنشاء منبّه آخر</string>
+    <string name="alarm_new_question">بماذا يرتبط المنبّه؟</string>
+    <string name="alarm_kind_prayer">منبّه صلاة</string>
+    <string name="alarm_kind_prayer_desc">قبل صلاة أو عندها أو بعدها، ويتغيّر معها كل يوم.</string>
+    <string name="alarm_kind_prayer_needs_location">يحتاج موقعك لمعرفة مواقيت الصلاة.</string>
+    <string name="alarm_kind_fixed">منبّه بوقت ثابت</string>
+    <string name="alarm_kind_fixed_desc">نفس الوقت دائمًا، مثل المنبّه العادي.</string>
+    <string name="alarm_set_for">سيرنّ المنبّه بعد %1$s</string>
+    <string name="alarm_saved_unscheduled">تم حفظ المنبّه، وسيُضبط عند معرفة مواقيت الصلاة.</string>
+    <string name="alarm_deleted">تم حذف المنبّه</string>
+    <string name="alarm_undo">تراجع</string>
+    <string name="alarm_skip_next">تخطَّ المرة القادمة</string>
+    <string name="alarm_unskip">لا تتخطَّ</string>
+    <string name="alarm_delete">حذف</string>
+    <string name="alarm_warn_notifications">الإشعارات متوقفة، لذا لا يمكن للمنبّهات أن ترنّ.</string>
+    <string name="alarm_warn_exact">قد تتأخر المنبّهات. اسمح بالمنبّهات الدقيقة.</string>
+    <string name="alarm_warn_full_screen">لا يمكن للمنبّهات الظهور فوق شاشة القفل.</string>
+    <string name="alarm_warn_volume">صوت المنبّه مغلق.</string>
+    <string name="alarm_warn_location">منبّهات الصلاة تحتاج موقعك.</string>
+    <string name="alarm_action_allow">سماح</string>
+    <string name="alarm_action_raise">رفع الصوت</string>
+    <string name="alarm_action_open_home">فتح الرئيسية</string>
+
+    <!-- شاشة التعديل -->
+    <string name="alarm_edit_prayer_title">منبّه صلاة</string>
+    <string name="alarm_edit_fixed_title">منبّه بوقت ثابت</string>
+    <string name="alarm_save">حفظ</string>
+    <string name="alarm_close">إغلاق</string>
+    <string name="alarm_rings_today">يرنّ اليوم</string>
+    <string name="alarm_rings_tomorrow">يرنّ غدًا</string>
+    <string name="alarm_rings_on">يرنّ %1$s</string>
+    <string name="alarm_rings_unknown">سيرنّ عند معرفة مواقيت الصلاة</string>
+    <string name="alarm_section_rings">موعد الرنين</string>
+    <string name="alarm_before">قبل</string>
+    <string name="alarm_at">عند</string>
+    <string name="alarm_after">بعد</string>
+    <string name="alarm_change">تغيير</string>
+    <string name="alarm_today_at">اليوم الساعة %1$s</string>
+    <string name="alarm_section_repeat">التكرار</string>
+    <string name="alarm_repeat_once_hint">لم يُختر يوم: يرنّ مرة واحدة</string>
+    <string name="alarm_section_more">الصوت والغفوة والاسم</string>
+    <string name="alarm_sound">الصوت</string>
+    <string name="alarm_sound_default">الافتراضي</string>
+    <string name="alarm_sound_phone">صوت من الهاتف</string>
+    <string name="alarm_vibrate">اهتزاز</string>
+    <string name="alarm_gentle_start">بداية هادئة</string>
+    <string name="alarm_gentle_start_desc">يرتفع الصوت تدريجيًا خلال ٣٠ ثانية</string>
+    <string name="alarm_snoozes_allowed">عدد مرات الغفوة</string>
+    <string name="alarm_snoozes_off">بدون</string>
+    <string name="alarm_name">الاسم</string>
+    <string name="alarm_name_hint">الاسم (اختياري)</string>
+    <string name="alarm_delete_alarm">حذف المنبّه</string>
+    <string name="alarm_discard_title">تجاهل التغييرات؟</string>
+    <string name="alarm_discard">تجاهل</string>
+    <string name="alarm_keep_editing">متابعة التعديل</string>
+    <string name="alarm_time_dial">قرص الساعة</string>
+    <string name="alarm_time_keyboard">كتابة الوقت</string>
+
+    <!-- منتقيات -->
+    <string name="alarm_choose_time">اختر الوقت</string>
+    <string name="alarm_todays_times">مواقيت اليوم</string>
+    <string name="alarm_group_prayers">الصلوات</string>
+    <string name="alarm_group_other">أوقات أخرى</string>
+    <string name="alarm_adhan">الأذان</string>
+    <string name="alarm_iqama">الإقامة</string>
+    <string name="alarm_sound_group_azan">الأذان</string>
+    <string name="alarm_sound_group_iqama">الإقامة</string>
+    <string name="alarm_sound_group_notify">أصوات قصيرة</string>
+    <string name="alarm_sound_group_phone">أصوات الهاتف</string>
+    <string name="alarm_sound_pick_phone">اختيار من الهاتف…</string>
+    <string name="alarm_done">تم</string>
+    <string name="alarm_preview">معاينة</string>
 </resources>

@@ -44,4 +44,93 @@
 
     <string name="alarm_status_channel_name">Alarm status</string>
     <string name="alarm_status_channel_description">Snoozed and missed alarms</string>
+
+    <!-- Alarms tab -->
+    <string name="alarm_next_label">Next alarm</string>
+    <string name="alarm_next_value">%1$s %2$s · %3$s</string>
+    <string name="alarm_day_today">Today</string>
+    <string name="alarm_day_tomorrow">Tomorrow</string>
+    <string name="alarm_card_snoozed">snoozed</string>
+    <string name="alarm_card_skipping">Skipping the next ring</string>
+    <string name="alarm_once">Once</string>
+    <string name="alarm_empty_title">No alarms yet</string>
+    <string name="alarm_empty_text">Prayer alarms follow the prayer times, so they move with them every day.</string>
+    <string name="alarm_quick_start">Quick start</string>
+    <string name="alarm_preset_wake_fajr">Wake up for Fajr</string>
+    <string name="alarm_preset_qiyam">Qiyam al-layl</string>
+    <string name="alarm_preset_before_fajr_ends">Before Fajr ends</string>
+    <string name="alarm_preset_desc">%1$s · every day</string>
+    <string name="alarm_new">New alarm</string>
+    <string name="alarm_new_other">Create another alarm</string>
+    <string name="alarm_new_question">What should the alarm follow?</string>
+    <string name="alarm_kind_prayer">Prayer alarm</string>
+    <string name="alarm_kind_prayer_desc">Before, at or after a prayer. Moves with it every day.</string>
+    <string name="alarm_kind_prayer_needs_location">Needs your location to know the prayer times.</string>
+    <string name="alarm_kind_fixed">Fixed-time alarm</string>
+    <string name="alarm_kind_fixed_desc">Same clock time, like a normal alarm.</string>
+    <string name="alarm_set_for">Alarm set for %1$s from now</string>
+    <string name="alarm_saved_unscheduled">Alarm saved. It will be set once the prayer times are known.</string>
+    <string name="alarm_deleted">Alarm deleted</string>
+    <string name="alarm_undo">Undo</string>
+    <string name="alarm_skip_next">Skip next time</string>
+    <string name="alarm_unskip">Don\'t skip</string>
+    <string name="alarm_delete">Delete</string>
+    <string name="alarm_warn_notifications">Notifications are off, so alarms can\'t ring.</string>
+    <string name="alarm_warn_exact">Alarms may ring late. Allow exact alarms.</string>
+    <string name="alarm_warn_full_screen">Alarms can\'t show over your lock screen.</string>
+    <string name="alarm_warn_volume">Your alarm volume is off.</string>
+    <string name="alarm_warn_location">Prayer alarms need your location.</string>
+    <string name="alarm_action_allow">Allow</string>
+    <string name="alarm_action_raise">Raise</string>
+    <string name="alarm_action_open_home">Open Home</string>
+
+    <!-- Edit screen -->
+    <string name="alarm_edit_prayer_title">Prayer alarm</string>
+    <string name="alarm_edit_fixed_title">Fixed-time alarm</string>
+    <string name="alarm_save">Save</string>
+    <string name="alarm_close">Close</string>
+    <string name="alarm_rings_today">Rings today</string>
+    <string name="alarm_rings_tomorrow">Rings tomorrow</string>
+    <string name="alarm_rings_on">Rings %1$s</string>
+    <string name="alarm_rings_unknown">Will ring once the prayer times are known</string>
+    <string name="alarm_section_rings">Rings</string>
+    <string name="alarm_before">Before</string>
+    <string name="alarm_at">At</string>
+    <string name="alarm_after">After</string>
+    <string name="alarm_change">Change</string>
+    <string name="alarm_today_at">Today at %1$s</string>
+    <string name="alarm_section_repeat">Repeat</string>
+    <string name="alarm_repeat_once_hint">No day picked: rings once</string>
+    <string name="alarm_section_more">Sound, snooze &amp; name</string>
+    <string name="alarm_sound">Sound</string>
+    <string name="alarm_sound_default">Default</string>
+    <string name="alarm_sound_phone">Phone sound</string>
+    <string name="alarm_vibrate">Vibrate</string>
+    <string name="alarm_gentle_start">Gentle start</string>
+    <string name="alarm_gentle_start_desc">Volume rises over 30 s</string>
+    <string name="alarm_snoozes_allowed">Snoozes allowed</string>
+    <string name="alarm_snoozes_off">Off</string>
+    <string name="alarm_name">Name</string>
+    <string name="alarm_name_hint">Name (optional)</string>
+    <string name="alarm_delete_alarm">Delete alarm</string>
+    <string name="alarm_discard_title">Discard changes?</string>
+    <string name="alarm_discard">Discard</string>
+    <string name="alarm_keep_editing">Keep editing</string>
+    <string name="alarm_time_dial">Clock dial</string>
+    <string name="alarm_time_keyboard">Type the time</string>
+
+    <!-- Pickers -->
+    <string name="alarm_choose_time">Choose a time</string>
+    <string name="alarm_todays_times">Today\'s times</string>
+    <string name="alarm_group_prayers">Prayers</string>
+    <string name="alarm_group_other">Other times</string>
+    <string name="alarm_adhan">Adhan</string>
+    <string name="alarm_iqama">Iqama</string>
+    <string name="alarm_sound_group_azan">Azan</string>
+    <string name="alarm_sound_group_iqama">Iqama</string>
+    <string name="alarm_sound_group_notify">Short sounds</string>
+    <string name="alarm_sound_group_phone">Phone sounds</string>
+    <string name="alarm_sound_pick_phone">Choose from the phone…</string>
+    <string name="alarm_done">Done</string>
+    <string name="alarm_preview">Preview</string>
 </resources>

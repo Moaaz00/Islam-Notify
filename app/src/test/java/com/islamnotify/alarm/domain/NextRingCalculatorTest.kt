@@ -89,6 +89,26 @@ class NextRingCalculatorTest {
     }
 
     @Test
+    fun `a prayer day that already rang is not rung again`() {
+        // Tuesday already rang; then prayer times moved later, so Tuesday's rule time (04:23 here)
+        // is ahead of "now" again. It must not ring a second time.
+        val alarm = prayerAlarm(PrayerTypes.FAJR, -10).copy(lastRingPrayerEpochDay = tuesday.toEpochDay())
+        val plan = next(alarm, at(tuesday, "04:20"))!!
+        assertEquals(fajrOf(tuesday.plusDays(1)).minusMinutes(10), plan.ringAt)
+        assertEquals(tuesday.plusDays(1), plan.prayerDate)
+    }
+
+    @Test
+    fun `fixed alarm in the repeated DST hour rings once`() {
+        val london = ZoneId.of("Europe/London")
+        // 2026-10-25: clocks go 02:00 -> 01:00, so 01:30 happens twice. After the first 01:30
+        // (summer time) the next ring is tomorrow, not the second 01:30 an hour later.
+        val first = LocalDateTime.of(2026, 10, 25, 1, 30).atZone(london)
+        val plan = NextRingCalculator.next(fixedAlarm(1, 30), first, PrayerDaySource { null })!!
+        assertEquals(LocalDate.of(2026, 10, 26), plan.ringAt.toLocalDate())
+    }
+
+    @Test
     fun `disabled alarm has no ring`() {
         assertNull(next(prayerAlarm(PrayerTypes.FAJR, -10).copy(enabled = false), at(tuesday, "03:00")))
     }
