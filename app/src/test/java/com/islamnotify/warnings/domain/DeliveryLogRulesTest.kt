@@ -18,14 +18,25 @@ class DeliveryLogRulesTest {
     private inner class Log(var bootCount: Int = 1, var appVersion: Long = 1) {
         val records = mutableListOf<DeliveryRecord>()
         private var nextId = 1L
-        private var elapsed = 0L
 
-        fun context(now: Long) = DeliveryContext(now, bootCount, appVersion)
+        /** Wall clock minus time since boot: constant until the clock is set. Booted 30 days before t0. */
+        private var clockOffset = t0 - 30 * DAY_MS
+
+        fun context(now: Long) = DeliveryContext(now, now - clockOffset, bootCount, appVersion)
 
         fun plan(key: DeliveryKey, dueAt: Long, now: Long, exact: Boolean = true) {
-            elapsed++
-            val record = DeliveryRecord(0, key, dueAt, now, elapsed, bootCount, appVersion, exact, DeliveryState.PENDING, null)
+            val record = DeliveryRecord(
+                0, key, dueAt, now, now - clockOffset, bootCount, appVersion, exact, DeliveryState.PENDING, null
+            )
             apply(DeliveryLedger.planned(slot(key), record, now))
+        }
+
+        /**
+         * The clock is set [by] this much. Only moves the clock: the change hook ([clockChanged])
+         * is a separate step, so a test can let an alarm go off before it, or never run it.
+         */
+        fun setClock(by: Long) {
+            clockOffset += by
         }
 
         fun cancel(key: DeliveryKey) = apply(DeliveryLedger.cancelled(slot(key)))
@@ -36,10 +47,8 @@ class DeliveryLogRulesTest {
         fun fire(key: DeliveryKey, now: Long, userChange: Boolean = false) =
             apply(DeliveryLedger.fired(slot(key), context(now), userChange))
 
-        fun clockChanged(now: Long) {
-            elapsed++
-            apply(DeliveryLedger.clockChanged(records.filter { it.state == DeliveryState.PENDING }, context(now), elapsed))
-        }
+        fun clockChanged(now: Long) =
+            apply(DeliveryLedger.clockChanged(records.filter { it.state == DeliveryState.PENDING }, context(now)))
 
         fun delays(now: Long, sdkInt: Int = 34) = DeliveryRules.countedDelays(records, context(now), sdkInt)
 
@@ -184,6 +193,71 @@ class DeliveryLogRulesTest {
         log.plan(dhuhr, t0 + 6 * 60 * MINUTE_MS, t0 - 59 * MINUTE_MS)
         assertEquals(DeliveryState.SUPERSEDED, log.state(fajr, t0))
         assertEquals(DeliveryState.PENDING, log.state(dhuhr, t0 + 6 * 60 * MINUTE_MS))
+    }
+
+    @Test
+    fun clockSetForward_anAlarmGoingOffBeforeTheHook_isSupersededNeverLate() {
+        val log = Log()
+        log.plan(fajr, t0, t0 - 10 * MINUTE_MS)
+        // At t0 - 9 min the clock jumps 30 min forward: the alarm goes off at once, "21 min late",
+        // and only then does the time-change hook run.
+        log.setClock(30 * MINUTE_MS)
+        log.fire(fajr, now = t0 + 21 * MINUTE_MS)
+        assertEquals(DeliveryState.SUPERSEDED, log.state(fajr, t0))
+        log.clockChanged(now = t0 + 21 * MINUTE_MS + 1_000)
+        assertTrue(log.delays(now = t0 + DAY_MS).isEmpty())
+    }
+
+    @Test
+    fun clockSetForward_aTimeThatNeverWentOff_isNotMissed() {
+        // The hook never ran (the app was stopped): the comparison with now still leaves it out.
+        val log = Log()
+        log.plan(fajr, t0, t0 - 10 * MINUTE_MS)
+        log.setClock(30 * MINUTE_MS)
+        assertEquals(DeliveryState.PENDING, log.state(fajr, t0))
+        assertTrue(log.delays(now = t0 + 30 * MINUTE_MS).isEmpty())
+        assertTrue(log.delays(now = t0 + DAY_MS).isEmpty())
+    }
+
+    @Test
+    fun clockSetBack_isSupersededAndNeverMissed() {
+        // Set back an hour at t0 - 5 min: the alarm goes off at its clock time, an hour later.
+        val fired = Log()
+        fired.plan(fajr, t0, t0 - 10 * MINUTE_MS)
+        fired.setClock(-60 * MINUTE_MS)
+        fired.fire(fajr, now = t0)
+        assertEquals(DeliveryState.SUPERSEDED, fired.state(fajr, t0))
+        assertTrue(fired.delays(now = t0 + DAY_MS).isEmpty())
+
+        val missed = Log()
+        missed.plan(fajr, t0, t0 - 10 * MINUTE_MS)
+        missed.setClock(-60 * MINUTE_MS)
+        assertTrue(missed.delays(now = t0 + 30 * MINUTE_MS).isEmpty())
+    }
+
+    @Test
+    fun noClockChange_lateAndMissedStillCount_evenWithSmallDrift() {
+        val late = Log()
+        late.plan(fajr, t0, t0 - 10 * MINUTE_MS)
+        late.setClock(30_000) // a network time correction, under a minute
+        late.fire(fajr, now = t0 + 6 * MINUTE_MS)
+        assertEquals(DeliveryState.FIRED, late.state(fajr, t0))
+        assertEquals(listOf(t0), late.delays(now = t0 + DAY_MS))
+
+        val missed = Log()
+        missed.plan(fajr, t0, t0 - 10 * MINUTE_MS)
+        missed.setClock(-30_000)
+        assertEquals(listOf(t0), missed.delays(now = t0 + 30 * MINUTE_MS))
+    }
+
+    @Test
+    fun aTimePlannedAfterTheClockChange_isMeasuredNormally() {
+        val log = Log()
+        log.setClock(60 * MINUTE_MS)
+        log.clockChanged(now = t0 - 30 * MINUTE_MS)
+        log.plan(fajr, t0, t0 - 20 * MINUTE_MS)
+        log.fire(fajr, now = t0 + 6 * MINUTE_MS)
+        assertEquals(listOf(t0), log.delays(now = t0 + DAY_MS))
     }
 
     @Test

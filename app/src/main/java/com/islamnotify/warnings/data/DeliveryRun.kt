@@ -31,5 +31,5 @@ class DeliveryRun @Inject constructor(@param:ApplicationContext private val cont
 
     fun elapsed() = SystemClock.elapsedRealtime()
 
-    fun context(now: Long = now()) = DeliveryContext(now, bootCount, appVersion)
+    fun context(now: Long = now()) = DeliveryContext(now, elapsed(), bootCount, appVersion)
 }
