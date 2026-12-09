@@ -17,6 +17,12 @@ data class PrayerConfig(
     var iqamaIshaOffset: Int = 20,
     var midnightOffset: Int = 0,
     var lastThirdOffset: Int = 0,
+    /**
+     * Daylight saving time (التوقيت الصيفي), switched by the user: every calculated time moves
+     * [DST_SHIFT_MINUTES] later, on top of the per-prayer minutes. For places whose phone clock
+     * doesn't follow the local summer time on its own. See [dstShiftMinutes].
+     */
+    var isDaylightSavingEnabled: Boolean = false,
 
     // Currently Active Calculation Method. Equals autoCalculationMethod if auto is enabled, and equals manualCalculationMethod otherwise
     var method: CalculationMethod = CalculationMethod.MUSLIM_WORLD_LEAGUE,
@@ -32,6 +38,11 @@ data class PrayerConfig(
     var showNextIqama: Boolean = true,
     var isAutoCalculationMethodEnabled: Boolean = true
  )
+
+const val DST_SHIFT_MINUTES = 60
+
+/** Minutes added to every calculated time for [PrayerConfig.isDaylightSavingEnabled]. */
+val PrayerConfig.dstShiftMinutes: Int get() = if (isDaylightSavingEnabled) DST_SHIFT_MINUTES else 0
 
 /**
  * The events counted down to ("next prayer"), filtered by the user's settings. The order breaks

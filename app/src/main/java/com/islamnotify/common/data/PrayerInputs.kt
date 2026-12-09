@@ -3,6 +3,7 @@ package com.islamnotify.common.data
 import com.islamnotify.location.data.LocationDataStore
 import com.islamnotify.prayer_times.data.PrayerDataStore
 import com.islamnotify.prayer_times.domain.model.PrayerConfig
+import com.islamnotify.prayer_times.domain.model.dstShiftMinutes
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -31,7 +32,9 @@ data class PrayerInputs(
                 zuhrOffset, iqamaZuhrOffset, asrOffset, iqamaAsrOffset,
                 sunsetOffset, iqamaSunsetOffset, ishaOffset, iqamaIshaOffset,
                 midnightOffset, lastThirdOffset
-            ).joinToString("|")
+            ).joinToString("|") +
+                // Only when on: keeps the (persisted) fingerprint of everyone else unchanged.
+                if (dstShiftMinutes != 0) "|dst$dstShiftMinutes" else ""
         }
 
     companion object {

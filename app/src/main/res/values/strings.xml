@@ -177,6 +177,9 @@
     <string name="settings_offset_iqama_header">Iqama Times</string>
     <string name="settings_offset_additional_header">Additional Times</string>
     <string name="settings_offset_adjust_all">All</string>
+    <string name="settings_offset_dst_header">Summer Time</string>
+    <string name="settings_offset_dst_title">Daylight saving time (DST)</string>
+    <string name="settings_offset_dst_subtitle">Adds one hour to all prayer times</string>
 
     <string name="settings_hijri_date_offset_title">Hijri Date Adjustment</string>
     <string name="settings_hijri_date_offset_subtitle_part1">Offset:</string>

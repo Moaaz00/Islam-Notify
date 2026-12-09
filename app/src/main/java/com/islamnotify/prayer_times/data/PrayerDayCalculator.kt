@@ -7,6 +7,7 @@ import com.batoulapps.adhan2.data.DateComponents
 import com.islamnotify.prayer_times.domain.model.PrayerConfig
 import com.islamnotify.prayer_times.domain.model.PrayerDay
 import com.islamnotify.prayer_times.domain.model.PrayerTypes
+import com.islamnotify.prayer_times.domain.model.dstShiftMinutes
 import kotlinx.datetime.Instant
 import kotlinx.datetime.toJavaInstant
 import java.time.LocalDate
@@ -40,9 +41,11 @@ class PrayerDayCalculator @Inject constructor() {
         )
         val sunnah = SunnahTimes(adhan)
 
+        // Daylight saving moves the calculated times; iqama and duha follow their prayer.
+        val dst = config.dstShiftMinutes
         fun Instant.local(offsetMinutes: Int): ZonedDateTime =
             toJavaInstant().atZone(zoneId).truncatedTo(ChronoUnit.MINUTES)
-                .plusMinutes(offsetMinutes.toLong())
+                .plusMinutes((offsetMinutes + dst).toLong())
 
         val fajr = adhan.fajr.local(config.fajrOffset)
         val sunrise = adhan.sunrise.local(config.sunriseOffset)

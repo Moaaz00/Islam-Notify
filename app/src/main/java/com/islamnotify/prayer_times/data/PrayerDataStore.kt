@@ -51,6 +51,7 @@ class PrayerDataStore @Inject constructor(
         val IQAMA_ISHA_OFFSET = intPreferencesKey("iqama_isha_offset_in_minutes")
         val MIDNIGHT_OFFSET = intPreferencesKey("midnight_offset_in_minutes")
         val LAST_THIRD_OFFSET = intPreferencesKey("last_third_offset_in_minutes")
+        val IS_DAYLIGHT_SAVING_ENABLED = booleanPreferencesKey("is_daylight_saving_enabled")
 //        val CALCULATION_METHOD_NAME = stringPreferencesKey("calculation_method_name")
 
         val SHOW_NEXT_LAST_THIRD = booleanPreferencesKey("show_next_last_third")
@@ -95,6 +96,7 @@ class PrayerDataStore @Inject constructor(
             prefs[Keys.IQAMA_ISHA_OFFSET] = config.iqamaIshaOffset
             prefs[Keys.MIDNIGHT_OFFSET] = config.midnightOffset
             prefs[Keys.LAST_THIRD_OFFSET] = config.lastThirdOffset
+            prefs[Keys.IS_DAYLIGHT_SAVING_ENABLED] = config.isDaylightSavingEnabled
             prefs[Keys.SHOW_NEXT_LAST_THIRD] = config.showNextLastThird
             prefs[Keys.SHOW_NEXT_MIDNIGHT] = config.showNextMidnight
             prefs[Keys.SHOW_NEXT_DUHA] = config.showNextDuha
@@ -144,6 +146,7 @@ class PrayerDataStore @Inject constructor(
             val iqamaIshaOffset = prefs[Keys.IQAMA_ISHA_OFFSET]
             val midnightOffset = prefs[Keys.MIDNIGHT_OFFSET]
             val lastThirdOffset = prefs[Keys.LAST_THIRD_OFFSET]
+            val isDaylightSavingEnabled = prefs[Keys.IS_DAYLIGHT_SAVING_ENABLED]
 //            val calculationMethodName = prefs[Keys.CALCULATION_METHOD_NAME]
             val showNextLastThird = prefs[Keys.SHOW_NEXT_LAST_THIRD]
             val showNextMidnight = prefs[Keys.SHOW_NEXT_MIDNIGHT]
@@ -193,6 +196,7 @@ class PrayerDataStore @Inject constructor(
                 iqamaIshaOffset = iqamaIshaOffset ?: defaults.iqamaIshaOffset,
                 midnightOffset = midnightOffset ?: defaults.midnightOffset,
                 lastThirdOffset = lastThirdOffset ?: defaults.lastThirdOffset,
+                isDaylightSavingEnabled = isDaylightSavingEnabled ?: defaults.isDaylightSavingEnabled,
                 showNextLastThird = showNextLastThird ?: defaults.showNextLastThird,
                 showNextMidnight = showNextMidnight ?: defaults.showNextMidnight,
                 showNextDuha = showNextDuha ?: defaults.showNextDuha,

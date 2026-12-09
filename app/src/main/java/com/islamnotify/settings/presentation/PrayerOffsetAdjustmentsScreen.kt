@@ -87,6 +87,20 @@ fun PrayerTimesOffsetScreen(
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
             item {
+                SettingsSection(title = stringResource(R.string.settings_offset_dst_header)) {
+                    SettingsToggleItem(
+                        title = stringResource(R.string.settings_offset_dst_title),
+                        subtitle = stringResource(R.string.settings_offset_dst_subtitle),
+                        isChecked = config.isDaylightSavingEnabled,
+                        onCheckedChange = { enabled ->
+                            onOffsetChanged { c -> c.copy(isDaylightSavingEnabled = enabled) }
+                        },
+                        showDivider = false
+                    )
+                }
+            }
+
+            item {
                 SettingsSection(title = stringResource(R.string.settings_offset_main_prayers_header)) {
                     AdjustAllRow(
                         onDecrement = {

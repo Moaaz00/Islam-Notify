@@ -94,6 +94,22 @@ class PrayerDayCalculatorTest {
     fun `matches the Home screen calculation with minute adjustments`() = assertSameMinutes(adjusted)
 
     @Test
+    fun `matches the Home screen calculation with daylight saving on`() =
+        assertSameMinutes(adjusted.copy(isDaylightSavingEnabled = true))
+
+    @Test
+    fun `daylight saving moves every time exactly one hour later`() {
+        val zone = ZoneId.of("Africa/Cairo")
+        val date = LocalDate.of(2026, 7, 1)
+        val config = adjusted.copy(method = CalculationMethod.EGYPTIAN)
+        val off = calculator.calculate(date, 30.0444, 31.2357, config, zone)
+        val on = calculator.calculate(date, 30.0444, 31.2357, config.copy(isDaylightSavingEnabled = true), zone)
+        for (type in PrayerTypes.entries - PrayerTypes.EMPTY) {
+            assertEquals("$type", off[type]!!.plusHours(1), on[type])
+        }
+    }
+
+    @Test
     fun `night times keep their real date after midnight`() {
         val zone = ZoneId.of("Africa/Cairo")
         val date = LocalDate.of(2026, 1, 13)

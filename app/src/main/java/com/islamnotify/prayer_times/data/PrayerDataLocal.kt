@@ -7,6 +7,7 @@ import com.batoulapps.adhan2.data.DateComponents
 import com.islamnotify.common.domain.CrashReporter
 import com.islamnotify.prayer_times.domain.model.PrayerConfig
 import com.islamnotify.prayer_times.domain.model.PrayerTimes
+import com.islamnotify.prayer_times.domain.model.dstShiftMinutes
 import com.islamnotify.prayer_times.util.PrayerUtils.addMinutesToTime
 import kotlinx.datetime.Instant
 import kotlinx.datetime.toJavaInstant
@@ -37,20 +38,22 @@ class PrayerDataLocal(private val crashReporter: CrashReporter) {
         val sunnahTimes = SunnahTimes(fetchedPrayerTimes)
         val prayerTimes = PrayerTimes()
 
-        prayerTimes.fajr = fetchedPrayerTimes.fajr.formatPrayer(zoneId).addMinutesToTime(prayerConfig.fajrOffset)
+        // Daylight saving moves the calculated times; iqama and duha follow their prayer.
+        val dst = prayerConfig.dstShiftMinutes
+        prayerTimes.fajr = fetchedPrayerTimes.fajr.formatPrayer(zoneId).addMinutesToTime(prayerConfig.fajrOffset + dst)
         prayerTimes.iqamaFajr = prayerTimes.fajr.addMinutesToTime(prayerConfig.iqamaFajrOffset)
-        prayerTimes.sunrise = fetchedPrayerTimes.sunrise.formatPrayer(zoneId).addMinutesToTime(prayerConfig.sunriseOffset)
+        prayerTimes.sunrise = fetchedPrayerTimes.sunrise.formatPrayer(zoneId).addMinutesToTime(prayerConfig.sunriseOffset + dst)
         prayerTimes.duha = prayerTimes.sunrise.addMinutesToTime(prayerConfig.duhaSunriseOffset)
-        prayerTimes.zuhr = fetchedPrayerTimes.dhuhr.formatPrayer(zoneId).addMinutesToTime(prayerConfig.zuhrOffset)
+        prayerTimes.zuhr = fetchedPrayerTimes.dhuhr.formatPrayer(zoneId).addMinutesToTime(prayerConfig.zuhrOffset + dst)
         prayerTimes.iqamaZuhr = prayerTimes.zuhr.addMinutesToTime(prayerConfig.iqamaZuhrOffset)
-        prayerTimes.asr = fetchedPrayerTimes.asr.formatPrayer(zoneId).addMinutesToTime(prayerConfig.asrOffset)
+        prayerTimes.asr = fetchedPrayerTimes.asr.formatPrayer(zoneId).addMinutesToTime(prayerConfig.asrOffset + dst)
         prayerTimes.iqamaAsr = prayerTimes.asr.addMinutesToTime(prayerConfig.iqamaAsrOffset)
-        prayerTimes.sunset = fetchedPrayerTimes.maghrib.formatPrayer(zoneId).addMinutesToTime(prayerConfig.sunsetOffset)
+        prayerTimes.sunset = fetchedPrayerTimes.maghrib.formatPrayer(zoneId).addMinutesToTime(prayerConfig.sunsetOffset + dst)
         prayerTimes.iqamaSunset = prayerTimes.sunset.addMinutesToTime(prayerConfig.iqamaSunsetOffset)
-        prayerTimes.isha = fetchedPrayerTimes.isha.formatPrayer(zoneId).addMinutesToTime(prayerConfig.ishaOffset)
+        prayerTimes.isha = fetchedPrayerTimes.isha.formatPrayer(zoneId).addMinutesToTime(prayerConfig.ishaOffset + dst)
         prayerTimes.iqamaIsha = prayerTimes.isha.addMinutesToTime(prayerConfig.iqamaIshaOffset)
-        prayerTimes.lastThird = sunnahTimes.lastThirdOfTheNight.formatPrayer(zoneId).addMinutesToTime(prayerConfig.lastThirdOffset)
-        prayerTimes.midnight = sunnahTimes.middleOfTheNight.formatPrayer(zoneId).addMinutesToTime(prayerConfig.midnightOffset)
+        prayerTimes.lastThird = sunnahTimes.lastThirdOfTheNight.formatPrayer(zoneId).addMinutesToTime(prayerConfig.lastThirdOffset + dst)
+        prayerTimes.midnight = sunnahTimes.middleOfTheNight.formatPrayer(zoneId).addMinutesToTime(prayerConfig.midnightOffset + dst)
 
         return prayerTimes
     }
