@@ -164,7 +164,7 @@ private fun cardTexts(context: Context, problem: StatusProblem): CardTexts {
 }
 
 /** "yesterday", a weekday, or a short date ("3 Dec"; with the year if not this year), in the app's language. */
-private fun sinceDayText(context: Context, since: Long): String {
+internal fun sinceDayText(context: Context, since: Long): String {
     val locale = context.resources.configuration.locales[0]
     val zone = ZoneId.systemDefault()
     val now = System.currentTimeMillis()

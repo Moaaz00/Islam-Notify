@@ -37,6 +37,17 @@
     <string name="warnings_full_screen_sheet_text">Without this, alarms still ring, but show as a notification instead of a full screen.</string>
     <string name="warnings_not_now">Not now</string>
 
+    <!-- Settings: Location section and the silent-mode switch -->
+    <string name="warnings_settings_location_section">Location</string>
+    <string name="warnings_settings_location_row">Location</string>
+    <string name="warnings_settings_location_none">Not set</string>
+    <!-- %1$s: the place; %2$s: "Automatic", "Chosen city" or "Not updated since …". -->
+    <string name="warnings_settings_location_summary">%1$s · %2$s</string>
+    <!-- %1$s: "yesterday", a weekday or a short date. -->
+    <string name="warnings_settings_location_not_updating">Not updated since %1$s</string>
+    <string name="warnings_settings_play_silent">Play when the phone is on silent</string>
+    <string name="warnings_settings_play_silent_subtitle">Uses the alarm volume</string>
+
     <!-- Battery Fix sheet -->
     <string name="warnings_battery_sheet_title">Let Islam Notify run in the background</string>
     <!-- %1$s: the phone's brand, e.g. Samsung. -->

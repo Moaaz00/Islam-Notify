@@ -15,6 +15,10 @@ sealed class SettingsEvent {
     object OnClickAzanSoundPicker : SettingsEvent()
     object OnClickIqamaSoundPicker : SettingsEvent()
     object OnClickNotifySoundPicker : SettingsEvent()
+    data class OnTogglePlayWhileSilent(val enabled: Boolean) : SettingsEvent()
+
+    // Location
+    object OnClickLocation : SettingsEvent()
 
     // Events Settings
     data class OnToggleEventNotifications(val enabled: Boolean) : SettingsEvent()

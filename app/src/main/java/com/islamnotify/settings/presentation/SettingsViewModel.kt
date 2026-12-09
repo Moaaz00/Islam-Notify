@@ -161,6 +161,7 @@ class SettingsViewModel @Inject constructor(
                     it.copy(
                         isAzanSoundEnabled = config.isAzanEnabled,
                         isIqamaSoundEnabled = config.isIqamaEnabled,
+                        isPlayWhileSilent = config.isPlayWhileMute,
                         azanSound = azan,
                         iqamaSound = iqama,
                         notifySound = notify,
@@ -296,6 +297,8 @@ class SettingsViewModel @Inject constructor(
             soundsWork.saveConfig {
                 it.copy(isAzanEnabled = enabled)
             }
+            // Plans the azans now on (an azan already set while off is skipped when it goes off).
+            soundsWork.startScheduling()
         }
     }
 
@@ -305,6 +308,15 @@ class SettingsViewModel @Inject constructor(
             soundsWork.saveConfig {
                 it.copy(isIqamaEnabled = enabled)
             }
+            soundsWork.startScheduling()
+        }
+    }
+
+    /** Read when each sound starts, so nothing needs planning again. */
+    fun onTogglePlayWhileSilent(enabled: Boolean) {
+        _uiState.update { it.copy(isPlayWhileSilent = enabled) }
+        viewModelScope.launch {
+            soundsWork.saveConfig { it.copy(isPlayWhileMute = enabled) }
         }
     }
 
