@@ -4,6 +4,8 @@ import android.icu.text.MeasureFormat
 import android.icu.util.Measure
 import android.icu.util.MeasureUnit
 import android.icu.util.ULocale
+import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,6 +15,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,7 +27,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -35,6 +45,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -45,6 +57,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -96,6 +109,35 @@ private val HeroCountdownStyle = TextStyle(
     lineHeightStyle = HeroLineHeightStyle
 )
 
+private val StateTitleStyle = TextStyle(
+    fontFamily = HeroFont,
+    fontWeight = FontWeight.Medium,
+    fontSize = 18.sp,
+    lineHeight = 24.sp,
+    textAlign = TextAlign.Center,
+    lineHeightStyle = HeroLineHeightStyle
+)
+
+private val StateBodyStyle = TextStyle(
+    fontFamily = HeroFont,
+    fontWeight = FontWeight.Normal,
+    fontSize = 13.sp,
+    lineHeight = 18.sp,
+    textAlign = TextAlign.Center,
+    lineHeightStyle = HeroLineHeightStyle
+)
+
+private val StateButtonTextStyle = TextStyle(
+    fontFamily = HeroFont,
+    fontWeight = FontWeight.Medium,
+    fontSize = 14.sp,
+    lineHeight = 20.sp,
+    lineHeightStyle = HeroLineHeightStyle
+)
+
+private const val StateBodyAlpha = 0.88f
+private const val SecondaryOutlineAlpha = 0.7f
+
 private val ChipTextStyle = TextStyle(
     fontFamily = MainFont,
     fontWeight = FontWeight.Medium,
@@ -134,17 +176,26 @@ internal fun rememberHeaderEndColor(): Color {
  * 28 dp to the list (190 dp at the default font size). Line heights are in sp, so the header
  * grows with the font size instead of clipping.
  *
+ * While there are no prayer times, [hero] replaces those three lines with what is happening and
+ * the ways forward: [onAllowLocation], [onTurnOnLocation] or [onRetry] for the problem shown, and
+ * [onChooseCity] (no button when null).
+ *
  * @param showCountdown false when there is no next prayer to count down to; the line keeps its
  *   height so the header doesn't jump.
  */
 @Composable
-fun HomeHeader(
+internal fun HomeHeader(
     locationName: String,
+    hero: HeaderHero,
     nextPrayerName: String,
     nextPrayerTime: String,
     countDown: CountDownDataModel,
     showCountdown: Boolean,
     onSettingsClick: () -> Unit,
+    onAllowLocation: () -> Unit,
+    onTurnOnLocation: () -> Unit,
+    onRetry: () -> Unit,
+    onChooseCity: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     val colors = ExtendedTheme.colors
@@ -189,14 +240,48 @@ fun HomeHeader(
                 contentColor = colors.onHeader,
                 onSettingsClick = onSettingsClick
             )
-            HeroLines(
-                name = nextPrayerName,
-                time = time,
-                countDown = countDown,
-                showCountdown = showCountdown,
-                color = colors.onHeader,
-                countdownAlpha = countdownAlpha
-            )
+            when (hero) {
+                HeaderHero.NextPrayer -> HeroLines(
+                    name = nextPrayerName,
+                    time = time,
+                    countDown = countDown,
+                    showCountdown = showCountdown,
+                    color = colors.onHeader,
+                    countdownAlpha = countdownAlpha
+                )
+
+                HeaderHero.Finding -> StateHero(
+                    title = stringResource(R.string.home_finding_location),
+                    body = null,
+                    primary = null,
+                    onChooseCity = onChooseCity
+                )
+
+                is HeaderHero.Problem -> StateHero(
+                    title = stringResource(hero.problem.titleRes()),
+                    body = stringResource(hero.problem.bodyRes()),
+                    primary = when (hero.problem.action) {
+                        HeaderAction.ALLOW_LOCATION -> StateButton(
+                            label = stringResource(R.string.home_allow_location),
+                            icon = painterResource(R.drawable.ic_location_pin),
+                            onClick = onAllowLocation
+                        )
+
+                        HeaderAction.TURN_ON_LOCATION -> StateButton(
+                            label = stringResource(R.string.home_turn_on_location),
+                            icon = painterResource(R.drawable.ic_location_pin),
+                            onClick = onTurnOnLocation
+                        )
+
+                        HeaderAction.TRY_AGAIN -> StateButton(
+                            label = stringResource(R.string.home_try_again),
+                            icon = rememberVectorPainter(Icons.Filled.Refresh),
+                            onClick = onRetry
+                        )
+                    },
+                    onChooseCity = onChooseCity
+                )
+            }
         }
     }
 }
@@ -348,6 +433,106 @@ private fun HeroLines(
             Spacer(modifier = Modifier.height(lineHeight))
         }
     }
+}
+
+private class StateButton(val label: String, val icon: Painter, val onClick: () -> Unit)
+
+@StringRes
+private fun HeaderProblem.titleRes(): Int = when (this) {
+    HeaderProblem.CALCULATION_FAILED -> R.string.home_calculation_failed_title
+    else -> R.string.home_set_location_title
+}
+
+@StringRes
+private fun HeaderProblem.bodyRes(): Int = when (this) {
+    HeaderProblem.LOCATION_NOT_ALLOWED -> R.string.home_location_not_allowed
+    HeaderProblem.LOCATION_OFF -> R.string.home_location_off
+    HeaderProblem.NO_POSITION -> R.string.home_no_position
+    HeaderProblem.CALCULATION_FAILED -> R.string.home_calculation_failed
+}
+
+/**
+ * The hero while there are no prayer times: a title, an optional explanation, and up to two
+ * buttons, the [primary] one filled and Choose a city outlined. The buttons wrap onto a second line
+ * when they don't fit side by side (long translations, large fonts).
+ */
+@Composable
+private fun StateHero(
+    title: String,
+    body: String?,
+    primary: StateButton?,
+    onChooseCity: (() -> Unit)?
+) {
+    val colors = ExtendedTheme.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = title,
+            color = colors.onHeader,
+            style = StateTitleStyle,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { heading() }
+        )
+        if (body != null) {
+            Text(
+                text = body,
+                color = colors.onHeader.copy(alpha = StateBodyAlpha),
+                style = StateBodyStyle,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp)
+            )
+        }
+        if (primary != null || onChooseCity != null) {
+            FlowRow(
+                modifier = Modifier.padding(top = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+            ) {
+                if (primary != null) {
+                    // Filled in the header's text colour, with the label in the theme's deep colour.
+                    Button(
+                        onClick = primary.onClick,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.onHeader,
+                            contentColor = colors.backgroundGradient.let { it[minOf(2, it.lastIndex)] }
+                        ),
+                        contentPadding = StateButtonPadding
+                    ) {
+                        StateButtonContent(icon = primary.icon, label = primary.label)
+                    }
+                }
+                if (onChooseCity != null) {
+                    OutlinedButton(
+                        onClick = onChooseCity,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, colors.onHeader.copy(alpha = SecondaryOutlineAlpha)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onHeader),
+                        contentPadding = StateButtonPadding
+                    ) {
+                        StateButtonContent(
+                            icon = rememberVectorPainter(Icons.Filled.Search),
+                            label = stringResource(R.string.home_choose_city)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val StateButtonPadding = PaddingValues(horizontal = 16.dp)
+
+@Composable
+private fun StateButtonContent(icon: Painter, label: String) {
+    Icon(painter = icon, contentDescription = null, modifier = Modifier.size(18.dp))
+    Spacer(modifier = Modifier.width(6.dp))
+    Text(text = label, style = StateButtonTextStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /**

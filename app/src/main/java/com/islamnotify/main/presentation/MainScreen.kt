@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.islamnotify.location.presentation.label
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.islamnotify.R
 import com.islamnotify.prayer_times.domain.model.NextPrayerData
+import com.islamnotify.prayer_times.domain.model.PrayerData
 import com.islamnotify.prayer_times.domain.model.PrayerTypes
 import com.islamnotify.sounds.domain.SoundStates
 import java.text.NumberFormat
@@ -141,7 +143,10 @@ fun MainScreenContent(
     onRefresh: () -> Unit,
     onSettingsClick: () -> Unit,
     /** Opens the app's location settings (the home warning card's location action). */
-    onOpenLocation: () -> Unit
+    onOpenLocation: () -> Unit,
+    onAllowLocation: () -> Unit,
+    onTurnOnLocation: () -> Unit,
+    onChooseCity: (() -> Unit)?
 ) {
     val context = LocalContext.current
 //    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -161,18 +166,22 @@ fun MainScreenContent(
             viewModel.keepHijriDateCurrent()
         }
     }
+    // Back from Android's settings, location access or the location switch may have changed.
+    LifecycleResumeEffect(viewModel) {
+        viewModel.onScreenResumed()
+        onPauseOrDispose { }
+    }
 
     // The name in the app's language, direction-isolated; the coordinates while no name is known.
     val placeLabel = remember(savedLocation, context, configuration) {
         savedLocation?.label(context, withCountry = false).orEmpty()
     }
-    val locationName = when (uiState) {
-        is LocationPrayerState.Success,
-        is LocationPrayerState.LocationStale,
-        is LocationPrayerState.Initial -> placeLabel
-
-        else -> stringResource(R.string.locating_string)
+    val locationName = if (uiState is LocationPrayerState.Loading) {
+        stringResource(R.string.locating_string)
+    } else {
+        placeLabel
     }
+    val hero = HomeHeaderStates.hero(uiState)
 
     //    val lastFetched = when (uiState) {
     //        is LocationPrayerState.Success -> formatRelativeTime(uiState.locationData.timestamp)
@@ -188,15 +197,6 @@ fun MainScreenContent(
         else -> null
     }
 
-    when (uiState) {
-        is LocationPrayerState.Loading -> LoadingDialog()
-        is LocationPrayerState.PrayerError -> PrayerErrorDialog(onRetry = onRefresh)
-        is LocationPrayerState.LocationError -> LocationErrorDialog(
-            cause = uiState.failureCause,
-            onRetry = onRefresh
-        )
-        else -> Unit
-    }
 
     val pullToRefreshState = rememberPullToRefreshState()
 
@@ -230,11 +230,16 @@ fun MainScreenContent(
         Column(modifier = Modifier.fillMaxSize()) {
             HomeHeader(
                 locationName = locationName,
+                hero = hero,
                 nextPrayerName = formatPrayerType(context, nextPrayer.type),
                 nextPrayerTime = nextPrayer.time,
                 countDown = countDown,
                 showCountdown = nextPrayer.type != PrayerTypes.EMPTY && nextPrayer.millis > 0,
                 onSettingsClick = onSettingsClick,
+                onAllowLocation = onAllowLocation,
+                onTurnOnLocation = onTurnOnLocation,
+                onRetry = viewModel::retry,
+                onChooseCity = onChooseCity,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -276,6 +281,16 @@ fun MainScreenContent(
 //    }
 }
 
+private val PlaceholderRowTypes = listOf(
+    PrayerTypes.FAJR,
+    PrayerTypes.SUNRISE,
+    PrayerTypes.ZUHR,
+    PrayerTypes.ASR,
+    PrayerTypes.SUNSET,
+    PrayerTypes.ISHA,
+    PrayerTypes.LAST_THIRD
+)
+
 @Composable
 fun PrayerList(
     viewModel: MainViewModel,
@@ -290,15 +305,11 @@ fun PrayerList(
     val context = LocalContext.current
     val soundConfig by viewModel.soundsConfigState.collectAsState()
 
-    val uiPrayerList = if (prayers == null) emptyList() else listOf(
-        prayers.fajr,
-        prayers.sunrise,
-        prayers.zuhr,
-        prayers.asr,
-        prayers.sunset,
-        prayers.isha,
-        prayers.lastThird
-    ).filter { it.type != PrayerTypes.EMPTY }.map { domain ->
+    // Without times, the rows are still listed, with "--:--" (a blank time) and none active.
+    val rows = prayers?.let {
+        listOf(it.fajr, it.sunrise, it.zuhr, it.asr, it.sunset, it.isha, it.lastThird)
+    } ?: PlaceholderRowTypes.map { type -> PrayerData(type = type) }
+    val uiPrayerList = rows.filter { it.type != PrayerTypes.EMPTY }.map { domain ->
         val isAzanType = domain.type !in listOf(PrayerTypes.SUNRISE, PrayerTypes.LAST_THIRD)
 
         PrayerUIData(
@@ -306,7 +317,7 @@ fun PrayerList(
             name = formatPrayerType(context, domain.type),
             time = domain.time,
             icon = getIconForType(domain.type),
-            isActive = isActive(cardPrayerType = domain.type, nextPrayerType = nextPrayerType),
+            isActive = prayers != null && isActive(cardPrayerType = domain.type, nextPrayerType = nextPrayerType),
             isSoundActionEnabled = if (isAzanType) {
                 soundConfig?.isAzanEnabled ?: true
             } else {
@@ -441,7 +452,11 @@ fun PrayerCard(
 
             // 3. PRAYER TIME
             Text(
-                text = formatTime(prayer.time, context),
+                text = if (prayer.time.isBlank()) {
+                    stringResource(R.string.home_time_unknown)
+                } else {
+                    formatTime(prayer.time, context)
+                },
                 color = contentColor,
                 fontSize = 16.sp, // Slightly smaller than name for hierarchy
                 fontFamily = MainFont,
