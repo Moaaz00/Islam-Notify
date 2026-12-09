@@ -8,4 +8,28 @@
     <string name="location_latitude_south">%1$s° جنوبًا</string>
     <string name="location_longitude_east">%1$s° شرقًا</string>
     <string name="location_longitude_west">%1$s° غربًا</string>
+
+    <!-- City search (Screen.CitySearch). -->
+    <string name="city_search_title">اختر مدينة</string>
+    <string name="city_search_back">رجوع</string>
+    <string name="city_search_field">مدينة أو بلدة</string>
+    <string name="city_search_clear">مسح</string>
+    <string name="city_search_hint">اكتب اسم مدينتك أو بلدتك، بالعربية أو الإنجليزية.</string>
+    <string name="city_search_recent">الأماكن الأخيرة</string>
+    <string name="city_search_searching">جارٍ البحث…</string>
+    <string name="city_search_no_results">لم يُعثر على مدينة أو بلدة. تحقّق من الكتابة، أو جرّب مدينة أكبر قريبة.</string>
+    <string name="city_search_offline">لا يوجد اتصال بالإنترنت. البحث عن المدن يحتاج إليه.</string>
+    <string name="city_search_failed">تعذّر البحث الآن.</string>
+    <string name="city_search_not_supported">البحث عن المدن غير متاح على هذا الهاتف.</string>
+    <string name="city_search_retry">إعادة المحاولة</string>
+    <string name="city_search_area">%1$s، %2$s</string>
+
+    <string name="city_preview_method">طريقة الحساب: %1$s</string>
+    <string name="city_preview_today">اليوم</string>
+    <string name="city_preview_loading">جارٍ حساب مواقيت اليوم…</string>
+    <string name="city_preview_saving">جارٍ الحفظ…</string>
+    <string name="city_preview_unavailable">تعذّر عرض مواقيت اليوم لهذه المدينة.</string>
+    <string name="city_preview_use">استخدم هذه المدينة</string>
+    <string name="city_preview_search_again">ابحث مجددًا</string>
+    <string name="city_preview_save_failed">تعذّر حفظ هذه المدينة. حاول مرة أخرى.</string>
 </resources>

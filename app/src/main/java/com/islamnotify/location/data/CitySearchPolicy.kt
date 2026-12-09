@@ -65,5 +65,20 @@ object CitySearchPolicy {
         }
     }
 
+    /**
+     * What to show under a result's [name] to tell it apart: its region and country, each once,
+     * leaving out blanks and anything that only repeats the name ("Singapore, Singapore").
+     */
+    fun areaParts(name: String, adminArea: String?, country: String?): List<String> {
+        val parts = mutableListOf<String>()
+        listOf(adminArea, country).forEach { part ->
+            val text = part.cleaned() ?: return@forEach
+            if (text.equals(name.trim(), ignoreCase = true)) return@forEach
+            if (parts.any { it.equals(text, ignoreCase = true) }) return@forEach
+            parts += text
+        }
+        return parts
+    }
+
     private fun String?.cleaned(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
 }

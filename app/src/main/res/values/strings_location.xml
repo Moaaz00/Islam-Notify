@@ -11,4 +11,31 @@
     <string name="location_latitude_south">%1$s° S</string>
     <string name="location_longitude_east">%1$s° E</string>
     <string name="location_longitude_west">%1$s° W</string>
+
+    <!-- City search (Screen.CitySearch). -->
+    <string name="city_search_title">Choose a city</string>
+    <string name="city_search_back">Back</string>
+    <string name="city_search_field">City or town</string>
+    <string name="city_search_clear">Clear</string>
+    <string name="city_search_hint">Type the name of your city or town, in English or Arabic.</string>
+    <string name="city_search_recent">Recent</string>
+    <string name="city_search_searching">Searching…</string>
+    <string name="city_search_no_results">No city or town found. Check the spelling, or try a nearby larger city.</string>
+    <string name="city_search_offline">No internet connection. City search needs it.</string>
+    <string name="city_search_failed">Couldn\'t search right now.</string>
+    <string name="city_search_not_supported">City search isn\'t available on this phone.</string>
+    <string name="city_search_retry">Retry</string>
+    <!-- Under a result: "Virginia, United States": %1$s = region, %2$s = country. -->
+    <string name="city_search_area">%1$s, %2$s</string>
+
+    <!-- City preview, before saving the city. -->
+    <!-- %1$s = calculation method name. -->
+    <string name="city_preview_method">Calculation: %1$s</string>
+    <string name="city_preview_today">Today</string>
+    <string name="city_preview_loading">Working out today\'s times…</string>
+    <string name="city_preview_saving">Saving…</string>
+    <string name="city_preview_unavailable">Couldn\'t show today\'s times for this city.</string>
+    <string name="city_preview_use">Use this city</string>
+    <string name="city_preview_search_again">Search again</string>
+    <string name="city_preview_save_failed">Couldn\'t save this city. Try again.</string>
 </resources>

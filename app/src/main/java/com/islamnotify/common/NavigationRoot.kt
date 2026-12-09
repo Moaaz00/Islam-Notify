@@ -82,6 +82,7 @@ import com.islamnotify.common.navigation.navigateToTab
 import com.islamnotify.common.navigation.openTabFromLink
 import com.islamnotify.calendar.presentation.CalendarRoute
 import com.islamnotify.athkar.presentation.athkarGraph
+import com.islamnotify.location.presentation.locationGraph
 import com.islamnotify.main.presentation.MainScreenContent
 import com.islamnotify.main.presentation.MainViewModel
 import com.islamnotify.settings.presentation.Manrope
@@ -582,6 +583,9 @@ fun NavigationRoot(
 
         // ===== Athkar ===== (tab root Screen.Athkar and its screens)
         athkarGraph(navController)
+
+        // ===== Location ===== (city search)
+        locationGraph(navController)
     }
     }
 }
