@@ -67,10 +67,17 @@ sealed interface AlarmSound {
     /** A phone ringtone/alarm tone picked with the system picker. */
     data class DeviceTone(val uri: String) : AlarmSound
 
+    /**
+     * A sound the user added (any audio file, or a phone tone the app may not read later),
+     * copied into the app's own sound library. Stored by file name only (see UserSoundLibrary).
+     */
+    data class UserFile(val fileName: String) : AlarmSound
+
     fun encode(): String = when (this) {
         Default -> "default"
         is AppRecording -> "raw:$entryName"
         is DeviceTone -> "uri:$uri"
+        is UserFile -> "file:$fileName"
     }
 
     companion object {
@@ -78,6 +85,7 @@ sealed interface AlarmSound {
             value == null || value == "default" -> Default
             value.startsWith("raw:") -> AppRecording(value.removePrefix("raw:"))
             value.startsWith("uri:") -> DeviceTone(value.removePrefix("uri:"))
+            value.startsWith("file:") -> UserFile(value.removePrefix("file:"))
             else -> Default
         }
     }

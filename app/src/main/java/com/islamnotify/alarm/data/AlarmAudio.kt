@@ -25,6 +25,7 @@ import com.islamnotify.R
 import com.islamnotify.alarm.domain.AlarmDefaults
 import com.islamnotify.alarm.domain.AlarmSound
 import com.islamnotify.common.domain.CrashReporter
+import com.islamnotify.sounds.data.UserSoundLibrary
 import android.media.AudioAttributes as PlatformAudioAttributes
 import androidx.media3.common.AudioAttributes as Media3AudioAttributes
 
@@ -209,7 +210,8 @@ class AlarmAudio(
      * The chosen sound first, then safe fallbacks so something always plays. Each failing
      * candidate costs ~3 s of silence, so the order matters:
      * - before the first unlock after a restart, phone sounds can't be read at all: only the
-     *   app's own recordings are tried;
+     *   app's own recordings and the user's added sounds (kept in device-protected storage, see
+     *   UserSoundLibrary) are tried;
      * - otherwise the actual default alarm tone comes before Settings' alias for it (the alias
      *   fails to open in ExoPlayer on tested devices).
      */
@@ -217,13 +219,19 @@ class AlarmAudio(
         val appFallback = "android.resource://${context.packageName}/${R.raw.notify_sound}".toUri()
         val resolved = if (sound is AlarmSound.Default) AlarmDefaults.DEFAULT_SOUND else sound
         if (!UserManagerCompat.isUserUnlocked(context)) {
-            return listOfNotNull((resolved as? AlarmSound.AppRecording)?.let { rawUri(it.entryName) }, appFallback).distinct()
+            val chosenLocked = when (resolved) {
+                is AlarmSound.AppRecording -> rawUri(resolved.entryName)
+                is AlarmSound.UserFile -> userFileUri(resolved.fileName)
+                else -> null
+            }
+            return listOfNotNull(chosenLocked, appFallback).distinct()
         }
         val actualDefault = RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_ALARM)
         val chosen = when (resolved) {
             is AlarmSound.AppRecording -> rawUri(resolved.entryName)
             is AlarmSound.DeviceTone ->
                 if (resolved.uri == AlarmDefaults.DEVICE_DEFAULT_ALARM_URI) actualDefault else resolved.uri.toUri()
+            is AlarmSound.UserFile -> userFileUri(resolved.fileName)
             AlarmSound.Default -> null
         }
         return listOfNotNull(
@@ -234,6 +242,10 @@ class AlarmAudio(
             appFallback
         ).distinct()
     }
+
+    /** Null when the file was deleted: the next candidate plays instead. */
+    private fun userFileUri(fileName: String): Uri? =
+        UserSoundLibrary.file(context, fileName)?.let(Uri::fromFile)
 
     @Suppress("DiscouragedApi") // recordings are stored by entry name because ids change between builds
     private fun rawUri(entryName: String): Uri? {

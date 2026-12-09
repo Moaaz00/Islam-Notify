@@ -167,8 +167,15 @@
     <string name="alarm_sound_group_azan">الأذان</string>
     <string name="alarm_sound_group_iqama">الإقامة</string>
     <string name="alarm_sound_group_notify">أصوات قصيرة</string>
-    <string name="alarm_sound_group_phone">أصوات الهاتف</string>
-    <string name="alarm_sound_pick_phone">اختيار من الهاتف…</string>
+    <string name="alarm_sound_group_phone">أصواتك</string>
+    <string name="alarm_sound_pick_phone">اختيار نغمة من الهاتف…</string>
+    <string name="alarm_sound_pick_file">اختيار ملف صوتي…</string>
+    <string name="alarm_sound_adding">جارٍ إضافة الصوت…</string>
+    <string name="alarm_sound_add_failed">تعذّرت إضافة هذا الصوت. جرّب «اختيار ملف صوتي».</string>
+    <string name="alarm_sound_no_picker">لا يوجد على الهاتف تطبيق يفتح هذه القائمة.</string>
+    <string name="alarm_sound_delete_named">حذف %1$s</string>
+    <string name="alarm_sound_delete_title">حذف «%1$s»؟</string>
+    <string name="alarm_sound_delete_message">المنبّهات وأصوات الصلاة التي تستخدمه ستشغّل صوتها الافتراضي بدلًا منه.</string>
     <string name="alarm_done">تم</string>
     <string name="alarm_preview">معاينة</string>
     <string name="alarm_preview_named">معاينة %1$s</string>

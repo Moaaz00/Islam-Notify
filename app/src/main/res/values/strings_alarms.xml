@@ -142,8 +142,15 @@
     <string name="alarm_sound_group_azan">Azan</string>
     <string name="alarm_sound_group_iqama">Iqama</string>
     <string name="alarm_sound_group_notify">Short sounds</string>
-    <string name="alarm_sound_group_phone">Phone sounds</string>
-    <string name="alarm_sound_pick_phone">Choose from the phone…</string>
+    <string name="alarm_sound_group_phone">Your sounds</string>
+    <string name="alarm_sound_pick_phone">Choose a phone tone…</string>
+    <string name="alarm_sound_pick_file">Choose an audio file…</string>
+    <string name="alarm_sound_adding">Adding the sound…</string>
+    <string name="alarm_sound_add_failed">This sound couldn\'t be added. Try “Choose an audio file”.</string>
+    <string name="alarm_sound_no_picker">No app on this phone can open this list.</string>
+    <string name="alarm_sound_delete_named">Delete %1$s</string>
+    <string name="alarm_sound_delete_title">Delete “%1$s”?</string>
+    <string name="alarm_sound_delete_message">Alarms and prayer sounds that use it will play their default sound instead.</string>
     <string name="alarm_done">Done</string>
     <string name="alarm_preview">Preview</string>
     <string name="alarm_preview_named">Preview %1$s</string>

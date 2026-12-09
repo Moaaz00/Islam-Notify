@@ -23,7 +23,8 @@ class AlarmEntityMappingTest {
         listOf(
             AlarmSound.Default,
             AlarmSound.AppRecording("azhan_alminshawy"),
-            AlarmSound.DeviceTone("content://media/internal/audio/media/12")
+            AlarmSound.DeviceTone("content://media/internal/audio/media/12"),
+            AlarmSound.UserFile("lq3k2x_My recitation.mp3")
         ).forEach { assertEquals(it, AlarmSound.decode(it.encode())) }
         assertEquals(AlarmSound.Default, AlarmSound.decode("garbage"))
         assertEquals(AlarmSound.Default, AlarmSound.decode(null))
