@@ -25,12 +25,10 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.remember
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import com.islamnotify.location.presentation.label
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -146,13 +144,17 @@ fun MainScreenContent(
     onOpenLocation: () -> Unit,
     onAllowLocation: () -> Unit,
     onTurnOnLocation: () -> Unit,
-    onChooseCity: (() -> Unit)?
+    onChooseCity: () -> Unit,
+    /** Opens the location sheet from the header's chip; the chip isn't tappable while null. */
+    onLocationChipClick: (() -> Unit)?
 ) {
     val context = LocalContext.current
 //    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 //    val scope = rememberCoroutineScope()
 
     val savedLocation by viewModel.savedLocation.collectAsState()
+    val isLocating by viewModel.isLocating.collectAsState()
+    val isLocationNotUpdated by viewModel.isLocationNotUpdated.collectAsState()
     val configuration = LocalConfiguration.current
 
     // The view model outlives the activity being recreated for a new language: let it rebuild
@@ -172,15 +174,7 @@ fun MainScreenContent(
         onPauseOrDispose { }
     }
 
-    // The name in the app's language, direction-isolated; the coordinates while no name is known.
-    val placeLabel = remember(savedLocation, context, configuration) {
-        savedLocation?.label(context, withCountry = false).orEmpty()
-    }
-    val locationName = if (uiState is LocationPrayerState.Loading) {
-        stringResource(R.string.locating_string)
-    } else {
-        placeLabel
-    }
+    val chip = HomeHeaderStates.chip(uiState, savedLocation, isLocating, isLocationNotUpdated)
     val hero = HomeHeaderStates.hero(uiState)
 
     //    val lastFetched = when (uiState) {
@@ -229,7 +223,8 @@ fun MainScreenContent(
 
         Column(modifier = Modifier.fillMaxSize()) {
             HomeHeader(
-                locationName = locationName,
+                chip = chip,
+                onLocationChipClick = onLocationChipClick,
                 hero = hero,
                 nextPrayerName = formatPrayerType(context, nextPrayer.type),
                 nextPrayerTime = nextPrayer.time,
@@ -390,6 +385,7 @@ fun PrayerCard(
     )
 
     val contentAlpha = if (prayer.isSoundActionEnabled) 1f else 0.38f
+    val timeUnknownDescription = stringResource(R.string.home_time_unknown_description)
     val backgroundColor =
         if (prayer.isActive) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surface
     val contentColor =
@@ -456,6 +452,11 @@ fun PrayerCard(
                     stringResource(R.string.home_time_unknown)
                 } else {
                     formatTime(prayer.time, context)
+                },
+                modifier = if (prayer.time.isBlank()) {
+                    Modifier.semantics { contentDescription = timeUnknownDescription }
+                } else {
+                    Modifier
                 },
                 color = contentColor,
                 fontSize = 16.sp, // Slightly smaller than name for hierarchy

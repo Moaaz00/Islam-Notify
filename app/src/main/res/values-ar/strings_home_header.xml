@@ -14,4 +14,9 @@
     <string name="home_turn_on_location">تشغيل الموقع</string>
     <string name="home_try_again">حاول مرة أخرى</string>
     <string name="home_choose_city">اختر مدينة</string>
+    <string name="home_time_unknown_description">الوقت غير متاح</string>
+    <string name="home_location_not_updated">· لم يُحدَّث</string>
+    <string name="home_location_chip_description">الموقع: %1$s</string>
+    <string name="home_location_chip_description_not_updated">الموقع: %1$s، لم يُحدَّث</string>
+    <string name="home_location_change">تغيير الموقع</string>
 </resources>

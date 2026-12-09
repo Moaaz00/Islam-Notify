@@ -2,6 +2,8 @@ package com.islamnotify.main.presentation
 
 import com.islamnotify.location.domain.model.LocationData
 import com.islamnotify.location.domain.model.LocationFailureCause
+import com.islamnotify.location.domain.model.LocationMode
+import com.islamnotify.location.domain.model.SavedLocation
 import com.islamnotify.prayer_times.domain.model.PrayerData
 import com.islamnotify.prayer_times.domain.model.PrayerEntities
 import org.junit.Assert.assertEquals
@@ -88,5 +90,28 @@ class HomeHeaderStatesTest {
             assertFalse(HomeHeaderStates.retryOnResume(state, LocationFailureCause.PERMISSION_DENIED))
             assertFalse(HomeHeaderStates.retryOnResume(state, null))
         }
+    }
+
+    private val cairo = SavedLocation(30.04, 31.24, "Cairo", "EG", 0L, LocationMode.AUTOMATIC)
+
+    @Test
+    fun `the chip shows the saved place, also while a newer position is found`() {
+        val states = listOf(
+            LocationPrayerState.Loading,
+            LocationPrayerState.Success(prayers, location),
+            LocationPrayerState.PrayerError
+        )
+        states.forEach { state ->
+            assertEquals(HeaderChip.Place(cairo, notUpdated = false), HomeHeaderStates.chip(state, cairo, true, false))
+            assertEquals(HeaderChip.Place(cairo, notUpdated = true), HomeHeaderStates.chip(state, cairo, false, true))
+        }
+    }
+
+    @Test
+    fun `without a saved place the chip says locating while one is found, else nothing`() {
+        val error = LocationPrayerState.LocationError(LocationFailureCause.GPS_DISABLED)
+        assertEquals(HeaderChip.Locating, HomeHeaderStates.chip(error, null, true, false))
+        assertEquals(HeaderChip.Locating, HomeHeaderStates.chip(LocationPrayerState.Loading, null, false, false))
+        assertEquals(HeaderChip.None, HomeHeaderStates.chip(error, null, false, false))
     }
 }

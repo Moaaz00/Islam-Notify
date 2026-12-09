@@ -1,6 +1,7 @@
 package com.islamnotify.main.presentation
 
 import com.islamnotify.location.domain.model.LocationFailureCause
+import com.islamnotify.location.domain.model.SavedLocation
 
 /** What the home header shows below its top row. */
 internal sealed interface HeaderHero {
@@ -24,6 +25,18 @@ internal enum class HeaderProblem(val action: HeaderAction) {
 
 internal enum class HeaderAction { ALLOW_LOCATION, TURN_ON_LOCATION, TRY_AGAIN }
 
+/** What the location chip in the header's top row shows. */
+internal sealed interface HeaderChip {
+    /** No chip: no place is saved and none is being found. */
+    data object None : HeaderChip
+
+    /** "Locating…": no place is saved yet, and one is being found. */
+    data object Locating : HeaderChip
+
+    /** The saved place; [notUpdated] when automatic mode hasn't been able to update it lately. */
+    data class Place(val location: SavedLocation, val notUpdated: Boolean) : HeaderChip
+}
+
 internal object HomeHeaderStates {
 
     /**
@@ -44,6 +57,21 @@ internal object HomeHeaderStates {
                 LocationFailureCause.GENERIC_ERROR -> HeaderProblem.NO_POSITION
             }
         )
+    }
+
+    /**
+     * The chip: the saved place whenever there is one (also while a newer position is being
+     * found), else "Locating…" while a position is being found, else nothing.
+     */
+    fun chip(
+        state: LocationPrayerState,
+        saved: SavedLocation?,
+        isLocating: Boolean,
+        notUpdated: Boolean
+    ): HeaderChip = when {
+        saved != null -> HeaderChip.Place(saved, notUpdated)
+        isLocating || state is LocationPrayerState.Loading -> HeaderChip.Locating
+        else -> HeaderChip.None
     }
 
     /**

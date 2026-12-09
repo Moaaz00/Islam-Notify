@@ -11,6 +11,7 @@ import com.islamnotify.calendar.domain.CalendarRepository
 import com.islamnotify.calendar.domain.DateConfig
 import com.islamnotify.common.AppUtils
 import com.islamnotify.common.AppUtils.getLocalizedContext
+import com.islamnotify.common.data.LocationIdentity
 import com.islamnotify.common.domain.CrashReporter
 import com.islamnotify.events.domain.EventsWork
 import com.islamnotify.events.util.EventsUtils
@@ -32,6 +33,7 @@ import com.islamnotify.sounds.domain.SoundStates
 import com.islamnotify.sounds.domain.SoundsConfig
 import com.islamnotify.sounds.domain.SoundsWork
 import com.islamnotify.sounds.utils.SoundsUtils
+import com.islamnotify.warnings.domain.StatusMonitor
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -60,6 +62,7 @@ import javax.inject.Inject
 class MainViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val locationRepository: LocationRepository,
+    private val statusMonitor: StatusMonitor,
     private val prayerDataUseCase: PrayerDataUseCase,
     private val notificationWork: NotificationWork,
     private val mainPreferencesRepository: MainPreferencesRepository,
@@ -99,7 +102,8 @@ class MainViewModel @Inject constructor(
 
     private var countDownJob: Job? = null
 
-    private var retryJob: Job? = null
+    /** The running load of prayer times: the one at start, or a retry. */
+    private var loadJob: Job? = null
 
     private val _hijriDate = MutableStateFlow(String())
     val hijriDate = _hijriDate.asStateFlow()
@@ -119,6 +123,18 @@ class MainViewModel @Inject constructor(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
             initialValue = runBlocking { locationRepository.observeSavedLocation().first() }
+        )
+
+    /** True while a position is being found (for "Locating…" before any place is saved). */
+    val isLocating: StateFlow<Boolean> = locationRepository.isLocating
+
+    /** True while automatic mode hasn't been able to update the place lately ("· not updated"). */
+    val isLocationNotUpdated: StateFlow<Boolean> = statusMonitor.locationNotUpdating
+        .map { it != null }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = false
         )
 
 
@@ -163,6 +179,7 @@ class MainViewModel @Inject constructor(
     init {
         populateData()
         observeNextPrayerChanges()
+        reloadWhenPlaceChanges()
 
         viewModelScope.launch(Dispatchers.IO) {
             refreshHijriDate()
@@ -250,11 +267,11 @@ class MainViewModel @Inject constructor(
 
     /**
      * Looks for a position and prayer times again, from the header shown while there are none.
-     * The header shows "Finding your location…" meanwhile. Ignored while a retry is running.
+     * The header shows "Finding your location…" meanwhile. Ignored while a load is running.
      */
     fun retry() {
-        if (retryJob?.isActive == true) return
-        retryJob = viewModelScope.launch {
+        if (loadJob?.isActive == true) return
+        loadJob = viewModelScope.launch {
             _uiState.value = LocationPrayerState.Loading
             fetchPrayerData()
             // Only when notifications are on; startNotificationWork() would turn them on.
@@ -269,8 +286,33 @@ class MainViewModel @Inject constructor(
      * if that could help now (see [HomeHeaderStates.retryOnResume]).
      */
     fun onScreenResumed() {
+        statusMonitor.refresh()
         if (HomeHeaderStates.retryOnResume(_uiState.value, locationRepository.accessProblem())) {
             retry()
+        }
+    }
+
+    /**
+     * Loads prayer times again when the place is changed outside this screen (see [PlaceChange]),
+     * such as a city chosen in city search. While the header shows a problem, it shows "Finding"
+     * meanwhile; otherwise the old times stay until the new ones are ready.
+     */
+    private fun reloadWhenPlaceChanges() {
+        viewModelScope.launch {
+            var previous = savedLocation.value?.let(LocationIdentity::of)
+            savedLocation.collect { saved ->
+                val current = saved?.let(LocationIdentity::of)
+                if (PlaceChange.needsReload(previous, current)) {
+                    // A load still running was for the old place: its result must not win.
+                    loadJob?.cancel()
+                    if (HomeHeaderStates.hero(_uiState.value) == HeaderHero.NextPrayer) {
+                        loadJob = viewModelScope.launch { fetchPrayerData() }
+                    } else {
+                        retry()
+                    }
+                }
+                previous = current
+            }
         }
     }
 
@@ -344,7 +386,7 @@ class MainViewModel @Inject constructor(
     }
 
     private fun populateData() {
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             loadInitialData()
             Log.d("FetchPrayerTimes", "called from refreshData()")
             fetchPrayerData()

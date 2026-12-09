@@ -1,5 +1,7 @@
 package com.islamnotify.main.presentation
 
+import com.islamnotify.common.data.LocationIdentity
+import com.islamnotify.location.domain.model.LocationMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -56,6 +58,28 @@ class HomeRefreshRulesTest {
         val santiago = ZoneId.of("America/Santiago")
         val now = ZonedDateTime.of(LocalDateTime.of(2022, 9, 10, 23, 59, 30), santiago)
         assertEquals(30_000L, DayChangeCheck.millisUntilNextCheck(now))
+    }
+
+    @Test
+    fun `a city chosen elsewhere reloads the times`() {
+        val cairo = LocationIdentity(LocationMode.CHOSEN_CITY, 30.04, 31.24)
+        val alexandria = LocationIdentity(LocationMode.CHOSEN_CITY, 31.2, 29.92)
+        val automatic = LocationIdentity(LocationMode.AUTOMATIC, 30.04, 31.24)
+        assertTrue(PlaceChange.needsReload(null, cairo))
+        assertTrue(PlaceChange.needsReload(automatic, cairo))
+        assertTrue(PlaceChange.needsReload(cairo, alexandria))
+        assertFalse(PlaceChange.needsReload(cairo, cairo))
+    }
+
+    @Test
+    fun `back to automatic reloads, the screen's own automatic saves don't`() {
+        val chosen = LocationIdentity(LocationMode.CHOSEN_CITY, 30.04, 31.24)
+        val here = LocationIdentity(LocationMode.AUTOMATIC, 30.04, 31.24)
+        val moved = LocationIdentity(LocationMode.AUTOMATIC, 31.2, 29.92)
+        assertTrue(PlaceChange.needsReload(chosen, here))
+        assertFalse(PlaceChange.needsReload(null, here))
+        assertFalse(PlaceChange.needsReload(here, moved))
+        assertFalse(PlaceChange.needsReload(here, null))
     }
 
     private companion object {

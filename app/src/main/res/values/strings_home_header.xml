@@ -19,4 +19,13 @@
     <string name="home_choose_city">Choose a city</string>
     <!-- A prayer row's time while there are no prayer times. -->
     <string name="home_time_unknown" translatable="false">--:--</string>
+    <!-- TalkBack, for home_time_unknown. -->
+    <string name="home_time_unknown_description">Time not available</string>
+    <!-- After the place in the location chip, while automatic mode can't update it. -->
+    <string name="home_location_not_updated">· not updated</string>
+    <!-- TalkBack for the location chip: %1$s is the place. -->
+    <string name="home_location_chip_description">Location: %1$s</string>
+    <string name="home_location_chip_description_not_updated">Location: %1$s, not updated</string>
+    <!-- TalkBack: "Double-tap to change location". -->
+    <string name="home_location_change">change location</string>
 </resources>
