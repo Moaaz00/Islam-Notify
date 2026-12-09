@@ -2,6 +2,7 @@ package com.islamnotify.sounds.data
 
 import android.content.Context
 import android.net.Uri
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -56,12 +57,20 @@ object UserSoundLibrary {
 
     /**
      * Copies [uri] into the library. Picking the same file again returns the existing copy.
+     * [isPhoneTone]: named after the tone's title ("Copycat") rather than its file name
+     * ("sound_picker_track_57.ogg"); files keep the name the user sees in the file picker.
      * @throws IOException (or SecurityException) when the source can't be read or saved.
      */
-    suspend fun import(context: Context, uri: Uri): UserSound = withContext(Dispatchers.IO) {
+    suspend fun import(context: Context, uri: Uri, isPhoneTone: Boolean = false): UserSound = withContext(Dispatchers.IO) {
         val folder = dir(context)
         if (!folder.isDirectory && !folder.mkdirs()) throw IOException("cannot create $folder")
-        val displayName = sanitize(displayName(context, uri) ?: uri.lastPathSegment.orEmpty())
+        val displayName = sanitize(
+            nameFor(
+                title = if (isPhoneTone) column(context, uri, MediaStore.MediaColumns.TITLE) else null,
+                displayName = column(context, uri, OpenableColumns.DISPLAY_NAME),
+                fallback = uri.lastPathSegment.orEmpty()
+            )
+        )
         val temp = File(folder, TEMP_PREFIX + System.nanoTime())
         try {
             val input = context.contentResolver.openInputStream(uri)
@@ -116,8 +125,21 @@ object UserSoundLibrary {
     fun delete(context: Context, fileName: String): Boolean =
         file(context, fileName)?.delete() == true
 
-    private fun displayName(context: Context, uri: Uri): String? = runCatching {
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+    /**
+     * The library file name (before [sanitize]): the [title] when there is one, keeping the
+     * extension of [displayName]; otherwise [displayName]; otherwise [fallback].
+     */
+    internal fun nameFor(title: String?, displayName: String?, fallback: String): String {
+        val name = displayName?.takeIf { it.isNotBlank() } ?: fallback
+        val cleanTitle = title?.trim()?.takeIf { it.isNotEmpty() } ?: return name
+        val dot = name.lastIndexOf('.')
+        val ext = if (dot > 0) name.substring(dot) else ""
+        return if (ext.isEmpty() || cleanTitle.endsWith(ext, ignoreCase = true)) cleanTitle else cleanTitle + ext
+    }
+
+    /** One text column of [uri], or null (unknown column, no row, no access). */
+    private fun column(context: Context, uri: Uri, name: String): String? = runCatching {
+        context.contentResolver.query(uri, arrayOf(name), null, null, null)
             ?.use { if (it.moveToFirst()) it.getString(0) else null }
     }.getOrNull()
 

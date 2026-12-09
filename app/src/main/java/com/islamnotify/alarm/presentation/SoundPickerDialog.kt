@@ -230,11 +230,11 @@ fun SoundPickerDialog(
         if (chosen is AlarmSound.UserFile && library.none { it.fileName == chosen.fileName }) select(defaultSound)
     }
 
-    fun addAndSelect(uri: Uri) {
+    fun addAndSelect(uri: Uri, isPhoneTone: Boolean = false) {
         importing = true
         scope.launch {
             try {
-                val added = UserSoundLibrary.import(context, uri)
+                val added = UserSoundLibrary.import(context, uri, isPhoneTone)
                 library = withContext(Dispatchers.IO) { UserSoundLibrary.list(context) }
                 select(AlarmSound.UserFile(added.fileName))
             } catch (e: CancellationException) {
@@ -266,7 +266,7 @@ fun SoundPickerDialog(
         val uri = result.data?.let {
             IntentCompat.getParcelableExtra(it, RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
         } ?: return@rememberLauncherForActivityResult
-        if (AlarmSounds.isSystemTone(uri)) select(AlarmSound.DeviceTone(uri.toString())) else addAndSelect(uri)
+        if (AlarmSounds.isSystemTone(uri)) select(AlarmSound.DeviceTone(uri.toString())) else addAndSelect(uri, isPhoneTone = true)
     }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
