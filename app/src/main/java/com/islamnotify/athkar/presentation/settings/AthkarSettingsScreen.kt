@@ -9,6 +9,7 @@ import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -31,11 +32,8 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimeInput
-import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,7 +42,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -55,6 +56,7 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.islamnotify.R
+import com.islamnotify.common.presentation.TimeKeyboardInput
 import com.islamnotify.athkar.domain.model.AthkarPrayer
 import com.islamnotify.athkar.domain.model.ReminderKind
 import com.islamnotify.athkar.domain.model.ReminderMode
@@ -243,15 +245,18 @@ private fun ReminderTimeDialog(
     onConfirm: (ReminderSetting) -> Unit
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun clearInputFocus() {
+        focusManager.clearFocus()
+        keyboard?.hide()
+    }
     val locale = uiLocale()
     val canUsePrayer = anchorToday != null
     var mode by remember(canUsePrayer) { mutableStateOf(if (canUsePrayer) initial.mode else ReminderMode.FIXED) }
     var offset by remember { mutableIntStateOf(initial.offsetMinutes) }
-    val timeState = rememberTimePickerState(
-        initialHour = initial.fixedMinuteOfDay / 60,
-        initialMinute = initial.fixedMinuteOfDay % 60,
-        is24Hour = DateFormat.is24HourFormat(context)
-    )
+    var fixedHour by remember { mutableIntStateOf(initial.fixedMinuteOfDay / 60) }
+    var fixedMinute by remember { mutableIntStateOf(initial.fixedMinuteOfDay % 60) }
     val prayer = stringResource(prayerName(kind.anchor))
 
     AlertDialog(
@@ -266,12 +271,15 @@ private fun ReminderTimeDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.pointerInput(Unit) { detectTapGestures(onTap = { clearInputFocus() }) }
+            ) {
                 if (canUsePrayer) {
                     ModeRow(
                         selected = mode == ReminderMode.AFTER_PRAYER,
                         label = stringResource(R.string.athkar_time_after_prayer, prayer),
-                        onSelect = { mode = ReminderMode.AFTER_PRAYER }
+                        onSelect = { clearInputFocus(); mode = ReminderMode.AFTER_PRAYER }
                     )
                     if (mode == ReminderMode.AFTER_PRAYER) {
                         Column(modifier = Modifier.fillMaxWidth().padding(start = 48.dp)) {
@@ -311,22 +319,15 @@ private fun ReminderTimeDialog(
                 ModeRow(
                     selected = mode == ReminderMode.FIXED,
                     label = stringResource(R.string.athkar_time_fixed),
-                    onSelect = { mode = ReminderMode.FIXED }
+                    onSelect = { clearInputFocus(); mode = ReminderMode.FIXED }
                 )
                 if (mode == ReminderMode.FIXED) {
-                    TimeInput(
-                        state = timeState,
-                        // The app's theme instead of Material's default purple.
-                        colors = TimePickerDefaults.colors(
-                            timeSelectorSelectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                            timeSelectorSelectedContentColor = MaterialTheme.colorScheme.onSurface,
-                            timeSelectorUnselectedContainerColor = MaterialTheme.colorScheme.background,
-                            timeSelectorUnselectedContentColor = MaterialTheme.colorScheme.onSurface,
-                            periodSelectorSelectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                            periodSelectorSelectedContentColor = MaterialTheme.colorScheme.onSurface,
-                            periodSelectorUnselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            periodSelectorBorderColor = MaterialTheme.colorScheme.outline
-                        ),
+                    TimeKeyboardInput(
+                        hour24 = fixedHour,
+                        minute = fixedMinute,
+                        is24Hour = DateFormat.is24HourFormat(context),
+                        onTime = { h, m -> fixedHour = h; fixedMinute = m },
+                        onDone = ::clearInputFocus,
                         modifier = Modifier.align(Alignment.CenterHorizontally)
                     )
                 }
@@ -334,18 +335,19 @@ private fun ReminderTimeDialog(
         },
         confirmButton = {
             TextButton(onClick = {
+                clearInputFocus()
                 onConfirm(
                     initial.copy(
                         mode = mode,
                         offsetMinutes = offset,
-                        fixedMinuteOfDay = if (mode == ReminderMode.FIXED) timeState.hour * 60 + timeState.minute
+                        fixedMinuteOfDay = if (mode == ReminderMode.FIXED) fixedHour * 60 + fixedMinute
                         else initial.fixedMinuteOfDay
                     )
                 )
             }) { Text(stringResource(R.string.athkar_save), fontFamily = MainFont) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.athkar_cancel), fontFamily = MainFont) }
+            TextButton(onClick = { clearInputFocus(); onDismiss() }) { Text(stringResource(R.string.athkar_cancel), fontFamily = MainFont) }
         }
     )
 }

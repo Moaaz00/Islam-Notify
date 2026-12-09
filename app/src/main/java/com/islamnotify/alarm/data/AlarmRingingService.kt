@@ -33,7 +33,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -154,12 +153,15 @@ class AlarmRingingService : Service() {
     }
 
     /** Must run within seconds of startForegroundService, before anything slow. */
-    private fun enterForeground(): Boolean = try {
+    private fun enterForeground(
+        notification: android.app.Notification = session.state.value?.takeIf { !it.ending }
+            ?.let { notifications.ringing(it, onlyAlertOnce = true) }
+            ?: notifications.provisionalRinging()
+    ): Boolean = try {
         ServiceCompat.startForeground(
             this,
             AlarmNotifications.RING_NOTIFICATION_ID,
-            session.state.value?.takeIf { !it.ending }?.let(notifications::ringing)
-                ?: notifications.provisionalRinging(),
+            notification,
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
         )
         true
@@ -220,6 +222,25 @@ class AlarmRingingService : Service() {
         ensureWakeLock()
 
         restartTimeLimit() // first: even if starting the sound fails, the ring still ends
+        // Mirrors the screen state (snooze length, call state) into the notification.
+        // Started BEFORE audio and promoted via startForeground on the first real state so it is
+        // serialized strictly after the provisional startForeground inside ActivityManagerService
+        // (a direct NotificationManager.notify() can race ahead and get overwritten by the
+        // provisional "Alarm" notification with no actions).
+        var promotedReal = false
+        notificationJob = scope.launch {
+            session.state.filterNotNull()
+                .filter { !it.ending }
+                .collect { state ->
+                    val notification = notifications.ringing(state, onlyAlertOnce = promotedReal)
+                    if (!promotedReal) {
+                        promotedReal = true
+                        if (!enterForeground(notification)) notifications.updateRinging(notification)
+                    } else {
+                        notifications.updateRinging(notification)
+                    }
+                }
+        }
         audio = AlarmAudio(this, crashReporter) { inCall -> session.setInCall(inCall) }.also {
             it.start(alarm.sound, alarm.vibrate, alarm.gentleStart)
         }
@@ -231,13 +252,6 @@ class AlarmRingingService : Service() {
                     session.state.value?.takeIf { !it.ending }?.let { publish(it.alarms, it.startedAt, previous = it) }
                 }
             }
-        }
-        // Mirrors the screen state (snooze length, call state) into the notification.
-        notificationJob = scope.launch {
-            session.state.filterNotNull()
-                .filter { !it.ending }
-                .map { notifications.ringing(it) }
-                .collect { notifications.updateRinging(it) }
         }
     }
 

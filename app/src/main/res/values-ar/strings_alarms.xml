@@ -66,6 +66,11 @@
     <string name="alarm_card_snoozed">مؤجَّل</string>
     <string name="alarm_card_skipping">سيتخطّى المرة القادمة</string>
     <string name="alarm_once">مرة واحدة</string>
+    <string name="alarm_every_day">كل يوم</string>
+    <string name="alarm_hour">الساعة</string>
+    <string name="alarm_minute">الدقيقة</string>
+    <string name="alarm_am">ص</string>
+    <string name="alarm_pm">م</string>
     <string name="alarm_empty_title">لا توجد منبّهات بعد</string>
     <string name="alarm_empty_text">منبّهات الصلاة تتبع مواقيت الصلاة، فتتغيّر معها كل يوم.</string>
     <string name="alarm_quick_start">بداية سريعة</string>

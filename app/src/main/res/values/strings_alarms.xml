@@ -54,6 +54,11 @@
     <string name="alarm_card_snoozed">snoozed</string>
     <string name="alarm_card_skipping">Skipping the next ring</string>
     <string name="alarm_once">Once</string>
+    <string name="alarm_every_day">Every day</string>
+    <string name="alarm_hour">Hour</string>
+    <string name="alarm_minute">Minute</string>
+    <string name="alarm_am">AM</string>
+    <string name="alarm_pm">PM</string>
     <string name="alarm_empty_title">No alarms yet</string>
     <string name="alarm_empty_text">Prayer alarms follow the prayer times, so they move with them every day.</string>
     <string name="alarm_quick_start">Quick start</string>

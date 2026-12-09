@@ -1,14 +1,19 @@
 package com.islamnotify.athkar.presentation.reader
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,13 +52,17 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -63,12 +72,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -375,12 +384,9 @@ private fun DhikrPage(
     onTextScale: (Float) -> Unit,
     onMove: (Int) -> Unit
 ) {
-    val noRipple = remember { MutableInteractionSource() }
     Column(
         modifier = Modifier
             .fillMaxSize()
-            // Tapping anywhere on the page counts.
-            .clickable(interactionSource = noRipple, indication = null, onClick = onTap)
             .padding(start = 16.dp, end = 16.dp, top = 16.dp)
             .navigationBarsPadding()
             .padding(bottom = 12.dp)
@@ -504,10 +510,7 @@ private fun PageCorners(
                 modifier = Modifier
                     .widthIn(max = 220.dp)
                     .clip(RoundedCornerShape(50))
-                    .then(
-                        if (hasHadith) Modifier.clickable(onClick = onOpenHadith)
-                        else Modifier.consumeTaps()
-                    )
+                    .then(if (hasHadith) Modifier.clickable(onClick = onOpenHadith) else Modifier)
             ) {
                 Text(
                     text = reference,
@@ -547,7 +550,14 @@ private fun PageCorners(
                         value = textScale,
                         onValueChange = onTextScale,
                         valueRange = AthkarSettings.MIN_TEXT_SCALE..AthkarSettings.MAX_TEXT_SCALE,
-                        steps = 7
+                        steps = 7,
+                        colors = SliderDefaults.colors(
+                            thumbColor = MaterialTheme.colorScheme.primary,
+                            activeTrackColor = MaterialTheme.colorScheme.primary,
+                            activeTickColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.65f),
+                            inactiveTrackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                            inactiveTickColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                        )
                     )
                 }
             }
@@ -649,45 +659,106 @@ private fun VirtueText(text: String, color: Color, top: Dp) {
 private fun CounterRing(countState: CountState, onTap: () -> Unit, onLongPress: () -> Unit) {
     val locale = uiLocale()
     val primary = MaterialTheme.colorScheme.primary
-    val track = MaterialTheme.colorScheme.outline
+    val track = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "counterScale"
+    )
     val fraction by animateFloatAsState(
-        countState.count.toFloat() / countState.ringTarget.coerceAtLeast(1),
+        targetValue = countState.count.toFloat() / countState.ringTarget.coerceAtLeast(1),
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "ring"
     )
-    Box(
-        modifier = Modifier
-            .size(124.dp)
-            .clip(CircleShape)
-            .combinedClickable(onClick = onTap, onLongClick = onLongPress),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
-            val stroke = 8.dp.toPx()
-            val inset = stroke / 2
-            val arcSize = Size(size.width - stroke, size.height - stroke)
-            drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
-            drawArc(
-                primary, -90f, 360f * fraction.coerceIn(0f, 1f), false,
-                Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round)
-            )
+    // Expanding concentric wave on each count increment (skipped on initial composition).
+    val pulse = remember { Animatable(1f) }
+    var lastCount by remember { mutableIntStateOf(countState.count) }
+    LaunchedEffect(countState.count) {
+        if (countState.count > lastCount) {
+            pulse.snapTo(0f)
+            pulse.animateTo(1f, animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing))
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (countState.isComplete) {
-                Icon(Icons.Filled.Check, contentDescription = null, tint = primary, modifier = Modifier.size(32.dp))
-            } else {
-                Text(
-                    text = String.format(locale, "%d", countState.count),
-                    fontFamily = MainFont,
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
+        lastCount = countState.count
+    }
+
+    Surface(
+        modifier = Modifier
+            .size(132.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
+        shape = CircleShape,
+        color = surfaceColor,
+        shadowElevation = 2.dp
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(CircleShape)
+                .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(bounded = true, color = primary),
+                    onClick = onTap,
+                    onLongClick = onLongPress
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
+                val stroke = 8.dp.toPx()
+                val inset = stroke / 2
+                val arcSize = Size(size.width - stroke, size.height - stroke)
+                val maxInnerRadius = (size.minDimension / 2f) - stroke
+
+                if (countState.isComplete) {
+                    drawCircle(color = primary.copy(alpha = 0.08f), radius = maxInnerRadius)
+                }
+
+                // Concentric tap wave expanding smoothly to the ring edge and fading out.
+                val p = pulse.value
+                if (p < 1f) {
+                    val alpha = (1f - p) * 0.24f
+                    drawCircle(
+                        color = primary.copy(alpha = alpha),
+                        radius = maxInnerRadius * (0.28f + 0.72f * p)
+                    )
+                    drawCircle(
+                        color = primary.copy(alpha = (1f - p) * 0.40f),
+                        radius = maxInnerRadius * (0.35f + 0.65f * p),
+                        style = Stroke(width = (2.dp.toPx() * (1f - p)).coerceAtLeast(0.5f))
+                    )
+                }
+
+                drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
+                drawArc(
+                    primary, -90f, 360f * fraction.coerceIn(0f, 1f), false,
+                    Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round)
                 )
-                Text(
-                    text = stringResource(R.string.athkar_count_of, countState.ringTarget),
-                    fontFamily = MainFont,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (countState.isComplete) {
+                    Icon(Icons.Filled.Check, contentDescription = null, tint = primary, modifier = Modifier.size(34.dp))
+                } else {
+                    Text(
+                        text = String.format(locale, "%d", countState.count),
+                        fontFamily = MainFont,
+                        fontSize = 32.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.athkar_count_of, countState.ringTarget),
+                        fontFamily = MainFont,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
@@ -822,6 +893,3 @@ private fun HadithField(label: Int, value: String?) {
         Text(value, style = ContentText, fontFamily = MainFont, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
     }
 }
-
-/** Swallows taps so they don't reach the page's "tap anywhere to count". */
-private fun Modifier.consumeTaps(): Modifier = pointerInput(Unit) { detectTapGestures { } }

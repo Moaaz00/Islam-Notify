@@ -25,7 +25,7 @@
     <string name="athkar_previous">Previous</string>
     <string name="athkar_next">Next</string>
     <string name="athkar_count_of">of %1$d</string>
-    <string name="athkar_hint_tap">Tap anywhere to count · swipe to move</string>
+    <string name="athkar_hint_tap">Tap the counter to count · swipe to move</string>
     <string name="athkar_hint_reset">Long-press the counter to reset</string>
     <string name="athkar_hint_continue">Tap to continue to %1$d</string>
     <string name="athkar_level_reached">You completed %1$d: %2$s</string>

@@ -28,7 +28,7 @@
     <string name="athkar_previous">السابق</string>
     <string name="athkar_next">التالي</string>
     <string name="athkar_count_of">من %1$d</string>
-    <string name="athkar_hint_tap">اضغط في أي مكان للعدّ · اسحب للتنقل</string>
+    <string name="athkar_hint_tap">اضغط على العدّاد للعدّ · اسحب للتنقل</string>
     <string name="athkar_hint_reset">اضغط مطوّلًا على العدّاد للتصفير</string>
     <string name="athkar_hint_continue">اضغط للمواصلة إلى %1$d</string>
     <string name="athkar_level_reached">أتممت %1$d: %2$s</string>

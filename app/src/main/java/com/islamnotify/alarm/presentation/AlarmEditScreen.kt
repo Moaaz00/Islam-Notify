@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -46,7 +49,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.rememberTimePickerState
@@ -64,18 +66,25 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.islamnotify.R
 import com.islamnotify.alarm.domain.AlarmDefaults
 import com.islamnotify.alarm.domain.AlarmKind
+import com.islamnotify.common.presentation.TimeKeyboardInput
 import com.islamnotify.main.presentation.MainFont
 import com.islamnotify.settings.presentation.SettingsDialogs.SingleSelectDialog
 import java.time.ZonedDateTime
@@ -89,6 +98,12 @@ import java.time.temporal.ChronoUnit
 fun AlarmEditRoute(onClose: () -> Unit, viewModel: AlarmEditViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun clearInputFocus() {
+        focusManager.clearFocus()
+        keyboard?.hide()
+    }
     var showDiscard by rememberSaveable { mutableStateOf(false) }
     var showPrayerPicker by rememberSaveable { mutableStateOf(false) }
     var showSoundPicker by rememberSaveable { mutableStateOf(false) }
@@ -125,6 +140,7 @@ fun AlarmEditRoute(onClose: () -> Unit, viewModel: AlarmEditViewModel = hiltView
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .pointerInput(Unit) { detectTapGestures(onTap = { clearInputFocus() }) }
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
@@ -134,7 +150,7 @@ fun AlarmEditRoute(onClose: () -> Unit, viewModel: AlarmEditViewModel = hiltView
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = ::close) {
+            IconButton(onClick = { clearInputFocus(); close() }) {
                 Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.alarm_close))
             }
             Text(
@@ -148,7 +164,7 @@ fun AlarmEditRoute(onClose: () -> Unit, viewModel: AlarmEditViewModel = hiltView
             )
             TextButton(
                 enabled = state.loaded && !state.saving,
-                onClick = viewModel::save
+                onClick = { clearInputFocus(); viewModel.save() }
             ) {
                 Text(stringResource(R.string.alarm_save), fontFamily = MainFont, fontWeight = FontWeight.Bold)
             }
@@ -176,28 +192,47 @@ fun AlarmEditRoute(onClose: () -> Unit, viewModel: AlarmEditViewModel = hiltView
                     hour = state.draft.hour,
                     minute = state.draft.minute,
                     preview = state.preview,
-                    onTime = viewModel::setTime
+                    onTime = viewModel::setTime,
+                    onClearFocus = ::clearInputFocus
                 )
             }
 
             SectionLabel(stringResource(R.string.alarm_section_repeat), Modifier.padding(top = 16.dp))
             Card {
-                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     AlarmDays.ordered(context).forEach { day ->
                         val on = day in state.draft.repeatDays
+                        val chipShape = RoundedCornerShape(10.dp)
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
-                                .background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape)
-                                .border(1.dp, if (on) Color.Transparent else MaterialTheme.colorScheme.outline, CircleShape)
-                                .toggleable(value = on, role = Role.Checkbox) { viewModel.toggleDay(day) }
+                                .weight(1f)
+                                .height(38.dp)
+                                .clip(chipShape)
+                                .background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent, chipShape)
+                                .border(1.dp, if (on) Color.Transparent else MaterialTheme.colorScheme.outline, chipShape)
+                                .toggleable(value = on, role = Role.Checkbox) {
+                                    clearInputFocus()
+                                    viewModel.toggleDay(day)
+                                }
                                 .semantics { contentDescription = AlarmDays.full(context, day) },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                AlarmDays.initial(context, day),
-                                modifier = Modifier.clearAndSetSemantics {}, // the circle says the full name
-                                fontSize = 13.sp,
+                                AlarmDays.short(context, day),
+                                modifier = Modifier
+                                    .clearAndSetSemantics {} // the chip says the full name
+                                    .padding(horizontal = 2.dp),
+                                fontFamily = MainFont,
+                                fontSize = 11.sp,
+                                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Clip,
                                 color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -220,24 +255,29 @@ fun AlarmEditRoute(onClose: () -> Unit, viewModel: AlarmEditViewModel = hiltView
                     icon = R.drawable.ic_sounds_loud,
                     title = stringResource(R.string.alarm_sound),
                     value = rememberSoundName(state.draft.sound),
-                    onClick = { showSoundPicker = true }
+                    onClick = { clearInputFocus(); showSoundPicker = true }
                 )
                 Divider()
-                SwitchRow(R.drawable.ic_alarm_vibrate, stringResource(R.string.alarm_vibrate), null, state.draft.vibrate, viewModel::setVibrate)
+                SwitchRow(R.drawable.ic_alarm_vibrate, stringResource(R.string.alarm_vibrate), null, state.draft.vibrate) {
+                    clearInputFocus()
+                    viewModel.setVibrate(it)
+                }
                 Divider()
                 SwitchRow(
                     R.drawable.ic_volume_full,
                     stringResource(R.string.alarm_gentle_start),
                     stringResource(R.string.alarm_gentle_start_desc),
-                    state.draft.gentleStart,
-                    viewModel::setGentleStart
-                )
+                    state.draft.gentleStart
+                ) {
+                    clearInputFocus()
+                    viewModel.setGentleStart(it)
+                }
                 Divider()
                 OptionRow(
                     icon = R.drawable.ic_hourglass,
                     title = stringResource(R.string.alarm_snoozes_allowed),
                     value = snoozesLabel(state.draft.maxSnoozes),
-                    onClick = { showSnoozePicker = true }
+                    onClick = { clearInputFocus(); showSnoozePicker = true }
                 )
                 Divider()
                 var nameText by rememberSaveable(state.loaded) { mutableStateOf(state.draft.name) }
@@ -248,6 +288,8 @@ fun AlarmEditRoute(onClose: () -> Unit, viewModel: AlarmEditViewModel = hiltView
                         viewModel.setName(it)
                     },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { clearInputFocus() }),
                     label = { Text(stringResource(R.string.alarm_name), fontFamily = MainFont) },
                     placeholder = {
                         Text(
@@ -502,15 +544,16 @@ private fun StepperButton(iconRes: Int, label: String, enabled: Boolean, onStep:
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FixedTimeCard(hour: Int, minute: Int, preview: ZonedDateTime?, onTime: (Int, Int) -> Unit) {
+private fun FixedTimeCard(
+    hour: Int,
+    minute: Int,
+    preview: ZonedDateTime?,
+    onTime: (Int, Int) -> Unit,
+    onClearFocus: () -> Unit
+) {
     val context = LocalContext.current
-    val pickerState = rememberTimePickerState(
-        initialHour = hour,
-        initialMinute = minute,
-        is24Hour = DateFormat.is24HourFormat(context)
-    )
+    val is24Hour = DateFormat.is24HourFormat(context)
     var dial by remember { mutableStateOf(false) }
-    LaunchedEffect(pickerState.hour, pickerState.minute) { onTime(pickerState.hour, pickerState.minute) }
 
     Card(Modifier.padding(top = 8.dp)) {
         Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -528,9 +571,28 @@ private fun FixedTimeCard(hour: Int, minute: Int, preview: ZonedDateTime?, onTim
                 timeSelectorUnselectedContainerColor = MaterialTheme.colorScheme.background,
                 timeSelectorUnselectedContentColor = MaterialTheme.colorScheme.onSurface
             )
-            if (dial) TimePicker(state = pickerState, colors = colors) else TimeInput(state = pickerState, colors = colors)
+            if (dial) {
+                val pickerState = rememberTimePickerState(
+                    initialHour = hour,
+                    initialMinute = minute,
+                    is24Hour = is24Hour
+                )
+                LaunchedEffect(pickerState.hour, pickerState.minute) {
+                    onTime(pickerState.hour, pickerState.minute)
+                }
+                TimePicker(state = pickerState, colors = colors)
+            } else {
+                TimeKeyboardInput(
+                    hour24 = hour,
+                    minute = minute,
+                    is24Hour = is24Hour,
+                    onTime = onTime,
+                    onDone = onClearFocus
+                )
+            }
+            Spacer(Modifier.height(6.dp))
             Text(ringsLabel(preview), fontFamily = MainFont, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(onClick = { dial = !dial }) {
+            TextButton(onClick = { onClearFocus(); dial = !dial }) {
                 Text(
                     stringResource(if (dial) R.string.alarm_time_keyboard else R.string.alarm_time_dial),
                     fontFamily = MainFont

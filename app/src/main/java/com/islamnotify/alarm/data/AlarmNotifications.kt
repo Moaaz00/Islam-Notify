@@ -99,13 +99,25 @@ class AlarmNotifications @Inject constructor(
 
     // ---------------------------------------------------------------- ringing
 
-    /** Shown the instant the service starts, before the alarm is loaded. */
-    fun provisionalRinging(): Notification = ringingBuilder(
-        title = localized().getString(R.string.alarm_default_title),
-        text = null
-    ).build()
+    /**
+     * Minimal placeholder passed to startForeground the instant the service starts, before the
+     * alarm row is loaded. Omits fullScreenIntent and onlyAlertOnce so it never steals the
+     * heads-up / full-screen alert from the real notification that replaces it milliseconds later,
+     * and still carries a Stop action as a safety net.
+     */
+    fun provisionalRinging(): Notification {
+        val ctx = localized()
+        return ringingBuilder(
+            title = ctx.getString(R.string.alarm_default_title),
+            text = null,
+            fullScreen = false,
+            onlyAlertOnce = false
+        )
+            .addAction(0, ctx.getString(R.string.alarm_stop), serviceAction(AlarmRingingService.ACTION_STOP))
+            .build()
+    }
 
-    fun ringing(state: AlarmRingingSession.State): Notification {
+    fun ringing(state: AlarmRingingSession.State, onlyAlertOnce: Boolean = true): Notification {
         val ctx = localized()
         val now = ZonedDateTime.now()
         val title = ctx.getString(
@@ -118,7 +130,7 @@ class AlarmNotifications @Inject constructor(
             state.info != null -> AlarmText.infoLine(ctx, state.info, now)
             else -> state.alarms.firstOrNull()?.let { AlarmText.rule(ctx, it) }
         }
-        val builder = ringingBuilder(title, text)
+        val builder = ringingBuilder(title, text, fullScreen = true, onlyAlertOnce = onlyAlertOnce)
         if (state.canSnooze) {
             builder.addAction(
                 0,
@@ -130,9 +142,14 @@ class AlarmNotifications @Inject constructor(
         return builder.build()
     }
 
-    private fun ringingBuilder(title: String, text: String?): NotificationCompat.Builder {
+    private fun ringingBuilder(
+        title: String,
+        text: String?,
+        fullScreen: Boolean,
+        onlyAlertOnce: Boolean
+    ): NotificationCompat.Builder {
         val screen = ringingScreenIntent()
-        return NotificationCompat.Builder(context, RING_CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, RING_CHANNEL_ID)
             .setSmallIcon(R.drawable.notification_icon)
             .setColor(ContextCompat.getColor(context, R.color.light_green))
             .setContentTitle(title)
@@ -140,14 +157,16 @@ class AlarmNotifications @Inject constructor(
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setOngoing(true)
             .setAutoCancel(false)
-            .setOnlyAlertOnce(true)
+            .setOnlyAlertOnce(onlyAlertOnce)
             // No setSilent() and no group: either makes Android treat it as a silent group child,
             // which suppresses the heads-up and the full-screen intent. The channel is already
             // silent and without vibration (the service plays the sound and vibrates itself).
             .setContentIntent(screen)
-            .setFullScreenIntent(screen, true)
+        if (fullScreen) builder.setFullScreenIntent(screen, true)
+        return builder
     }
 
     /**

@@ -395,32 +395,53 @@ private fun AlarmCard(
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun DaysRow(days: Set<java.time.DayOfWeek>, alpha: Float) {
     val context = LocalContext.current
+    if (days.size == java.time.DayOfWeek.entries.size) {
+        Text(
+            text = stringResource(R.string.alarm_every_day),
+            fontSize = 12.sp,
+            fontFamily = MainFont,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
+            modifier = Modifier.padding(top = 4.dp)
+        )
+        return
+    }
+    val orderedSelected = AlarmDays.ordered(context).filter { it in days }
     val description = stringResource(
         R.string.alarm_days_description,
-        AlarmDays.ordered(context).filter { it in days }.joinToString(", ") { AlarmDays.full(context, it) }
+        orderedSelected.joinToString(", ") { AlarmDays.full(context, it) }
     )
-    Row(
+    FlowRow(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier
             .padding(top = 6.dp)
             .clearAndSetSemantics { contentDescription = description }
     ) {
-        AlarmDays.ordered(context).forEach { day ->
-            val on = day in days
+        orderedSelected.forEach { day ->
             Box(
                 modifier = Modifier
-                    .size(20.dp)
-                    .background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = alpha) else Color.Transparent, CircleShape)
-                    .border(1.dp, if (on) Color.Transparent else MaterialTheme.colorScheme.outline, CircleShape),
+                    .background(
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f * alpha),
+                        RoundedCornerShape(6.dp)
+                    )
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.28f * alpha),
+                        RoundedCornerShape(6.dp)
+                    )
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = AlarmDays.initial(context, day),
-                    fontSize = 9.sp,
-                    color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                    text = AlarmDays.short(context, day),
+                    fontFamily = MainFont,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = alpha),
+                    maxLines = 1
                 )
             }
         }

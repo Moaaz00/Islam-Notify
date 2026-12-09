@@ -4,8 +4,8 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -14,9 +14,9 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -37,19 +37,16 @@ import com.islamnotify.main.presentation.MainFont
 enum class BottomTab(
     val route: Any,
     @param:StringRes val label: Int,
-    @param:DrawableRes val iconRes: Int?,
+    @param:DrawableRes val iconRes: Int,
     val readyForRelease: Boolean
 ) {
     HOME(Screen.Main, R.string.tab_home, R.drawable.ic_drawer_mosque, readyForRelease = true),
     ALARMS(Screen.Alarms, R.string.tab_alarms, R.drawable.ic_drawer_clock, readyForRelease = true),
-    // Debug-only until the user approves releasing the calendar.
-    CALENDAR(Screen.Calendar, R.string.tab_calendar, R.drawable.ic_drawer_calendar, readyForRelease = false),
-    // Debug-only until the user approves releasing the athkar.
-    ATHKAR(Screen.Athkar, R.string.tab_athkar, R.drawable.ic_athkar_tab, readyForRelease = false);
+    CALENDAR(Screen.Calendar, R.string.tab_calendar, R.drawable.ic_drawer_calendar, readyForRelease = true),
+    ATHKAR(Screen.Athkar, R.string.tab_athkar, R.drawable.ic_athkar_tab, readyForRelease = true);
 
     @Composable
-    fun painter(): Painter =
-        iconRes?.let { painterResource(it) } ?: rememberVectorPainter(Icons.Filled.Favorite)
+    fun painter(): Painter = painterResource(iconRes)
 
     companion object {
         /** Tabs shown in this build: unfinished ones only in debuggable builds. */
@@ -70,21 +67,27 @@ fun AppBottomBar(
     currentDestination: NavDestination?,
     onTabSelected: (BottomTab) -> Unit
 ) {
-    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-        tabs.forEach { tab ->
-            NavigationBarItem(
-                selected = currentDestination.isOnTab(tab),
-                onClick = { onTabSelected(tab) },
-                icon = { Icon(painter = tab.painter(), contentDescription = null) },
-                label = { Text(stringResource(tab.label), fontFamily = MainFont) },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+    Column {
+        HorizontalDivider(
+            thickness = 1.dp,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
+        )
+        NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+            tabs.forEach { tab ->
+                NavigationBarItem(
+                    selected = currentDestination.isOnTab(tab),
+                    onClick = { onTabSelected(tab) },
+                    icon = { Icon(painter = tab.painter(), contentDescription = null) },
+                    label = { Text(stringResource(tab.label), fontFamily = MainFont) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                        indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 )
-            )
+            }
         }
     }
 }
