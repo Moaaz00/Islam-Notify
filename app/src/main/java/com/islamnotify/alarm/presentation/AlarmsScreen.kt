@@ -82,6 +82,7 @@ fun AlarmsRoute(
     onAdd: (AlarmKind, AlarmPreset?) -> Unit = { _, _ -> },
     onEdit: (Long) -> Unit = {},
     onOpenHome: () -> Unit = {},
+    onOpenLocation: () -> Unit = {},
     viewModel: AlarmsViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
@@ -152,7 +153,7 @@ fun AlarmsRoute(
                     )
                     StatusCardHost(
                         surface = StatusSurface.ALARMS_TAB,
-                        onOpenLocation = onOpenHome,
+                        onOpenLocation = onOpenLocation,
                         spacing = PaddingValues(top = 8.dp)
                     )
                 }

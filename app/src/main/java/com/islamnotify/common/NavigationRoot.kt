@@ -145,6 +145,10 @@ fun NavigationRoot(
         }
     }
 
+    // The app's location settings, from Settings and from the warning cards. The location screen
+    // doesn't exist yet: until it does, Home (where the location is found and permission asked).
+    val openLocationSettings: () -> Unit = { navController.navigateToTab(BottomTab.HOME) }
+
     // Deep links (notification taps, the system's "next alarm"), opened once the graph exists.
     val pending by pendingRoute.collectAsState()
     LaunchedEffect(pending, graphReady) {
@@ -298,6 +302,12 @@ fun NavigationRoot(
                         is SettingsEvent.OnToggleIqamaSounds -> {
                             viewModel.onToggleIqamaSound(event.enabled)
                         }
+
+                        is SettingsEvent.OnTogglePlayWhileSilent -> {
+                            viewModel.onTogglePlayWhileSilent(event.enabled)
+                        }
+
+                        is SettingsEvent.OnClickLocation -> openLocationSettings()
 
                         is SettingsEvent.OnClickAzanSoundPicker -> {
                             navController.navigate(AzanSoundPickerDialog)
@@ -557,7 +567,8 @@ fun NavigationRoot(
                     navController.navigate(Screen.AlarmEdit(kind = kind.name, preset = preset?.name))
                 },
                 onEdit = { id -> navController.navigate(Screen.AlarmEdit(id = id)) },
-                onOpenHome = { navController.navigateToTab(BottomTab.HOME) }
+                onOpenHome = { navController.navigateToTab(BottomTab.HOME) },
+                onOpenLocation = openLocationSettings
             )
         }
         composable<Screen.AlarmEdit> {

@@ -15,6 +15,8 @@ data class SettingsUiState(
     val currentHijriOffset: Int = 0,
     val isAzanSoundEnabled: Boolean = true,
     val isIqamaSoundEnabled: Boolean = true,
+    /** Sounds play (at the alarm volume) even when the phone is on silent or vibrate. */
+    val isPlayWhileSilent: Boolean = false,
     val azanSoundName: String = String(),
     val iqamaSoundName: String = String(),
     val notifySoundName: String = String(),

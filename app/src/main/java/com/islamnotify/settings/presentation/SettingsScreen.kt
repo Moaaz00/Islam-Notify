@@ -27,15 +27,15 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.islamnotify.R
 import com.islamnotify.athkar.presentation.settings.AthkarSettingsSection
 import com.islamnotify.common.AppUtils.getLocalizedContext
 import com.islamnotify.ui.theme.ExtendedTheme
 import com.islamnotify.intro.presentation.DeniedPermissionDialog
 import com.islamnotify.intro.presentation.NotificationPermissionTextProvider
+import com.islamnotify.warnings.domain.StatusSurface
+import com.islamnotify.warnings.presentation.LocationSettingsSection
+import com.islamnotify.warnings.presentation.StatusCardHost
 
 // 1. TYPOGRAPHY SYSTEM
 // Centralizing fonts ensures consistency across the whole app
@@ -58,24 +58,6 @@ fun MasterSettingsScreen(
     ) { granted ->
         onEvent(SettingsEvent.OnMarkNotificationPermRequested)
         if (granted) onEvent(SettingsEvent.OnToggleNotification(true))
-    }
-
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME &&
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-            ) {
-                val granted = ContextCompat.checkSelfPermission(
-                    context, Manifest.permission.POST_NOTIFICATIONS
-                ) == PackageManager.PERMISSION_GRANTED
-                if (!granted && settingsUiState.value.isNotificationEnabled) {
-                    onEvent(SettingsEvent.OnToggleNotification(false))
-                }
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     if (showNotificationPermDialog) {
@@ -136,6 +118,18 @@ fun MasterSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(24.dp) // Standard gap between sections
         ) {
             item {
+                // The status card shares the first item, so having no card leaves no gap. The
+                // always-on switch stays as the user set it: blocked notifications show here.
+                Column {
+                    StatusCardHost(
+                        surface = StatusSurface.SETTINGS,
+                        onOpenLocation = { onEvent(SettingsEvent.OnClickLocation) }
+                    )
+                    LocationSettingsSection(onOpen = { onEvent(SettingsEvent.OnClickLocation) })
+                }
+            }
+
+            item {
                 SettingsSection(title = stringResource(R.string.settings_calculation_header_title)) {
                     SettingsToggleItem(
                         title = stringResource(R.string.settings_auto_calculation_title),
@@ -184,6 +178,12 @@ fun MasterSettingsScreen(
                         subtitle = stringResource(R.string.settings_enable_iqama_sound_subtitle),
                         isChecked = settingsUiState.value.isIqamaSoundEnabled,
                         onCheckedChange = { onEvent(SettingsEvent.OnToggleIqamaSounds(it)) }
+                    )
+                    SettingsToggleItem(
+                        title = stringResource(R.string.warnings_settings_play_silent),
+                        subtitle = stringResource(R.string.warnings_settings_play_silent_subtitle),
+                        isChecked = settingsUiState.value.isPlayWhileSilent,
+                        onCheckedChange = { onEvent(SettingsEvent.OnTogglePlayWhileSilent(it)) }
                     )
                     SettingsNavigationItem(
                         title = stringResource(R.string.settings_azan_sound_title),
