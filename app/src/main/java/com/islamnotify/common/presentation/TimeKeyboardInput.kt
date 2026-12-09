@@ -75,6 +75,35 @@ fun TimeKeyboardInput(
         else -> if (dispHour == 12) 0 else dispHour.coerceIn(1, 11)
     }
 
+    fun extractAllDigits(raw: String): String = buildString {
+        for (ch in raw) {
+            if (ch in '0'..'9') {
+                append(ch)
+            } else if (ch.isDigit()) {
+                val n = Character.getNumericValue(ch)
+                if (n in 0..9) append(('0'.code + n).toChar())
+            }
+        }
+    }
+
+    /**
+     * Accepts 0..2 digits up to [max]. If the user types a 3rd digit (e.g. cursor was at the end
+     * of "04" and they pressed '5'), shifts to the trailing digits ("45" > 12 -> "5") so typing
+     * always works without forcing Backspace first.
+     */
+    fun acceptDigits(raw: String, max: Int): String? {
+        val all = extractAllDigits(raw)
+        if (all.isEmpty()) return ""
+        if (all.length <= 2) {
+            val v = all.toIntOrNull() ?: return null
+            return if (v <= max) all else null
+        }
+        val tail2 = all.takeLast(2)
+        if ((tail2.toIntOrNull() ?: Int.MAX_VALUE) <= max) return tail2
+        val tail1 = all.takeLast(1)
+        return if ((tail1.toIntOrNull() ?: Int.MAX_VALUE) <= max) tail1 else null
+    }
+
     var isPm by remember(hour24) { mutableStateOf(hour24 >= 12) }
     var hourFocused by remember { mutableStateOf(false) }
     var minuteFocused by remember { mutableStateOf(false) }
@@ -89,16 +118,41 @@ fun TimeKeyboardInput(
     LaunchedEffect(minute) {
         if (!minuteFocused) minuteField = TextFieldValue(formatTwo(minute))
     }
+    // Select all digits on the frame after focus arrives so pointer-up cursor placement doesn't undo it.
+    LaunchedEffect(hourFocused) {
+        if (hourFocused) hourField = hourField.copy(selection = TextRange(0, hourField.text.length))
+    }
+    LaunchedEffect(minuteFocused) {
+        if (minuteFocused) minuteField = minuteField.copy(selection = TextRange(0, minuteField.text.length))
+    }
 
-    fun commitFields() {
+    fun resolvedHour24(pm: Boolean = isPm): Int {
         val parsedHour = hourField.text.toIntOrNull()
-        val finalHour24 = if (parsedHour != null) {
+        return if (parsedHour != null) {
             val clamped = if (is24Hour) parsedHour.coerceIn(0, 23) else parsedHour.coerceIn(1, 12)
-            to24(clamped, isPm)
+            to24(clamped, pm)
         } else {
-            hour24
+            to24(displayHour(hour24), pm)
         }
-        val parsedMinute = minuteField.text.toIntOrNull()?.coerceIn(0, 59) ?: minute
+    }
+
+    fun resolvedMinute(): Int = minuteField.text.toIntOrNull()?.coerceIn(0, 59) ?: minute
+
+    fun commitHour() {
+        val finalHour24 = resolvedHour24()
+        hourField = TextFieldValue(formatTwo(displayHour(finalHour24)))
+        onTime(finalHour24, resolvedMinute())
+    }
+
+    fun commitMinute() {
+        val parsedMinute = resolvedMinute()
+        minuteField = TextFieldValue(formatTwo(parsedMinute))
+        onTime(resolvedHour24(), parsedMinute)
+    }
+
+    fun commitBoth() {
+        val finalHour24 = resolvedHour24()
+        val parsedMinute = resolvedMinute()
         hourField = TextFieldValue(formatTwo(displayHour(finalHour24)))
         minuteField = TextFieldValue(formatTwo(parsedMinute))
         onTime(finalHour24, parsedMinute)
@@ -131,13 +185,17 @@ fun TimeKeyboardInput(
                 OutlinedTextField(
                     value = hourField,
                     onValueChange = { next ->
-                        val digits = next.text.filter(Char::isDigit).take(2)
-                        val v = digits.toIntOrNull()
                         val maxH = if (is24Hour) 23 else 12
-                        if (digits.isEmpty() || (v != null && v <= maxH)) {
-                            hourField = next.copy(text = digits, selection = TextRange(digits.length))
+                        val digits = acceptDigits(next.text, maxH) ?: return@OutlinedTextField
+                        val textChanged = digits != hourField.text
+                        val v = digits.toIntOrNull()
+                        hourField = next.copy(
+                            text = digits,
+                            selection = if (textChanged) TextRange(digits.length) else next.selection
+                        )
+                        if (textChanged) {
                             if (v != null && (is24Hour || v >= 1)) {
-                                onTime(to24(v, isPm), minute)
+                                onTime(to24(v, isPm), resolvedMinute())
                             }
                             if (digits.length == 2 && v != null && (is24Hour || v in 1..12)) {
                                 minuteFocus.requestFocus()
@@ -154,17 +212,14 @@ fun TimeKeyboardInput(
                     ),
                     keyboardActions = KeyboardActions(
                         onNext = { minuteFocus.requestFocus() },
-                        onDone = { commitFields(); onDone() }
+                        onDone = { commitBoth(); onDone() }
                     ),
                     modifier = Modifier
                         .width(86.dp)
                         .onFocusChanged { state ->
+                            val wasFocused = hourFocused
                             hourFocused = state.isFocused
-                            if (state.isFocused) {
-                                hourField = hourField.copy(selection = TextRange(0, hourField.text.length))
-                            } else {
-                                commitFields()
-                            }
+                            if (!state.isFocused && wasFocused) commitHour()
                         }
                 )
                 Text(
@@ -189,12 +244,14 @@ fun TimeKeyboardInput(
                 OutlinedTextField(
                     value = minuteField,
                     onValueChange = { next ->
-                        val digits = next.text.filter(Char::isDigit).take(2)
+                        val digits = acceptDigits(next.text, 59) ?: return@OutlinedTextField
+                        val textChanged = digits != minuteField.text
                         val v = digits.toIntOrNull()
-                        if (digits.isEmpty() || (v != null && v <= 59)) {
-                            minuteField = next.copy(text = digits, selection = TextRange(digits.length))
-                            if (v != null) onTime(hour24, v)
-                        }
+                        minuteField = next.copy(
+                            text = digits,
+                            selection = if (textChanged) TextRange(digits.length) else next.selection
+                        )
+                        if (textChanged && v != null) onTime(resolvedHour24(), v)
                     },
                     singleLine = true,
                     textStyle = digitStyle,
@@ -205,18 +262,15 @@ fun TimeKeyboardInput(
                         imeAction = ImeAction.Done
                     ),
                     keyboardActions = KeyboardActions(
-                        onDone = { commitFields(); onDone() }
+                        onDone = { commitBoth(); onDone() }
                     ),
                     modifier = Modifier
                         .width(86.dp)
                         .focusRequester(minuteFocus)
                         .onFocusChanged { state ->
+                            val wasFocused = minuteFocused
                             minuteFocused = state.isFocused
-                            if (state.isFocused) {
-                                minuteField = minuteField.copy(selection = TextRange(0, minuteField.text.length))
-                            } else {
-                                commitFields()
-                            }
+                            if (!state.isFocused && wasFocused) commitMinute()
                         }
                 )
                 Text(
@@ -243,9 +297,13 @@ fun TimeKeyboardInput(
                         selected = !isPm,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         onClick = {
-                            onDone()
                             isPm = false
-                            onTime(to24(displayHour(hour24), isPm = false), minute)
+                            val h = resolvedHour24(pm = false)
+                            val m = resolvedMinute()
+                            hourField = TextFieldValue(formatTwo(displayHour(h)))
+                            minuteField = TextFieldValue(formatTwo(m))
+                            onTime(h, m)
+                            onDone()
                         }
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
@@ -254,9 +312,13 @@ fun TimeKeyboardInput(
                         selected = isPm,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         onClick = {
-                            onDone()
                             isPm = true
-                            onTime(to24(displayHour(hour24), isPm = true), minute)
+                            val h = resolvedHour24(pm = true)
+                            val m = resolvedMinute()
+                            hourField = TextFieldValue(formatTwo(displayHour(h)))
+                            minuteField = TextFieldValue(formatTwo(m))
+                            onTime(h, m)
+                            onDone()
                         }
                     )
                 }
