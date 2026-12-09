@@ -1,5 +1,6 @@
 package com.islamnotify.warnings.domain
 
+import com.islamnotify.location.domain.model.LocationMode
 import com.islamnotify.warnings.domain.StatusProblem.AlarmVolumeOff
 import com.islamnotify.warnings.domain.StatusProblem.AlarmsCantRing
 import com.islamnotify.warnings.domain.StatusProblem.AlarmsNeedLocation
@@ -53,10 +54,12 @@ object StatusRules {
         // Android 13+ holds USE_EXACT_ALARM, which the user can't revoke.
         val exactOff = sdk in 31..32 && !device.canScheduleExactAlarms
         val fullScreenOff = sdk >= 34 && !device.canUseFullScreenIntent
-        val location = inputs.automaticLocation
-        val locationNotUpdating = location
-            ?.takeIf { it.accessProblem && now - it.updatedAt > LOCATION_STALE_MS }
-            ?.let { LocationNotUpdating(it.updatedAt, it.placeName) }
+        // A chosen city never updates by itself, so only automatic mode can be "not updating".
+        val stuckLocation = inputs.location
+            ?.takeIf { it.mode == LocationMode.AUTOMATIC && inputs.locationAccessProblem }
+        val locationNotUpdating = stuckLocation
+            ?.takeIf { now - it.updatedAt > LOCATION_STALE_MS }
+            ?.let { LocationNotUpdating(it) }
 
         val home = sorted(
             NotificationsOff.takeIf { notificationsOff },
@@ -72,7 +75,7 @@ object StatusRules {
             AlarmsCantRing.takeIf { blocked || device.alarmChannelBlocked },
             AlarmVolumeOff.takeIf { device.alarmVolume == 0 },
             ExactTimingOff.takeIf { exactOff },
-            AlarmsNeedLocation.takeIf { features.prayerAlarms && !inputs.hasLocation },
+            AlarmsNeedLocation.takeIf { features.prayerAlarms && inputs.location == null },
             FullScreenOff.takeIf { fullScreenOff }
         )
 
@@ -82,7 +85,7 @@ object StatusRules {
 
         val recheckAt = listOfNotNull(
             // When a location that can't update becomes a day old.
-            location?.takeIf { it.accessProblem && locationNotUpdating == null }
+            stuckLocation?.takeIf { locationNotUpdating == null }
                 ?.let { it.updatedAt + LOCATION_STALE_MS + 1 },
             // When the battery episode ends.
             measured?.takeIf { battery is BatteryDelays.Measured }?.let { it.lastDelayAt + BATTERY_CLEAR_MS },

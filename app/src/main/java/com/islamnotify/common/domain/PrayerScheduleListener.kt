@@ -25,6 +25,12 @@ interface PrayerScheduleListener {
         PRAYER_INPUTS_CHANGED,
 
         /**
+         * Android 12/12L: the user allowed exact alarms. What was planned while they were off was
+         * registered inexactly (it may fire minutes late), so register it again.
+         */
+        EXACT_ALARMS_ALLOWED,
+
+        /**
          * The app's process started (any start: launcher, a notification, a broadcast, after a
          * force stop). Fired once per process, and only when the user has unlocked the phone since
          * it booted. Repairs registrations the system dropped (e.g. a force stop clears all

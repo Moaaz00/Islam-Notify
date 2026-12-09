@@ -5,9 +5,10 @@ import android.util.Log
 import com.islamnotify.alarm.domain.AlarmKind
 import com.islamnotify.alarm.domain.AlarmRepository
 import com.islamnotify.athkar.data.AthkarDataStore
-import com.islamnotify.common.data.PrayerInputsReader
 import com.islamnotify.common.domain.CrashReporter
 import com.islamnotify.events.domain.EventsWork
+import com.islamnotify.location.domain.LocationRepository
+import com.islamnotify.location.domain.model.SavedLocation
 import com.islamnotify.notification.domain.NotificationWork
 import com.islamnotify.sounds.domain.SoundsWork
 import com.islamnotify.warnings.domain.AlertFeatures
@@ -54,7 +55,7 @@ class StatusMonitorImpl @Inject constructor(
     eventsWork: EventsWork,
     athkarDataStore: AthkarDataStore,
     alarmRepository: AlarmRepository,
-    prayerInputsReader: PrayerInputsReader
+    locationRepository: LocationRepository
 ) : StatusMonitor {
 
     private val scope = CoroutineScope(
@@ -91,13 +92,16 @@ class StatusMonitorImpl @Inject constructor(
         )
     }.distinctUntilChanged()
 
-    private val hasLocation: Flow<Boolean> = prayerInputsReader.changes()
-        .map { it != null }
-        .distinctUntilChanged()
+    /** Access (permission, location switch) is read again on every refresh and location change. */
+    private val location: Flow<LocationState> = combine(
+        locationRepository.observeSavedLocation(), refreshes
+    ) { saved, _ ->
+        LocationState(saved, accessProblem = locationRepository.accessProblem() != null)
+    }.distinctUntilChanged()
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val report: Flow<StatusReport> = combine(
-        device, features, hasLocation, hideStore.hidden, ::Snapshot
+        device, features, location, hideStore.hidden, ::Snapshot
     ).transformLatest { snapshot ->
         while (true) {
             val report = StatusRules.evaluate(snapshot.inputs(System.currentTimeMillis()))
@@ -121,7 +125,12 @@ class StatusMonitorImpl @Inject constructor(
 
     override suspend fun dismiss(problem: StatusProblem) {
         val duration = StatusRules.hideDurationMs(problem) ?: return
-        hideStore.hide(problem.key, System.currentTimeMillis() + duration)
+        try {
+            hideStore.hide(problem.key, System.currentTimeMillis() + duration)
+        } catch (e: IOException) {
+            // The card just stays; tapping "×" again retries.
+            crashReporter.recordNonFatal(e)
+        }
     }
 
     private suspend fun forgetHides(keys: Set<String>) {
@@ -150,11 +159,13 @@ class StatusMonitorImpl @Inject constructor(
         }
     }
 
+    private data class LocationState(val saved: SavedLocation?, val accessProblem: Boolean)
+
     /** The latest value of every input except the time. */
     private data class Snapshot(
         val device: DeviceStatus,
         val features: FeatureState,
-        val hasLocation: Boolean,
+        val location: LocationState,
         val hidden: Map<String, Long>
     ) {
         fun inputs(now: Long) = StatusInputs(
@@ -162,9 +173,8 @@ class StatusMonitorImpl @Inject constructor(
             sdkInt = Build.VERSION.SDK_INT,
             device = device,
             features = features,
-            hasLocation = hasLocation,
-            // Location mode and update time come from the location feature's saved location.
-            automaticLocation = null,
+            location = location.saved,
+            locationAccessProblem = location.accessProblem,
             // Battery episodes come from the delivery log.
             measuredDelays = null,
             homeHidden = hidden

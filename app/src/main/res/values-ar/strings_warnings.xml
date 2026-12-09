@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="warnings_action_allow">سماح</string>
+    <string name="warnings_action_fix">إصلاح</string>
+    <string name="warnings_action_raise">رفع الصوت</string>
+    <string name="warnings_action_set">تحديد</string>
+    <string name="warnings_close">إغلاق</string>
+
+    <string name="warnings_notifications_off_title">الإشعارات متوقفة</string>
+    <string name="warnings_notifications_off_text">لا يمكن إظهار الأذان والتذكيرات.</string>
+    <string name="warnings_alarms_cant_ring_title">لا يمكن للمنبّهات أن ترنّ</string>
+    <string name="warnings_alarms_cant_ring_text">إشعاراتها متوقفة.</string>
+
+    <string name="warnings_alarm_volume_title">صوت المنبّه مغلق</string>
+    <string name="warnings_alarm_volume_text">سترنّ المنبّهات دون صوت.</string>
+
+    <string name="warnings_battery_title">بعض التنبيهات لم تعمل في وقتها</string>
+    <string name="warnings_battery_text">أخّرها توفير البطارية في هذا الهاتف.</string>
+
+    <string name="warnings_exact_title">قد تتأخر التنبيهات بضع دقائق</string>
+    <string name="warnings_exact_text">اسمح بالتوقيت الدقيق.</string>
+
+    <string name="warnings_location_title">لم يتحدّث الموقع منذ %1$s</string>
+    <string name="warnings_location_yesterday">أمس</string>
+    <string name="warnings_location_text">المواقيت حسب %1$s.</string>
+
+    <string name="warnings_alarms_location_title">لم يُحدَّد موقع</string>
+    <string name="warnings_alarms_location_text">منبّهات الصلاة تحتاجه لترنّ.</string>
+
+    <string name="warnings_full_screen_title">إظهار المنبّهات على شاشة القفل</string>
+    <string name="warnings_full_screen_text">بدون ذلك ترنّ المنبّهات، لكنها تظهر كإشعار.</string>
+
+    <string name="warnings_full_screen_sheet_text">بدون ذلك ترنّ المنبّهات، لكنها تظهر كإشعار بدلًا من ملء الشاشة.</string>
+    <string name="warnings_not_now">ليس الآن</string>
+
+    <string name="warnings_battery_sheet_title">اسمح لـ Islam Notify بالعمل في الخلفية</string>
+    <string name="warnings_battery_sheet_text_maker">أخّر توفير البطارية في هذا الهاتف بعض التنبيهات. على هواتف %1$s:</string>
+    <string name="warnings_battery_sheet_text_other">أخّر توفير البطارية في هذا الهاتف بعض التنبيهات. في إعدادات التطبيق:</string>
+    <string name="warnings_battery_sheet_open_settings">فتح إعدادات التطبيق</string>
+
+    <string name="warnings_battery_samsung_step1">البطارية ← حدود الاستخدام في الخلفية</string>
+    <string name="warnings_battery_samsung_step2">التطبيقات التي لا تدخل في وضع السكون أبدًا ← أضف Islam Notify</string>
+    <string name="warnings_battery_xiaomi_step1">التشغيل التلقائي ← فعّله</string>
+    <string name="warnings_battery_xiaomi_step2">موفّر البطارية ← بلا قيود</string>
+    <string name="warnings_battery_oppo_step1">استخدام البطارية ← السماح بالنشاط في الخلفية</string>
+    <string name="warnings_battery_oppo_step2">استخدام البطارية ← السماح بالتشغيل التلقائي</string>
+    <string name="warnings_battery_vivo_step1">البطارية ← السماح باستهلاك مرتفع للطاقة في الخلفية</string>
+    <string name="warnings_battery_huawei_step1">البطارية ← تشغيل التطبيقات</string>
+    <string name="warnings_battery_huawei_step2">أوقف الإدارة التلقائية، ثم اسمح بكل الخيارات</string>
+    <string name="warnings_battery_other_step1">البطارية، أو استخدام التطبيق للبطارية</string>
+    <string name="warnings_battery_other_step2">اختر «غير مقيّد»</string>
+</resources>
