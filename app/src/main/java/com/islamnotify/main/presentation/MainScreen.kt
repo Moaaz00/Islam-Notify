@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.islamnotify.R
+import com.islamnotify.location.presentation.access.rememberLocationAccessController
 import com.islamnotify.prayer_times.domain.model.NextPrayerData
 import com.islamnotify.prayer_times.domain.model.PrayerData
 import com.islamnotify.prayer_times.domain.model.PrayerTypes
@@ -142,8 +143,6 @@ fun MainScreenContent(
     onSettingsClick: () -> Unit,
     /** Opens the app's location settings (the home warning card's location action). */
     onOpenLocation: () -> Unit,
-    onAllowLocation: () -> Unit,
-    onTurnOnLocation: () -> Unit,
     onChooseCity: () -> Unit,
     /** Opens the location sheet from the header's chip; the chip isn't tappable while null. */
     onLocationChipClick: (() -> Unit)?
@@ -174,8 +173,11 @@ fun MainScreenContent(
         onPauseOrDispose { }
     }
 
+    // "Use my location" for the header's location problems: asks for access, turns location on,
+    // then finds the position (home reloads when it is saved).
+    val locationAccess = rememberLocationAccessController()
     val chip = HomeHeaderStates.chip(uiState, savedLocation, isLocating, isLocationNotUpdated)
-    val hero = HomeHeaderStates.hero(uiState)
+    val hero = HomeHeaderStates.hero(uiState, locationAccess.state)
 
     //    val lastFetched = when (uiState) {
     //        is LocationPrayerState.Success -> formatRelativeTime(uiState.locationData.timestamp)
@@ -231,8 +233,7 @@ fun MainScreenContent(
                 countDown = countDown,
                 showCountdown = nextPrayer.type != PrayerTypes.EMPTY && nextPrayer.millis > 0,
                 onSettingsClick = onSettingsClick,
-                onAllowLocation = onAllowLocation,
-                onTurnOnLocation = onTurnOnLocation,
+                onUseMyLocation = locationAccess::useMyLocation,
                 onRetry = viewModel::retry,
                 onChooseCity = onChooseCity,
                 modifier = Modifier.fillMaxWidth()

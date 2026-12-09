@@ -61,25 +61,37 @@ class HomeRefreshRulesTest {
     }
 
     @Test
-    fun `a city chosen elsewhere reloads the times`() {
+    fun `a city chosen elsewhere reloads the times, even during a load`() {
         val cairo = LocationIdentity(LocationMode.CHOSEN_CITY, 30.04, 31.24)
         val alexandria = LocationIdentity(LocationMode.CHOSEN_CITY, 31.2, 29.92)
         val automatic = LocationIdentity(LocationMode.AUTOMATIC, 30.04, 31.24)
-        assertTrue(PlaceChange.needsReload(null, cairo))
-        assertTrue(PlaceChange.needsReload(automatic, cairo))
-        assertTrue(PlaceChange.needsReload(cairo, alexandria))
-        assertFalse(PlaceChange.needsReload(cairo, cairo))
+        listOf(false, true).forEach { loadRunning ->
+            assertTrue(PlaceChange.needsReload(null, cairo, loadRunning))
+            assertTrue(PlaceChange.needsReload(automatic, cairo, loadRunning))
+            assertTrue(PlaceChange.needsReload(cairo, alexandria, loadRunning))
+            assertFalse(PlaceChange.needsReload(cairo, cairo, loadRunning))
+        }
     }
 
     @Test
-    fun `back to automatic reloads, the screen's own automatic saves don't`() {
+    fun `a first automatic place or a far move reloads, unless the screen's own load saved it`() {
         val chosen = LocationIdentity(LocationMode.CHOSEN_CITY, 30.04, 31.24)
-        val here = LocationIdentity(LocationMode.AUTOMATIC, 30.04, 31.24)
-        val moved = LocationIdentity(LocationMode.AUTOMATIC, 31.2, 29.92)
-        assertTrue(PlaceChange.needsReload(chosen, here))
-        assertFalse(PlaceChange.needsReload(null, here))
-        assertFalse(PlaceChange.needsReload(here, moved))
-        assertFalse(PlaceChange.needsReload(here, null))
+        val cairo = LocationIdentity(LocationMode.AUTOMATIC, 30.04, 31.24)
+        val alexandria = LocationIdentity(LocationMode.AUTOMATIC, 31.2, 29.92)
+        // "Use my location" from the problem header, nothing saved before.
+        assertTrue(PlaceChange.needsReload(null, cairo, loadRunning = false))
+        assertTrue(PlaceChange.needsReload(chosen, cairo, loadRunning = false))
+        assertTrue(PlaceChange.needsReload(cairo, alexandria, loadRunning = false))
+        assertFalse(PlaceChange.needsReload(null, cairo, loadRunning = true))
+        assertFalse(PlaceChange.needsReload(cairo, alexandria, loadRunning = true))
+    }
+
+    @Test
+    fun `small moves and losing the place reload nothing`() {
+        val cairo = LocationIdentity(LocationMode.AUTOMATIC, 30.04, 31.24)
+        val nearby = LocationIdentity(LocationMode.AUTOMATIC, 30.041, 31.241)
+        assertFalse(PlaceChange.needsReload(cairo, nearby, loadRunning = false))
+        assertFalse(PlaceChange.needsReload(cairo, null, loadRunning = false))
     }
 
     private companion object {
