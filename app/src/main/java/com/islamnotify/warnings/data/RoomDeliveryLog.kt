@@ -81,9 +81,8 @@ class RoomDeliveryLog @Inject constructor(
     /** The clock or time zone changed just now (see [DeliveryClockListener]). */
     fun clockChanged() {
         val context = run.context()
-        val changedElapsed = run.elapsed()
         enqueue {
-            apply(DeliveryLedger.clockChanged(dao.pending(null).map { it.toDomain() }, context, changedElapsed))
+            apply(DeliveryLedger.clockChanged(dao.pending(null).map { it.toDomain() }, context))
         }
     }
 

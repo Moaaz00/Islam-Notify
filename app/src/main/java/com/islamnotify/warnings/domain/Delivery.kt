@@ -1,5 +1,7 @@
 package com.islamnotify.warnings.domain
 
+import kotlin.math.abs
+
 /** The kinds of alert whose delivery time is logged (Plan 2 §9). */
 enum class DeliverySource {
     SOUND,
@@ -60,7 +62,23 @@ data class DeliveryRecord(
     val firedAt: Long?
 )
 
-/** The phone and app as they are now, to tell which records are still comparable. */
-data class DeliveryContext(val now: Long, val bootCount: Int, val appVersion: Long) {
+/**
+ * The phone and app as they are now, to tell which records are still comparable.
+ * [elapsed]: SystemClock.elapsedRealtime() at [now].
+ */
+data class DeliveryContext(val now: Long, val elapsed: Long, val bootCount: Int, val appVersion: Long) {
     fun sameRun(record: DeliveryRecord) = record.bootCount == bootCount && record.appVersion == appVersion
+
+    /**
+     * The clock was set since [record] was planned: the wall clock moved against the time since
+     * boot by more than [CLOCK_SHIFT_MS], so its due time can't be compared with now. Doesn't
+     * depend on the clock-change broadcast arriving first. Only meaningful in the same run.
+     */
+    fun clockShifted(record: DeliveryRecord): Boolean =
+        abs((now - elapsed) - (record.plannedAt - record.plannedElapsed)) > CLOCK_SHIFT_MS
+
+    companion object {
+        /** More than normal drift between the wall clock and the time since boot. */
+        const val CLOCK_SHIFT_MS = 60_000L
+    }
 }

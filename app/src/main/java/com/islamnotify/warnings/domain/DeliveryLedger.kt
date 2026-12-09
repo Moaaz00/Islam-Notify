@@ -41,29 +41,31 @@ object DeliveryLedger {
     /**
      * The slot's alarm went off at [context]'s now: it belongs to the latest pending time already
      * due (registered in this run of the phone and app). [userChange]: it went off but was skipped
-     * because the user changed it meanwhile, which says nothing about delivery.
+     * because the user changed it meanwhile, which says nothing about delivery. The clock was set
+     * since it was planned: superseded, as its lateness can't be measured (the alarm can go off
+     * before the clock-change hook has run).
      */
     fun fired(slotRecords: List<DeliveryRecord>, context: DeliveryContext, userChange: Boolean): LedgerChange {
         val record = slotRecords
             .filter { it.state == DeliveryState.PENDING && context.sameRun(it) && it.dueAt <= context.now + EARLY_MS }
             .maxByOrNull { it.dueAt }
             ?: return LedgerChange()
-        val updated = if (userChange) {
-            record.copy(state = DeliveryState.CANCELLED)
-        } else {
-            record.copy(state = DeliveryState.FIRED, firedAt = context.now)
+        val updated = when {
+            userChange -> record.copy(state = DeliveryState.CANCELLED)
+            context.clockShifted(record) -> record.copy(state = DeliveryState.SUPERSEDED)
+            else -> record.copy(state = DeliveryState.FIRED, firedAt = context.now)
         }
         return LedgerChange(updates = listOf(updated))
     }
 
     /**
-     * The clock or time zone changed at [changedElapsed]: times registered before can't be
-     * compared with when they go off, so they are left out.
+     * The clock or time zone changed just before [context]'s elapsed time: times registered before
+     * can't be compared with when they go off, so they are left out.
      */
-    fun clockChanged(pending: List<DeliveryRecord>, context: DeliveryContext, changedElapsed: Long): LedgerChange =
+    fun clockChanged(pending: List<DeliveryRecord>, context: DeliveryContext): LedgerChange =
         LedgerChange(
             updates = pending
-                .filter { it.state == DeliveryState.PENDING && (!context.sameRun(it) || it.plannedElapsed <= changedElapsed) }
+                .filter { it.state == DeliveryState.PENDING && (!context.sameRun(it) || it.plannedElapsed <= context.elapsed) }
                 .map { it.copy(state = DeliveryState.SUPERSEDED) }
         )
 }

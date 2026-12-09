@@ -19,6 +19,7 @@ object DeliveryRules {
      * - not exact (Android may move inexact alarms);
      * - cancelled or superseded (a user change, a clock or time-zone change);
      * - registered before the last restart or app update, if it hadn't gone off by then;
+     * - never went off, but the clock was set since it was planned (its time can't be compared);
      * - another alert was due 0–10 minutes before it, or at the same time (Android spaces them).
      *   The always-on notification's alarms count as another alert only on Android 11 and older.
      */
@@ -37,8 +38,10 @@ object DeliveryRules {
 
     private fun isDelayed(record: DeliveryRecord, context: DeliveryContext): Boolean = when (record.state) {
         DeliveryState.FIRED -> record.firedAt != null && record.firedAt - record.dueAt >= LATE_MS
-        // Never went off, in the same run of the phone and app (a restart or update drops alarms).
-        DeliveryState.PENDING -> context.sameRun(record) && context.now - record.dueAt >= LATE_MS
+        // Never went off, in the same run of the phone and app (a restart or update drops alarms)
+        // and with the clock unchanged since it was planned.
+        DeliveryState.PENDING -> context.sameRun(record) && !context.clockShifted(record) &&
+            context.now - record.dueAt >= LATE_MS
         DeliveryState.SUPERSEDED, DeliveryState.CANCELLED -> false
     }
 
