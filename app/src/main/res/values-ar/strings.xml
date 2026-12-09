@@ -22,7 +22,7 @@
     <string name="notification_following_time">الساعة %s</string>
 
     <string name="remaining_minutes_symbol">د</string>
-    <string name="locating_string">يتم تحديد الموقع...</string>
+    <string name="locating_string">يتم تحديد الموقع…</string>
     <string name="locating_unknown_string">غير معروف</string>
 
 
@@ -308,20 +308,6 @@
     <string name="intro_next">التالي</string>
     <string name="intro_finish">الإنهاء</string>
     <string name="intro_back">السابق</string>
-
-    <!-- Main Screen State Dialogs -->
-    <string name="dialog_loading_title">جارٍ التحميل</string>
-    <string name="dialog_loading_message">يتم جلب مواقيت الصلاة، يرجى الانتظار…</string>
-    <string name="dialog_prayer_error_title">خطأ في بيانات الصلاة</string>
-    <string name="dialog_prayer_error_message">تعذّر حساب مواقيت الصلاة. اسحب للأسفل للتحديث والمحاولة مرة أخرى.</string>
-    <string name="dialog_location_error_title">خطأ في الموقع</string>
-    <string name="dialog_location_permission_denied_message">تحتاج مواقيت الصلاة إلى موقعك. افتح إعدادات التطبيق للسماح به.</string>
-    <string name="dialog_location_gps_disabled_message">خدمة تحديد الموقع معطّلة على جهازك. يرجى تفعيل نظام GPS للحصول على مواقيت دقيقة.</string>
-    <string name="dialog_location_generic_error_message">تعذّر تحديد موقعك. يرجى التحقق من اتصال الإنترنت والمحاولة مرة أخرى.</string>
-    <string name="dialog_open_settings">فتح الإعدادات</string>
-    <string name="dialog_enable_gps">تفعيل GPS</string>
-    <string name="dialog_retry">إعادة المحاولة</string>
-    <string name="dialog_try_again">حاول مرة أخرى</string>
 
     <!-- Permissions Reminder Dialog -->
     <string name="dialog_permissions_title">نحتاج بعض الأذونات</string>

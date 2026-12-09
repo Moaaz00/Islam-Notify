@@ -84,6 +84,8 @@ import com.islamnotify.calendar.presentation.CalendarRoute
 import com.islamnotify.athkar.presentation.athkarGraph
 import com.islamnotify.main.presentation.MainScreenContent
 import com.islamnotify.main.presentation.MainViewModel
+import com.islamnotify.main.presentation.openAppDetailsSettings
+import com.islamnotify.main.presentation.openLocationSourceSettings
 import com.islamnotify.settings.presentation.Manrope
 import com.islamnotify.settings.presentation.MasterSettingsScreen
 import com.islamnotify.settings.presentation.LanguageOption
@@ -258,7 +260,11 @@ fun NavigationRoot(
                 onRefresh = { viewModel.refreshData() },
                 onSettingsClick = {
                     navController.navigate(Screen.Settings)
-                }
+                },
+                // The header's ways to get a location while there are no prayer times.
+                onAllowLocation = { context.openAppDetailsSettings() },
+                onTurnOnLocation = { context.openLocationSourceSettings() },
+                onChooseCity = null
             )
         }
 

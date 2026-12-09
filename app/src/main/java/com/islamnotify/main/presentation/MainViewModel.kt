@@ -104,6 +104,8 @@ class MainViewModel @Inject constructor(
 
     private var countDownJob: Job? = null
 
+    private var retryJob: Job? = null
+
     private val _hijriDate = MutableStateFlow(String())
     val hijriDate = _hijriDate.asStateFlow()
 
@@ -244,17 +246,44 @@ class MainViewModel @Inject constructor(
     }
 
     /**
-     * Keeps the Hijri date line on today's date while the home screen is shown: checks at once (the
-     * day may have changed while the app was away), then at midnight and at least once a minute
-     * (see [DayChangeCheck]). Runs until cancelled.
+     * Keeps the Hijri date line current while the home screen is shown: rebuilds it at once (the
+     * day or the Hijri adjustment in Settings may have changed while the screen was away), then
+     * again when the day changes, checked at midnight and at least once a minute (see
+     * [DayChangeCheck]). Runs until cancelled.
      */
     suspend fun keepHijriDateCurrent() {
+        refreshHijriDate()
         while (true) {
-            val shownDay = hijriDateDay
-            if (shownDay != null && shownDay != LocalDate.now()) {
+            delay(DayChangeCheck.millisUntilNextCheck(ZonedDateTime.now()))
+            if (hijriDateDay != LocalDate.now()) {
                 refreshHijriDate()
             }
-            delay(DayChangeCheck.millisUntilNextCheck(ZonedDateTime.now()))
+        }
+    }
+
+    /**
+     * Looks for a position and prayer times again, from the header shown while there are none.
+     * The header shows "Finding your location…" meanwhile. Ignored while a retry is running.
+     */
+    fun retry() {
+        if (retryJob?.isActive == true) return
+        retryJob = viewModelScope.launch {
+            _uiState.value = LocationPrayerState.Loading
+            fetchPrayerData()
+            // Only when notifications are on; startNotificationWork() would turn them on.
+            if (notificationWork.isEnabled().first()) {
+                startNotificationWork()
+            }
+        }
+    }
+
+    /**
+     * Called when the home screen comes back. While it shows that there are no times, tries again
+     * if that could help now (see [HomeHeaderStates.retryOnResume]).
+     */
+    fun onScreenResumed() {
+        if (HomeHeaderStates.retryOnResume(_uiState.value, locationRepository.accessProblem())) {
+            retry()
         }
     }
 

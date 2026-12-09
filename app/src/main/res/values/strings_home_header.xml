@@ -5,4 +5,18 @@
     <string name="home_countdown_in">in %1$s</string>
     <!-- Today's Hijri date: weekday, day, month name, year. "Tuesday, 18 Jumada al-Akhirah 1448". -->
     <string name="home_hijri_date_line">%1$s, %2$s %3$s %4$s</string>
+    <!-- Shown in the header instead of the next prayer while there are no prayer times. -->
+    <string name="home_finding_location">Finding your location…</string>
+    <string name="home_set_location_title">Set your location</string>
+    <string name="home_location_not_allowed">Location access isn\'t allowed. Allow it, or choose a city.</string>
+    <string name="home_location_off">Location is turned off on this phone. Turn it on, or choose a city.</string>
+    <string name="home_no_position">Couldn\'t find your location. Check your connection, or choose a city.</string>
+    <string name="home_calculation_failed_title">Couldn\'t calculate prayer times</string>
+    <string name="home_calculation_failed">Try again, or choose a city.</string>
+    <string name="home_allow_location">Allow location</string>
+    <string name="home_turn_on_location">Turn on location</string>
+    <string name="home_try_again">Try again</string>
+    <string name="home_choose_city">Choose a city</string>
+    <!-- A prayer row's time while there are no prayer times. -->
+    <string name="home_time_unknown" translatable="false">--:--</string>
 </resources>
