@@ -60,6 +60,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.zIndex
 import com.islamnotify.ui.theme.ExtendedTheme
 import com.islamnotify.ui.theme.isDark
+import com.islamnotify.warnings.domain.StatusSurface
+import com.islamnotify.warnings.presentation.StatusCardHost
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -131,13 +133,13 @@ fun MainScreenContent(
     date: String,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
-    onSettingsClick: () -> Unit
+    onSettingsClick: () -> Unit,
+    /** Opens the app's location settings (the home warning card's location action). */
+    onOpenLocation: () -> Unit
 ) {
     val context = LocalContext.current
 //    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 //    val scope = rememberCoroutineScope()
-
-    val permissionDialogState by viewModel.permissionDialogState.collectAsState()
 
     val locationName = when (uiState) {
         is LocationPrayerState.Success -> uiState.locationData.locationName
@@ -172,17 +174,7 @@ fun MainScreenContent(
             cause = uiState.failureCause,
             onRetry = onRefresh
         )
-        else -> permissionDialogState?.let { state ->
-            PermissionsReminderDialog(
-                state = state,
-                onDismiss = { viewModel.dismissPermissionsDialog(dontAskAgain = false) },
-                onDontAskAgain = { viewModel.dismissPermissionsDialog(dontAskAgain = true) },
-                onLocationGranted = {
-                    viewModel.setToLoading()
-                    viewModel.fetchPrayerDataAsync()
-                }
-            )
-        }
+        else -> Unit
     }
 
     val pullToRefreshState = rememberPullToRefreshState()
@@ -240,7 +232,8 @@ fun MainScreenContent(
                     modifier = Modifier.fillMaxSize(),
                     date = date,
                     isRefreshing = isRefreshing,
-                    onRefresh = onRefresh
+                    onRefresh = onRefresh,
+                    onOpenLocation = onOpenLocation
                 )
             }
 
@@ -270,7 +263,8 @@ fun PrayerList(
     modifier: Modifier = Modifier,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
-    date: String
+    date: String,
+    onOpenLocation: () -> Unit
 ) {
     val context = LocalContext.current
     val soundConfig by viewModel.soundsConfigState.collectAsState()
@@ -317,21 +311,26 @@ fun PrayerList(
                 contentPadding = PaddingValues(top = 24.dp, start = 24.dp, end = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                // The warning card shares the first item with the date: a separate item would
+                // add the list's 8 dp gap even while no card shows.
                 item {
-                    Text(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp),
-                        text = date,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        fontSize = 13.sp,
-                        style = tightTextStyle,
-                        textAlign = TextAlign.Center,
-                        fontFamily = MainFont,
-                        fontWeight = FontWeight.Normal,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Column {
+                        StatusCardHost(surface = StatusSurface.HOME, onOpenLocation = onOpenLocation)
+                        Text(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp),
+                            text = date,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            fontSize = 13.sp,
+                            style = tightTextStyle,
+                            textAlign = TextAlign.Center,
+                            fontFamily = MainFont,
+                            fontWeight = FontWeight.Normal,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
                 items(
