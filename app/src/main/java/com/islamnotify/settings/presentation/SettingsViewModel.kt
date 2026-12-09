@@ -29,20 +29,22 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import kotlin.Boolean
 import kotlin.String
 import com.islamnotify.R
-import com.islamnotify.sounds.domain.AZAN_SOUNDS
-import com.islamnotify.sounds.domain.IQAMA_SOUNDS
-import com.islamnotify.sounds.domain.NOTIFY_SOUNDS
-import com.islamnotify.sounds.domain.SoundOption
+import com.islamnotify.alarm.domain.AlarmSound
+import com.islamnotify.alarm.presentation.AlarmSounds
+import com.islamnotify.sounds.data.PrayerSounds
+import com.islamnotify.sounds.domain.PrayerSoundTypes
 import java.util.Locale
 
 @HiltViewModel
@@ -58,6 +60,13 @@ class SettingsViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
+
+    /** Bumped when a sound picker closes: an added sound may have been deleted there. */
+    private val soundNamesRefresh = MutableStateFlow(0)
+
+    fun refreshSoundNames() {
+        soundNamesRefresh.update { it + 1 }
+    }
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
     val preferencesConfig: StateFlow<MainPreferencesConfig?> =
@@ -135,18 +144,29 @@ class SettingsViewModel @Inject constructor(
 
         // Collect Sounds Flow (Reactive: UI updates whenever sound settings change)
         viewModelScope.launch {
-            soundsWork.getSoundsConfig().collect { config ->
+            combine(soundsWork.getSoundsConfig(), soundNamesRefresh) { config, _ -> config }.collect { config ->
                 val localizedContext = context.getLocalizedContext()
+                val azan = PrayerSounds.decode(context, config.azanSoundUriString, PrayerSoundTypes.AZAN)
+                val iqama = PrayerSounds.decode(context, config.iqamaSoundUriString, PrayerSoundTypes.IQAMA)
+                val notify = PrayerSounds.decode(context, config.notifySoundUriString, PrayerSoundTypes.OTHER)
+                // Phone tone titles and added files are read from disk.
+                val names = withContext(Dispatchers.IO) {
+                    listOf(
+                        soundName(azan, PrayerSoundTypes.AZAN, localizedContext),
+                        soundName(iqama, PrayerSoundTypes.IQAMA, localizedContext),
+                        soundName(notify, PrayerSoundTypes.OTHER, localizedContext)
+                    )
+                }
                 _uiState.update {
                     it.copy(
                         isAzanSoundEnabled = config.isAzanEnabled,
                         isIqamaSoundEnabled = config.isIqamaEnabled,
-                        azanSoundResId = config.azanSoundUriString?.substringAfterLast("/")?.toIntOrNull(),
-                        iqamaSoundResId = config.iqamaSoundUriString?.substringAfterLast("/")?.toIntOrNull(),
-                        notifySoundResId = config.notifySoundUriString?.substringAfterLast("/")?.toIntOrNull(),
-                        azanSoundName = deriveSoundName(config.azanSoundUriString, AZAN_SOUNDS, localizedContext),
-                        iqamaSoundName = deriveSoundName(config.iqamaSoundUriString, IQAMA_SOUNDS, localizedContext),
-                        notifySoundName = deriveSoundName(config.notifySoundUriString, NOTIFY_SOUNDS, localizedContext)
+                        azanSound = azan,
+                        iqamaSound = iqama,
+                        notifySound = notify,
+                        azanSoundName = names[0],
+                        iqamaSoundName = names[1],
+                        notifySoundName = names[2]
                     )
                 }
             }
@@ -362,35 +382,31 @@ class SettingsViewModel @Inject constructor(
         AppCompatDelegate.setApplicationLocales(localeList)
     }
 
-    fun onSelectAzanSound(rawResId: Int) {
+    // Saved in the alarm sounds' format; SoundsMediaService reads it through PrayerSounds.
+    fun onSelectAzanSound(sound: AlarmSound) {
         viewModelScope.launch {
-            soundsWork.saveConfig {
-                it.copy(azanSoundUriString = "android.resource://${context.packageName}/$rawResId")
-            }
+            soundsWork.saveConfig { it.copy(azanSoundUriString = sound.encode()) }
         }
     }
 
-    fun onSelectIqamaSound(rawResId: Int) {
+    fun onSelectIqamaSound(sound: AlarmSound) {
         viewModelScope.launch {
-            soundsWork.saveConfig {
-                it.copy(iqamaSoundUriString = "android.resource://${context.packageName}/$rawResId")
-            }
+            soundsWork.saveConfig { it.copy(iqamaSoundUriString = sound.encode()) }
         }
     }
 
-    fun onSelectNotifySound(rawResId: Int) {
+    fun onSelectNotifySound(sound: AlarmSound) {
         viewModelScope.launch {
-            soundsWork.saveConfig {
-                it.copy(notifySoundUriString = "android.resource://${context.packageName}/$rawResId")
-            }
+            soundsWork.saveConfig { it.copy(notifySoundUriString = sound.encode()) }
         }
     }
 
-    private fun deriveSoundName(uriString: String?, options: List<SoundOption>, context: Context): String {
-        val resId = uriString?.substringAfterLast("/")?.toIntOrNull()
-        val option = options.find { it.rawResId == resId } ?: options.first()
-        return context.getString(option.nameResId)
-    }
+    /** A deleted added sound shows the default's name, which is what will play. */
+    private fun soundName(sound: AlarmSound, type: PrayerSoundTypes, localizedContext: Context): String =
+        AlarmSounds.resolveName(
+            localizedContext, sound,
+            missing = AlarmSounds.name(localizedContext, PrayerSounds.defaultSound(context, type))
+        )
 
     fun onEventsSelectionChanged(flags: EventFlags) {
         _uiState.update { it.copy(eventFlags = flags) }

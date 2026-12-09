@@ -39,6 +39,7 @@ import com.islamnotify.common.AppUtils
 import com.islamnotify.common.AppUtils.getLocalizedContext
 import com.islamnotify.main.presentation.MainActivity
 import com.islamnotify.prayer_times.domain.model.PrayerTypes
+import com.islamnotify.sounds.domain.PrayerSoundTypes
 import com.islamnotify.sounds.domain.SoundsConfig
 import com.islamnotify.sounds.utils.SoundsUtils
 import dagger.hilt.android.AndroidEntryPoint
@@ -70,6 +71,8 @@ class SoundsMediaService() : Service() {
     var mediaSession: MediaSessionCompat? = null
     private var afRequestTime: Long? = null
     private var action: String? = null
+    private var soundCandidates: List<Uri> = emptyList()
+    private var soundCandidateIndex = 0
     private var detachNotification = false
 
     private val cancelAzanReceiver = object : BroadcastReceiver() {
@@ -222,30 +225,24 @@ class SoundsMediaService() : Service() {
 
     private fun playSound(action: String) {
         cleanUp()
-        var soundUri: Uri? = null
-        when (action) {
-            SoundsUtils.ACTION_AZAN_SOUND -> {
-                soundUri = soundsConfig?.azanSoundUriString?.toUri()
-                    ?: "android.resource://${packageName}/${R.raw.azhan_nasser_alqatamy}".toUri()
-            }
-
-            SoundsUtils.ACTION_IQAMA_SOUND -> {
-                soundUri = soundsConfig?.iqamaSoundUriString?.toUri()
-                    ?: "android.resource://${packageName}/${R.raw.iqama_nasser_alqatamy}".toUri()
-            }
-
-            SoundsUtils.ACTION_NOTIFY_SOUND -> {
-                soundUri = soundsConfig?.notifySoundUriString?.toUri()
-                    ?: "android.resource://${packageName}/${R.raw.notify_sound}".toUri()
-            }
-
+        // The chosen sound, then the type's default recording (see PrayerSounds.playableUris).
+        soundCandidates = when (action) {
+            SoundsUtils.ACTION_AZAN_SOUND ->
+                PrayerSounds.playableUris(this, soundsConfig?.azanSoundUriString, PrayerSoundTypes.AZAN)
+            SoundsUtils.ACTION_IQAMA_SOUND ->
+                PrayerSounds.playableUris(this, soundsConfig?.iqamaSoundUriString, PrayerSoundTypes.IQAMA)
+            SoundsUtils.ACTION_NOTIFY_SOUND ->
+                PrayerSounds.playableUris(this, soundsConfig?.notifySoundUriString, PrayerSoundTypes.OTHER)
+            else -> emptyList()
         }
+        soundCandidateIndex = 0
 
-        if (soundUri == null) {
+        if (soundCandidates.isEmpty()) {
             Log.e(TAG, "playSound: sound uri is null")
             crashReporter.log("SoundsMediaService.playSound: sound uri null, using default notify sound")
-            soundUri = "android.resource://${packageName}/${R.raw.notify_sound}".toUri()
+            soundCandidates = listOf("android.resource://${packageName}/${R.raw.notify_sound}".toUri())
         }
+        val soundUri = soundCandidates.first()
 
         // acquiring wake lock
         val powerManager: PowerManager = getSystemService(POWER_SERVICE) as PowerManager
@@ -445,7 +442,17 @@ class SoundsMediaService() : Service() {
 
         override fun onPlayerError(error: PlaybackException) {
             Log.e(TAG, "onPlayerError: ", error)
-            crashReporter.recordNonFatal(error)
+            crashReporter.recordNonFatal(error, "soundCandidateIndex" to soundCandidateIndex)
+            // The chosen sound can't be played (e.g. its file was deleted): play the default
+            // recording instead of staying silent. Playback state (focus, play/pause) is kept.
+            val next = soundCandidates.getOrNull(soundCandidateIndex + 1)
+            val exo = player
+            if (next != null && exo != null) {
+                soundCandidateIndex++
+                exo.setMediaItem(MediaItem.fromUri(next))
+                exo.prepare()
+                return
+            }
             stopForeground(STOP_FOREGROUND_DETACH)
             cleanUpAndStopService()
         }

@@ -1,6 +1,7 @@
 package com.islamnotify.settings.presentation
 
 import com.batoulapps.adhan2.CalculationMethod
+import com.islamnotify.alarm.domain.AlarmSound
 import com.islamnotify.events.domain.EventFlags
 
 enum class LanguageOption { ENGLISH, ARABIC, AUTO }
@@ -17,9 +18,10 @@ data class SettingsUiState(
     val azanSoundName: String = String(),
     val iqamaSoundName: String = String(),
     val notifySoundName: String = String(),
-    val azanSoundResId: Int? = null,
-    val iqamaSoundResId: Int? = null,
-    val notifySoundResId: Int? = null,
+    /** The chosen sounds; null until the sound settings are loaded. */
+    val azanSound: AlarmSound? = null,
+    val iqamaSound: AlarmSound? = null,
+    val notifySound: AlarmSound? = null,
     val isNotificationEnabled: Boolean = true,
     val showNextSunrise: Boolean = true,
     val showNextDuha: Boolean = true,

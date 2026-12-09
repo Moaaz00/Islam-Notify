@@ -86,17 +86,14 @@ import com.islamnotify.settings.presentation.SettingsViewModel
 import com.islamnotify.ui.theme.AppThemeTypes
 import kotlinx.serialization.Serializable
 import com.islamnotify.R
-import com.islamnotify.common.AppUtils.getLocalizedContext
 import com.islamnotify.settings.presentation.PrayerOffsetViewModel
 import com.islamnotify.settings.presentation.PrayerTimesOffsetScreen
 import com.islamnotify.settings.presentation.SettingsDialogs.CalculationMethodSelectionDialog
 import com.islamnotify.settings.presentation.SettingsDialogs.MultiSelectDialog
 import com.islamnotify.settings.presentation.SettingsDialogs.SingleSelectDialog
-import com.islamnotify.settings.presentation.SettingsDialogs.SoundPickerDialog
+import com.islamnotify.settings.presentation.PrayerSoundPicker
 import com.islamnotify.settings.presentation.SettingsDialogs.ThemeSelectionDialog
-import com.islamnotify.sounds.domain.AZAN_SOUNDS
-import com.islamnotify.sounds.domain.IQAMA_SOUNDS
-import com.islamnotify.sounds.domain.NOTIFY_SOUNDS
+import com.islamnotify.sounds.domain.PrayerSoundTypes
 import com.islamnotify.events.domain.EventFlags
 import com.islamnotify.events.domain.EventsPreferenceKeys
 import com.islamnotify.prayer_times.domain.model.PrayerConfig
@@ -239,6 +236,8 @@ fun NavigationRoot(
 
         composable<Screen.Settings> {
             val viewModel: SettingsViewModel = hiltViewModel()
+            // An added sound may have been deleted in the alarm sound picker meanwhile.
+            LaunchedEffect(Unit) { viewModel.refreshSoundNames() }
 
             MasterSettingsScreen(
                 settingsUiState = viewModel.uiState.collectAsState(),
@@ -392,55 +391,53 @@ fun NavigationRoot(
         }
 
 
-// Azan Sound Picker
+// Azan / Iqama / Notify Sound Pickers (the same picker as alarms)
         dialog<AzanSoundPickerDialog> {
             val viewModel: SettingsViewModel =
                 hiltViewModel(navController.getBackStackEntry(Screen.Settings))
             val state = viewModel.uiState.collectAsState()
-            val context = LocalContext.current
-            SoundPickerDialog(
-                title = context.getLocalizedContext().getString(R.string.settings_azan_sound_title),
-                items = AZAN_SOUNDS,
-                selectedRawResId = state.value.azanSoundResId,
-                onDismiss = { navController.popBackStack() },
-                onConfirm = { rawResId ->
-                    viewModel.onSelectAzanSound(rawResId)
+            PrayerSoundPicker(
+                type = PrayerSoundTypes.AZAN,
+                title = stringResource(R.string.settings_azan_sound_title),
+                current = state.value.azanSound,
+                onDismiss = { viewModel.refreshSoundNames(); navController.popBackStack() },
+                onConfirm = { sound ->
+                    viewModel.onSelectAzanSound(sound)
+                    viewModel.refreshSoundNames()
                     navController.popBackStack()
                 }
             )
         }
 
-        // Iqama Sound Picker
         dialog<IqamaSoundPickerDialog> {
             val viewModel: SettingsViewModel =
                 hiltViewModel(navController.getBackStackEntry(Screen.Settings))
             val state = viewModel.uiState.collectAsState()
-            val context = LocalContext.current
-            SoundPickerDialog(
-                title = context.getLocalizedContext().getString(R.string.settings_iqama_sound_title),
-                items = IQAMA_SOUNDS,
-                selectedRawResId = state.value.iqamaSoundResId,
-                onDismiss = { navController.popBackStack() },
-                onConfirm = { rawResId ->
-                    viewModel.onSelectIqamaSound(rawResId)
+            PrayerSoundPicker(
+                type = PrayerSoundTypes.IQAMA,
+                title = stringResource(R.string.settings_iqama_sound_title),
+                current = state.value.iqamaSound,
+                onDismiss = { viewModel.refreshSoundNames(); navController.popBackStack() },
+                onConfirm = { sound ->
+                    viewModel.onSelectIqamaSound(sound)
+                    viewModel.refreshSoundNames()
                     navController.popBackStack()
                 }
             )
         }
 
-        // Notify Sound Picker
         dialog<NotifySoundPickerDialog> {
             val viewModel: SettingsViewModel =
                 hiltViewModel(navController.getBackStackEntry(Screen.Settings))
             val state = viewModel.uiState.collectAsState()
-            val context = LocalContext.current
-            SoundPickerDialog(
-                title = context.getLocalizedContext().getString(R.string.settings_notify_sound_title),
-                items = NOTIFY_SOUNDS,
-                selectedRawResId = state.value.notifySoundResId,
-                onDismiss = { navController.popBackStack() },
-                onConfirm = { rawResId ->
-                    viewModel.onSelectNotifySound(rawResId)
+            PrayerSoundPicker(
+                type = PrayerSoundTypes.OTHER,
+                title = stringResource(R.string.settings_notify_sound_title),
+                current = state.value.notifySound,
+                onDismiss = { viewModel.refreshSoundNames(); navController.popBackStack() },
+                onConfirm = { sound ->
+                    viewModel.onSelectNotifySound(sound)
+                    viewModel.refreshSoundNames()
                     navController.popBackStack()
                 }
             )

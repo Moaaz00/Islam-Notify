@@ -5,6 +5,8 @@ data class SoundsConfig(
     var isIqamaEnabled: Boolean = false,
     var isPlayWhileMute: Boolean = false,
 
+    // The chosen sounds, encoded like alarm sounds (AlarmSound.encode); older versions saved an
+    // "android.resource://" URI. Read them with PrayerSounds, never as a URI directly.
     var azanSoundUriString: String? = null,
     var iqamaSoundUriString: String? = null,
     var notifySoundUriString: String? = null,

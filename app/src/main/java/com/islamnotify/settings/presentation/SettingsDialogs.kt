@@ -1,8 +1,6 @@
 package com.islamnotify.settings.presentation
 
 import android.content.Context
-import android.media.MediaPlayer
-import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,8 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
@@ -32,7 +28,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +38,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -51,7 +45,6 @@ import androidx.compose.ui.unit.sp
 import com.batoulapps.adhan2.CalculationMethod
 import com.islamnotify.R
 import com.islamnotify.common.AppUtils.getLocalizedContext
-import com.islamnotify.sounds.domain.SoundOption
 import com.islamnotify.ui.theme.AppThemeTypes
 import com.islamnotify.ui.theme.blueDarkThemeColors
 import com.islamnotify.ui.theme.blueLightThemeColors
@@ -577,156 +570,6 @@ object SettingsDialogs {
             AppThemeTypes.RED_LIGHT -> context.getString(R.string.settings_theme_red_light)
             else -> context.getString(R.string.settings_unknown_place_holder)
         }
-    }
-
-    @Composable
-    fun SoundPickerDialog(
-        title: String,
-        items: List<SoundOption>,
-        selectedRawResId: Int?,
-        onDismiss: () -> Unit,
-        onConfirm: (Int) -> Unit
-    ) {
-        val context = LocalContext.current
-        val localizedContext = context.getLocalizedContext()
-        val initialSelection = selectedRawResId ?: items.first().rawResId
-        var currentSelection by remember(initialSelection) { mutableStateOf(initialSelection) }
-        val previewingState = remember { mutableStateOf<Int?>(null) }
-        val mediaPlayer = remember { MediaPlayer() }
-
-        DisposableEffect(Unit) {
-            onDispose {
-                if (mediaPlayer.isPlaying) mediaPlayer.stop()
-                mediaPlayer.release()
-            }
-        }
-
-        AlertDialog(
-            onDismissRequest = {
-                if (mediaPlayer.isPlaying) { mediaPlayer.stop(); mediaPlayer.reset() }
-                previewingState.value = null
-                onDismiss()
-            },
-            shape = RoundedCornerShape(28.dp),
-            containerColor = MaterialTheme.colorScheme.surface,
-            title = {
-                Text(
-                    text = title,
-                    fontFamily = Manrope,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 20.sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            },
-            text = {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 450.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    contentPadding = PaddingValues(vertical = 8.dp)
-                ) {
-                    items(items) { option ->
-                        val isSelected = option.rawResId == currentSelection
-                        val isPreviewing = option.rawResId == previewingState.value
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { currentSelection = option.rawResId }
-                                .padding(vertical = 4.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = isSelected,
-                                onClick = null,
-                                colors = RadioButtonDefaults.colors(
-                                    selectedColor = MaterialTheme.colorScheme.primary,
-                                    unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Text(
-                                text = localizedContext.getString(option.nameResId),
-                                fontFamily = Manrope,
-                                fontSize = 15.sp,
-                                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-                                color = if (isSelected) MaterialTheme.colorScheme.onSurface
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f)
-                            )
-                            IconButton(
-                                onClick = {
-                                    if (isPreviewing) {
-                                        if (mediaPlayer.isPlaying) { mediaPlayer.stop(); mediaPlayer.reset() }
-                                        previewingState.value = null
-                                    } else {
-                                        if (mediaPlayer.isPlaying) { mediaPlayer.stop(); mediaPlayer.reset() }
-                                        try {
-                                            mediaPlayer.setDataSource(
-                                                context,
-                                                Uri.parse("android.resource://${context.packageName}/${option.rawResId}")
-                                            )
-                                            mediaPlayer.prepare()
-                                            mediaPlayer.start()
-                                            previewingState.value = option.rawResId
-                                            mediaPlayer.setOnCompletionListener {
-                                                previewingState.value = null
-                                                mediaPlayer.reset()
-                                            }
-                                        } catch (e: Exception) {
-                                            // Sound preview failed to play — was silently swallowed.
-                                            com.islamnotify.common.domain.CrashReporterProvider
-                                                .instance?.recordNonFatal(e)
-                                            previewingState.value = null
-                                        }
-                                    }
-                                }
-                            ) {
-                                Icon(
-                                    painter = painterResource(
-                                        if (isPreviewing) R.drawable.ic_stop_sounds
-                                        else R.drawable.ic_sounds_loud
-                                    ),
-                                    contentDescription = null,
-                                    tint = if (isPreviewing) MaterialTheme.colorScheme.primary
-                                           else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (mediaPlayer.isPlaying) { mediaPlayer.stop(); mediaPlayer.reset() }
-                    previewingState.value = null
-                    onConfirm(currentSelection)
-                }) {
-                    Text(
-                        stringResource(R.string.settings_dialog_apply),
-                        fontFamily = Manrope,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    if (mediaPlayer.isPlaying) { mediaPlayer.stop(); mediaPlayer.reset() }
-                    previewingState.value = null
-                    onDismiss()
-                }) {
-                    Text(
-                        stringResource(R.string.settings_dialog_cancel),
-                        fontFamily = Manrope,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        )
     }
 
     @Composable
