@@ -1,6 +1,8 @@
 package com.islamnotify.prayer_times.domain.model
 
 import com.batoulapps.adhan2.CalculationMethod
+import java.time.Instant
+import java.time.ZoneId
 
 data class PrayerConfig(
     var fajrOffset: Int = 0,
@@ -43,6 +45,14 @@ const val DST_SHIFT_MINUTES = 60
 
 /** Minutes added to every calculated time for [PrayerConfig.isDaylightSavingEnabled]. */
 val PrayerConfig.dstShiftMinutes: Int get() = if (isDaylightSavingEnabled) DST_SHIFT_MINUTES else 0
+
+/**
+ * The switch is on while the phone's time zone already observes summer time at [now]: the hour
+ * may then be added twice. Only a warning, never switched off automatically: outdated time zone
+ * rules on the phone are exactly why the switch exists.
+ */
+fun PrayerConfig.mayAddSummerHourTwice(zone: ZoneId, now: Instant): Boolean =
+    isDaylightSavingEnabled && zone.rules.isDaylightSavings(now)
 
 /**
  * The events counted down to ("next prayer"), filtered by the user's settings. The order breaks

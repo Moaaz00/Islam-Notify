@@ -180,6 +180,8 @@
     <string name="settings_offset_dst_header">Summer Time</string>
     <string name="settings_offset_dst_title">Daylight saving time (DST)</string>
     <string name="settings_offset_dst_subtitle">Adds one hour to all prayer times</string>
+    <string name="settings_offset_dst_hint">Use it only if your phone\'s clock doesn\'t switch to summer time by itself.</string>
+    <string name="settings_offset_dst_warning">Your phone\'s clock already uses summer time; this may shift times by an extra hour.</string>
 
     <string name="settings_hijri_date_offset_title">Hijri Date Adjustment</string>
     <string name="settings_hijri_date_offset_subtitle_part1">Offset:</string>

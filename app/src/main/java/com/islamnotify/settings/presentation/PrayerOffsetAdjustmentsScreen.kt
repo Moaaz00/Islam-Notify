@@ -42,6 +42,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.islamnotify.R
 import com.islamnotify.prayer_times.domain.model.PrayerConfig
+import com.islamnotify.prayer_times.domain.model.mayAddSummerHourTwice
+import java.time.Instant
+import java.time.ZoneId
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -97,6 +100,25 @@ fun PrayerTimesOffsetScreen(
                         },
                         showDivider = false
                     )
+                    Text(
+                        text = stringResource(R.string.settings_offset_dst_hint),
+                        fontFamily = Manrope,
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                    )
+                    if (config.mayAddSummerHourTwice(ZoneId.systemDefault(), Instant.now())) {
+                        Text(
+                            text = stringResource(R.string.settings_offset_dst_warning),
+                            fontFamily = Manrope,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 13.sp,
+                            lineHeight = 20.sp,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                        )
+                    }
                 }
             }
 

@@ -181,6 +181,8 @@
     <string name="settings_offset_dst_header">التوقيت الصيفي</string>
     <string name="settings_offset_dst_title">التوقيت الصيفي</string>
     <string name="settings_offset_dst_subtitle">يضيف ساعة واحدة إلى كل مواقيت الصلاة</string>
+    <string name="settings_offset_dst_hint">فعّله فقط إذا كانت ساعة هاتفك لا تنتقل إلى التوقيت الصيفي تلقائيًا.</string>
+    <string name="settings_offset_dst_warning">ساعة هاتفك تعمل بالتوقيت الصيفي بالفعل؛ قد يؤدي هذا إلى تقديم المواقيت ساعة إضافية.</string>
 
     <string name="settings_hijri_date_offset_title">تعديل التاريخ الهجري</string>
     <string name="settings_hijri_date_offset_subtitle_part1">الفرق:</string>
