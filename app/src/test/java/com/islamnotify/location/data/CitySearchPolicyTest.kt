@@ -116,4 +116,20 @@ class CitySearchPolicyTest {
         assertEquals("Al", CitySearchPolicy.searchableQuery(" Al "))
         assertEquals("الإ", CitySearchPolicy.searchableQuery("الإ"))
     }
+
+    @Test
+    fun `the line under a result shows region and country`() {
+        assertEquals(
+            listOf("Virginia", "United States"),
+            CitySearchPolicy.areaParts("Alexandria", "Virginia", "United States")
+        )
+    }
+
+    @Test
+    fun `the line under a result leaves out blanks, repeats of the name and duplicates`() {
+        assertEquals(listOf("Singapore"), CitySearchPolicy.areaParts("Kallang", " ", "Singapore"))
+        assertEquals(emptyList<String>(), CitySearchPolicy.areaParts("Singapore", "singapore", " Singapore "))
+        assertEquals(listOf("Kuwait"), CitySearchPolicy.areaParts("Kuwait City", "Kuwait", "kuwait"))
+        assertEquals(emptyList<String>(), CitySearchPolicy.areaParts("Giza", null, null))
+    }
 }
