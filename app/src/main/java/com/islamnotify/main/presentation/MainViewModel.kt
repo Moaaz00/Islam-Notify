@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -209,10 +210,27 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    private val _soundMessage = MutableStateFlow<SoundMessage?>(null)
+    /** The message under the list after a sound-button tap; see [SoundChangeMessage]. */
+    val soundMessage: StateFlow<SoundMessage?> = _soundMessage.asStateFlow()
+    private var soundMessageId = 0L
+
+    /** Saves the next sound state at once (the icon follows the saved state) and says what it is. */
     fun togglePrayerSoundState(prayerType: PrayerTypes) {
         viewModelScope.launch {
-            soundsWork.toggleSoundState(prayerType)
+            val saved = soundsWork.toggleSoundState(prayerType) ?: return@launch
+            _soundMessage.value = SoundMessage.Changed(prayerType, saved, ++soundMessageId)
         }
+    }
+
+    /** A tap on a greyed sound button: Azan sounds are switched off in Settings. */
+    fun onAzanOffSoundTap() {
+        _soundMessage.value = SoundMessage.AzanOff(++soundMessageId)
+    }
+
+    /** Hides the message, unless a newer tap replaced message [id] (null: hide any). */
+    fun clearSoundMessage(id: Long? = null) {
+        _soundMessage.update { current -> if (id == null || current?.id == id) null else current }
     }
 
     fun startNotificationWork() {

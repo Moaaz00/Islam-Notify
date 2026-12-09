@@ -12,6 +12,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,6 +32,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -50,6 +54,7 @@ import java.util.Locale
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.zIndex
@@ -259,6 +264,8 @@ fun MainScreenContent(
 //            }
 
         }
+
+        SoundChangeMessage(viewModel, Modifier.align(Alignment.BottomCenter))
     }
 //    }
 }
@@ -644,18 +651,39 @@ fun PrayerCard(
             )
 
             // 4. SOUND ACTION ICON
-            // We use a custom box or small IconButton to ensure the icon is 16dp from the edge
-            IconButton(
-                onClick = {
-                    viewModel.togglePrayerSoundState(prayer.type)
-                    vibrate(context)
-                },
-                enabled = prayer.isSoundActionEnabled,
-                modifier = Modifier.size(48.dp) // Standard touch target
+            // Always tappable: a greyed button (Azan off in Settings) only explains why.
+            val soundState = soundButtonStates.value?.get(prayer.type)
+            val soundDescription = stringResource(
+                R.string.home_sound_button,
+                prayer.name,
+                if (prayer.isSoundActionEnabled) {
+                    stringResource(soundStateLabel(soundState ?: SoundStates.AZAN))
+                } else {
+                    stringResource(R.string.home_sound_azan_off)
+                }
+            )
+            val changeLabel = stringResource(R.string.home_sound_change)
+            Box(
+                modifier = Modifier
+                    .size(48.dp) // Standard touch target
+                    .clip(CircleShape)
+                    .clickable(
+                        onClickLabel = if (prayer.isSoundActionEnabled) changeLabel else null,
+                        role = Role.Button
+                    ) {
+                        if (prayer.isSoundActionEnabled) {
+                            viewModel.togglePrayerSoundState(prayer.type)
+                            vibrate(context)
+                        } else {
+                            viewModel.onAzanOffSoundTap()
+                        }
+                    }
+                    .semantics { contentDescription = soundDescription },
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    painter = painterResource(getSoundIcon(soundButtonStates.value?.get(prayer.type))),
-                    contentDescription = "Toggle Sound",
+                    painter = painterResource(getSoundIcon(soundState)),
+                    contentDescription = null,
                     tint = contentColor.copy(alpha = contentAlpha),
                     modifier = Modifier.size(22.dp)
                 )

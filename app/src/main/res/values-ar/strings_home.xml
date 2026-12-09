@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home screen list (main/presentation): the sound button, its message and its TalkBack text. -->
+<resources>
+    <string name="home_sound_azan">الأذان</string>
+    <string name="home_sound_notify">صوت التنبيه</string>
+    <string name="home_sound_silent">صامت</string>
+    <string name="home_sound_message">%1$s: %2$s</string>
+    <string name="home_sound_azan_off">أصوات الأذان متوقفة من الإعدادات</string>
+    <string name="home_sound_button">صوت %1$s: %2$s</string>
+    <string name="home_sound_change">تغيير</string>
+</resources>
