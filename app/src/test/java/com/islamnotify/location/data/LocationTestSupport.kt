@@ -10,22 +10,48 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import java.io.File
+import java.io.IOException
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 
 fun testDataStore(dir: File, scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)): DataStore<Preferences> =
     PreferenceDataStoreFactory.create(scope = scope) { File(dir, "location_test.preferences_pb") }
 
+/** Wraps a real store; while [failWrites] is set every write throws, as on a full disk. */
+class SwitchableDataStore(private val delegate: DataStore<Preferences>) : DataStore<Preferences> {
+    @Volatile
+    var failWrites = false
+
+    override val data = delegate.data
+
+    override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+        if (failWrites) throw IOException("write failed")
+        return delegate.updateData(transform)
+    }
+}
+
 class FakeDeviceLocationSource : DeviceLocationSource {
     var cause: LocationFailureCause? = null
     var last: DeviceFix? = null
     var currentFix: DeviceFix? = null
     val currentCalls = AtomicInteger()
+    val lastKnownCalls = AtomicInteger()
+
+    /** When set, current() waits for it (to hold a position request open). */
+    var currentGate: CompletableDeferred<Unit>? = null
+
+    /** Completed once current() has been entered. */
+    val currentEntered = CompletableDeferred<Unit>()
 
     override fun unavailableCause() = cause
-    override suspend fun lastKnown() = last
+    override suspend fun lastKnown(): DeviceFix? {
+        lastKnownCalls.incrementAndGet()
+        return last
+    }
     override suspend fun current(): DeviceFix? {
         currentCalls.incrementAndGet()
+        currentEntered.complete(Unit)
+        currentGate?.await()
         return currentFix
     }
 }
