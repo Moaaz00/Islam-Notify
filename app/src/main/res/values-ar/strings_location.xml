@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="location_mode_automatic">تلقائي</string>
+    <string name="location_mode_chosen_city">مدينة مختارة</string>
+    <string name="location_place_with_country">%1$s، %2$s</string>
+    <string name="location_coordinates">%1$s، %2$s</string>
+    <string name="location_latitude_north">%1$s° شمالًا</string>
+    <string name="location_latitude_south">%1$s° جنوبًا</string>
+    <string name="location_longitude_east">%1$s° شرقًا</string>
+    <string name="location_longitude_west">%1$s° غربًا</string>
+</resources>

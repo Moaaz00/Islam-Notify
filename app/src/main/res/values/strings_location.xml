@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Location: where the times come from (shared by the home chip, the location sheet, Settings and the intro). -->
+    <string name="location_mode_automatic">Automatic</string>
+    <string name="location_mode_chosen_city">Chosen city</string>
+    <!-- "Cairo, Egypt": %1$s = place, %2$s = country. -->
+    <string name="location_place_with_country">%1$s, %2$s</string>
+    <!-- Shown while no place name is known: "30.04° N, 31.24° E". -->
+    <string name="location_coordinates">%1$s, %2$s</string>
+    <string name="location_latitude_north">%1$s° N</string>
+    <string name="location_latitude_south">%1$s° S</string>
+    <string name="location_longitude_east">%1$s° E</string>
+    <string name="location_longitude_west">%1$s° W</string>
+</resources>
