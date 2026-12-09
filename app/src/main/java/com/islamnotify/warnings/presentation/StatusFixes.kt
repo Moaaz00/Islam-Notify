@@ -2,6 +2,7 @@ package com.islamnotify.warnings.presentation
 
 import android.Manifest
 import android.app.Activity
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.ContextWrapper
@@ -28,6 +29,11 @@ object StatusFixes {
         val activity = context.findActivity() ?: return false
         return !granted && activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
     }
+
+    /** Whether alarms may show full screen over the lock screen (only Android 14+ can refuse). */
+    fun fullScreenAllowed(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+            context.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
 
     /** On Android 13+ turning notifications on here also grants the permission. */
     fun openNotificationSettings(context: Context) = open(

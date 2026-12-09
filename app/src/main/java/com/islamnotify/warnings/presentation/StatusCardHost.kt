@@ -5,6 +5,7 @@ import android.content.Context
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,13 +41,15 @@ import javax.inject.Inject
 /**
  * The one warning card of [surface] (home, Settings or the Alarms tab), or nothing. Re-checks
  * whenever the screen resumes (e.g. back from Android settings), so hosts need nothing else.
- * "×" only on the home screen. [onOpenLocation] opens the app's location settings.
+ * "×" only on the home screen. [onOpenLocation] opens the app's location settings. [spacing] is
+ * added around the card only while one shows (the home card's 14 dp below it by default).
  */
 @Composable
 fun StatusCardHost(
     surface: StatusSurface,
     onOpenLocation: () -> Unit,
     modifier: Modifier = Modifier,
+    spacing: PaddingValues = PaddingValues(bottom = 14.dp),
     viewModel: StatusCardViewModel = hiltViewModel(key = "status_card_${surface.name}")
 ) {
     val context = LocalContext.current
@@ -85,7 +88,7 @@ fun StatusCardHost(
                 }
             },
             onClose = if (surface == StatusSurface.HOME) ({ viewModel.dismiss(current) }) else null,
-            modifier = modifier.padding(bottom = 14.dp)
+            modifier = modifier.padding(spacing)
         )
     }
 

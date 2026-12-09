@@ -7,7 +7,6 @@ import com.islamnotify.alarm.data.AlarmNotifications
 import com.islamnotify.alarm.data.AlarmRingingService
 import com.islamnotify.alarm.data.AlarmRingingSession
 import com.islamnotify.alarm.data.AlarmPrayerTimes
-import com.islamnotify.alarm.domain.AlarmKind
 import com.islamnotify.alarm.domain.AlarmRepository
 import com.islamnotify.alarm.domain.AlarmScheduler
 import com.islamnotify.alarm.domain.NextRingCalculator
@@ -73,7 +72,6 @@ class AlarmsViewModel @Inject constructor(
         val loading: Boolean = true,
         val items: List<AlarmItem> = emptyList(),
         val next: AlarmItem? = null,
-        val warnings: List<AlarmWarning> = emptyList(),
         val hasLocation: Boolean = true
     )
 
@@ -82,9 +80,6 @@ class AlarmsViewModel @Inject constructor(
         data class Saved(val ringAt: ZonedDateTime?) : Message
         data class Deleted(val alarm: PrayerAlarm) : Message
     }
-
-    private val deviceWarnings = MutableStateFlow(AlarmWarnings.check(appContext))
-    private var exactAllowed = AlarmWarnings.exactAlarmsAllowed(appContext)
 
     /** Keeps "Tomorrow" / "in 7 h" current while the screen is open. */
     private val minuteTicks = flow {
@@ -95,8 +90,8 @@ class AlarmsViewModel @Inject constructor(
     }
 
     val state: StateFlow<UiState> = combine(
-        repository.observeAll(), reader.changes(), deviceWarnings, minuteTicks
-    ) { alarms, inputs, warnings, _ -> build(alarms, inputs, warnings) }
+        repository.observeAll(), reader.changes(), minuteTicks
+    ) { alarms, inputs, _ -> build(alarms, inputs) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
 
@@ -111,7 +106,7 @@ class AlarmsViewModel @Inject constructor(
         }
     }
 
-    private fun build(alarms: List<PrayerAlarm>, inputs: PrayerInputs?, warnings: List<AlarmWarning>): UiState {
+    private fun build(alarms: List<PrayerAlarm>, inputs: PrayerInputs?): UiState {
         val source = inputs?.let(prayerTimes::source) ?: NO_PRAYER_TIMES
         val now = ZonedDateTime.now()
         val nowMs = now.toInstant().toEpochMilli()
@@ -127,25 +122,12 @@ class AlarmsViewModel @Inject constructor(
                 skipping = alarm.skipUntil?.let { it > nowMs } == true
             )
         }
-        val needsLocation = inputs == null && alarms.any { it.kind == AlarmKind.PRAYER }
         return UiState(
             loading = false,
             items = items,
             next = items.filter { it.alarm.enabled && it.ringAt != null }.minByOrNull { it.ringAt!! },
-            warnings = warnings + if (needsLocation) listOf(AlarmWarning.NO_LOCATION) else emptyList(),
             hasLocation = inputs != null
         )
-    }
-
-    /** Called when the screen resumes (the user may have changed a setting meanwhile). */
-    fun refreshDeviceWarnings() {
-        deviceWarnings.value = AlarmWarnings.check(appContext)
-        val nowExact = AlarmWarnings.exactAlarmsAllowed(appContext)
-        if (nowExact && !exactAllowed) {
-            // Alarms registered as inexact while the permission was off: register them exactly.
-            viewModelScope.launch { scheduler.rescheduleAll() }
-        }
-        exactAllowed = nowExact
     }
 
     /** Ends the ring of [id] if it's ringing right now (switched off or deleted meanwhile). */
