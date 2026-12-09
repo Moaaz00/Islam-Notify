@@ -1,5 +1,6 @@
 package com.islamnotify.location.data
 
+import com.islamnotify.location.domain.model.CityCandidate
 import com.islamnotify.location.domain.model.LocationFailureCause
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -42,6 +43,37 @@ interface PlaceInfoSource {
      * or null (no SIM, Wi-Fi-only device, airplane mode).
      */
     fun networkCountryCode(): String?
+}
+
+/** Finds cities by name (the Android geocoder in the app). */
+interface PlaceSearchSource {
+
+    /** False when this phone has no geocoder at all: city search can't work here. */
+    fun isSupported(): Boolean
+
+    /**
+     * Cities and towns matching [query], named in [languageTag]. Bounded in time; never throws.
+     * The query is what the user typed and may name where they live: never log it.
+     */
+    suspend fun search(query: String, languageTag: String): CitySearchResult
+}
+
+/** The outcome of one city search. */
+sealed interface CitySearchResult {
+    /** At least one city, in the geocoder's order. */
+    data class Found(val cities: List<CityCandidate>) : CitySearchResult
+
+    /** The geocoder answered, but with no city or town. */
+    data object NoResults : CitySearchResult
+
+    /** No internet connection, so nothing was searched (or the search failed because of it). */
+    data object Offline : CitySearchResult
+
+    /** The search failed or took too long although the phone is online: worth a retry. */
+    data object Failed : CitySearchResult
+
+    /** This phone has no geocoder. */
+    data object NotSupported : CitySearchResult
 }
 
 /**

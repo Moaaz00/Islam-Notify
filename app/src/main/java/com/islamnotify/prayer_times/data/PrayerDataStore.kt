@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.batoulapps.adhan2.CalculationMethod
 import com.islamnotify.common.domain.CrashReporter
 import com.islamnotify.prayer_times.di.PrayerDataModules
+import com.islamnotify.prayer_times.domain.CalculationMethods
 import com.islamnotify.prayer_times.domain.model.PrayerConfig
 import com.islamnotify.prayer_times.domain.model.PrayerTimes
 import kotlinx.coroutines.flow.Flow
@@ -124,12 +125,11 @@ class PrayerDataStore @Inject constructor(
 
     suspend fun saveAutoCalculationMethod(countryCode: String?) {
         dataStore.edit { prefs ->
-            prefs[Keys.AUTO_CALCULATION_METHOD] = getMethodFromCountryCode(countryCode).name
+            prefs[Keys.AUTO_CALCULATION_METHOD] = CalculationMethods.forCountry(countryCode).name
         }
     }
 
     fun getPrayerConfig(countryCode: String?): Flow<PrayerConfig> {
-        Log.d("CalculationMethod", "getPrayerConfig: countryCode = $countryCode")
         return dataStore.data.map { prefs ->
             val defaults = PrayerConfig()
             val fajrOffset = prefs[Keys.FAJR_OFFSET]
@@ -176,7 +176,7 @@ class PrayerDataStore @Inject constructor(
 
             val method: CalculationMethod = when {
                 isAutoCalculationMethodEnabled -> {
-                    getMethodFromCountryCode(countryCode)
+                    CalculationMethods.forCountry(countryCode)
                 }
                 else -> manualMethod
             }
@@ -291,46 +291,6 @@ class PrayerDataStore @Inject constructor(
                 lastThird = lastThird ?: String()
             )
 
-        }
-    }
-
-
-    private fun getMethodFromCountryCode(countryCode: String?): CalculationMethod {
-        when (countryCode) {
-            "SA" -> return CalculationMethod.UMM_AL_QURA
-
-            "US", "CA" -> return CalculationMethod.NORTH_AMERICA
-
-            "GB" -> return CalculationMethod.MOON_SIGHTING_COMMITTEE
-
-            "EG", "SD" -> return CalculationMethod.EGYPTIAN
-
-            "PK", "IN", "BD", "AF" -> return CalculationMethod.KARACHI
-
-            "TR" -> return CalculationMethod.TURKEY
-
-            "SG" -> return CalculationMethod.SINGAPORE
-
-            "AE" -> return CalculationMethod.DUBAI
-
-            "KW" -> return CalculationMethod.KUWAIT
-
-            "QA" -> return CalculationMethod.QATAR
-
-            "FR", "DE", "ID", "MY" -> {
-                Log.d("CalculationMethod", "getMethodFromCountryCode: ${CalculationMethod.MUSLIM_WORLD_LEAGUE} the country code is either FR, DE, ID, or MY")
-                return CalculationMethod.MUSLIM_WORLD_LEAGUE
-            }
-
-            null -> {
-                Log.d("CalculationMethod", "getMethodFromCountryCode: ${CalculationMethod.MUSLIM_WORLD_LEAGUE} the country code is null")
-                return CalculationMethod.MUSLIM_WORLD_LEAGUE
-            }
-
-            else -> {
-                Log.d("CalculationMethod", "getMethodFromCountryCode: ${CalculationMethod.MUSLIM_WORLD_LEAGUE} the country code doesn't exist in the enum/code")
-                return CalculationMethod.MUSLIM_WORLD_LEAGUE
-            }
         }
     }
 
