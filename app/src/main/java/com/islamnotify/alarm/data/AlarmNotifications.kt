@@ -101,16 +101,18 @@ class AlarmNotifications @Inject constructor(
 
     /**
      * Minimal placeholder passed to startForeground the instant the service starts, before the
-     * alarm row is loaded. Omits fullScreenIntent and onlyAlertOnce so it never steals the
-     * heads-up / full-screen alert from the real notification that replaces it milliseconds later,
-     * and still carries a Stop action as a safety net.
+     * alarm row is loaded. Must keep fullScreen = true on this initial post of RING_NOTIFICATION_ID
+     * because Android only launches a full-screen intent on a newly posted notification, not when
+     * an already-active foreground notification is updated milliseconds later. AlarmRingingActivity
+     * waits briefly for session.state, and AlarmRingingService immediately replaces this via a
+     * serialized startForeground() call with the real name, time, Snooze, and Stop actions.
      */
     fun provisionalRinging(): Notification {
         val ctx = localized()
         return ringingBuilder(
             title = ctx.getString(R.string.alarm_default_title),
             text = null,
-            fullScreen = false,
+            fullScreen = true,
             onlyAlertOnce = false
         )
             .addAction(0, ctx.getString(R.string.alarm_stop), serviceAction(AlarmRingingService.ACTION_STOP))
