@@ -1,16 +1,13 @@
 package com.islamnotify.main.presentation
 
-import android.content.Context
 import android.util.Log
 import androidx.compose.runtime.mutableStateListOf
-import com.islamnotify.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.batoulapps.adhan2.CalculationMethod
 import com.islamnotify.calendar.domain.CalendarRepository
 import com.islamnotify.calendar.domain.DateConfig
 import com.islamnotify.common.AppUtils
-import com.islamnotify.common.AppUtils.getLocalizedContext
 import com.islamnotify.common.domain.CrashReporter
 import com.islamnotify.events.domain.EventsWork
 import com.islamnotify.events.util.EventsUtils
@@ -31,7 +28,6 @@ import com.islamnotify.sounds.domain.SoundsConfig
 import com.islamnotify.sounds.domain.SoundsWork
 import com.islamnotify.sounds.utils.SoundsUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -59,7 +55,6 @@ data class PermissionDialogState(
 
 @HiltViewModel
 class MainViewModel @Inject constructor(
-    @param:ApplicationContext private val context: Context,
     private val prayerDataUseCase: PrayerDataUseCase,
     private val notificationWork: NotificationWork,
     private val mainPreferencesRepository: MainPreferencesRepository,
@@ -269,14 +264,9 @@ class MainViewModel @Inject constructor(
 
     fun startCountDown(nextPrayerMillis: Long) {
         countDownJob?.cancel()
-        val localizedContext = context.getLocalizedContext()
+        // Emits numbers only: the header formats them in the language shown at the time.
         countDownJob = viewModelScope.launch {
             while (isActive) {
-
-                val hoursSymbol = localizedContext.getString(R.string.remaining_hour_symbol)
-                val minutesSymbol = localizedContext.getString(R.string.remaining_minutes_symbol)
-                val secondsSymbol = localizedContext.getString(R.string.remaining_seconds_symbol)
-
                 val now = System.currentTimeMillis()
                 val difference = nextPrayerMillis - now
 

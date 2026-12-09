@@ -21,10 +21,7 @@
     <string name="notification_following_name">ثم %s</string>
     <string name="notification_following_time">الساعة %s</string>
 
-    <string name="remaining_string">متبقي</string>
-    <string name="remaining_hour_symbol">س</string>
     <string name="remaining_minutes_symbol">د</string>
-    <string name="remaining_seconds_symbol">ث</string>
     <string name="locating_string">يتم تحديد الموقع...</string>
     <string name="locating_unknown_string">غير معروف</string>
 

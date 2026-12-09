@@ -23,10 +23,7 @@
     <string name="locating_unknown_string">Unknown</string>
 
 
-    <string name="remaining_string">Remaining</string>
-    <string name="remaining_hour_symbol">h</string>
     <string name="remaining_minutes_symbol">m</string>
-    <string name="remaining_seconds_symbol">s</string>
 
     <string name="sounds_fajr_notification_title">Fajr</string>
     <string name="sounds_iqama_fajr_notification_title">the iqama of Fajr</string>
