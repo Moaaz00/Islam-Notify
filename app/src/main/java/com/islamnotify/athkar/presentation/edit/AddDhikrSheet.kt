@@ -3,7 +3,6 @@ package com.islamnotify.athkar.presentation.edit
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -15,8 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -26,7 +23,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,10 +50,8 @@ import androidx.compose.ui.unit.sp
 import com.islamnotify.R
 import com.islamnotify.athkar.presentation.ContentText
 import com.islamnotify.athkar.domain.CustomDhikrDraft
-import com.islamnotify.athkar.domain.model.BuiltInSection
 import com.islamnotify.athkar.domain.model.ListItem
 import com.islamnotify.athkar.presentation.isArabicUi
-import com.islamnotify.athkar.presentation.localized
 import com.islamnotify.athkar.presentation.uiLocale
 import com.islamnotify.main.presentation.MainFont
 
@@ -68,7 +62,6 @@ import com.islamnotify.main.presentation.MainFont
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AddDhikrSheet(
-    sections: List<BuiltInSection>,
     catalog: List<CatalogEntry>,
     itemsInList: List<ListItem>,
     editing: ListItem?,
@@ -77,10 +70,7 @@ internal fun AddDhikrSheet(
     onSaveCustom: (CustomDhikrDraft) -> Unit
 ) {
     var tab by rememberSaveable { mutableIntStateOf(if (editing != null) 1 else 0) }
-    // Editing keeps the item where it is (even outside any section) unless a chip is picked.
-    var section by rememberSaveable {
-        mutableStateOf(if (editing != null) editing.sectionKey else sections.firstOrNull()?.key)
-    }
+    val preservedSection = editing?.sectionKey
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -94,42 +84,14 @@ internal fun AddDhikrSheet(
                     Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.athkar_add_new), fontFamily = MainFont) })
                 }
             }
-            if (sections.isNotEmpty()) {
-                SectionPicker(sections = sections, selected = section, onSelect = { section = it })
-            }
             if (tab == 0) {
                 ExistingTab(
                     catalog = catalog,
                     inList = itemsInList.mapNotNull { it.dhikrId }.toSet(),
-                    onPick = { onAddExisting(it, section) }
+                    onPick = { onAddExisting(it, null) }
                 )
             } else {
-                CustomForm(editing = editing, onSave = { onSaveCustom(it.copy(sectionKey = section)) })
-            }
-        }
-    }
-}
-
-@Composable
-private fun SectionPicker(sections: List<BuiltInSection>, selected: String?, onSelect: (String) -> Unit) {
-    Column(modifier = Modifier.padding(top = 12.dp)) {
-        Text(
-            stringResource(R.string.athkar_field_section),
-            fontFamily = MainFont,
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 24.dp)
-        )
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(sections, key = { it.key }) { s ->
-                FilterChip(
-                    selected = s.key == selected,
-                    onClick = { onSelect(s.key) },
-                    label = { Text(localized(s.nameAr, s.nameEn).orEmpty(), fontFamily = MainFont, fontSize = 12.sp) }
-                )
+                CustomForm(editing = editing, onSave = { onSaveCustom(it.copy(sectionKey = preservedSection)) })
             }
         }
     }

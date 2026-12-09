@@ -12,28 +12,17 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,7 +35,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -57,7 +45,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.islamnotify.R
 import com.islamnotify.common.presentation.TimeKeyboardInput
-import com.islamnotify.athkar.domain.model.AthkarPrayer
 import com.islamnotify.athkar.domain.model.ReminderKind
 import com.islamnotify.athkar.domain.model.ReminderMode
 import com.islamnotify.athkar.domain.model.ReminderSetting
@@ -65,13 +52,11 @@ import com.islamnotify.athkar.presentation.edit.StepButton
 import com.islamnotify.athkar.presentation.formatMinuteOfDay
 import com.islamnotify.athkar.presentation.formatTime
 import com.islamnotify.athkar.presentation.localized
-import com.islamnotify.athkar.presentation.mirrorInRtl
 import com.islamnotify.athkar.presentation.prayerName
 import com.islamnotify.athkar.presentation.uiLocale
 import com.islamnotify.intro.presentation.DeniedPermissionDialog
 import com.islamnotify.intro.presentation.NotificationPermissionTextProvider
 import com.islamnotify.main.presentation.MainFont
-import com.islamnotify.settings.presentation.Manrope
 import com.islamnotify.settings.presentation.SettingsNavigationItem
 import com.islamnotify.settings.presentation.SettingsSection
 import com.islamnotify.settings.presentation.SettingsToggleItem
@@ -80,10 +65,9 @@ import java.time.ZonedDateTime
 /** Offset steps in the after-prayer row of the time dialog. */
 private const val OFFSET_STEP = 5
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Self-contained Athkar section embedded inside the app's main Settings screen. */
 @Composable
-fun AthkarSettingsScreen(
-    onBack: () -> Unit,
+fun AthkarSettingsSection(
     viewModel: AthkarSettingsViewModel = hiltViewModel()
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -118,91 +102,50 @@ fun AthkarSettingsScreen(
         }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground
-                ),
-                title = {
-                    Text(
-                        stringResource(R.string.athkar_settings),
-                        fontFamily = Manrope,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 18.sp,
-                        lineHeight = 24.sp
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_back_arrow),
-                            contentDescription = stringResource(R.string.athkar_back),
-                            modifier = Modifier.size(24.dp).mirrorInRtl()
-                        )
-                    }
-                }
-            )
-        }
-    ) { innerPadding ->
-        val current = settings ?: return@Scaffold
-        val hasPrayerTimes = !timesLoaded || todayTimes != null
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp)
-        ) {
-            item {
-                SettingsSection(title = stringResource(R.string.athkar_settings_reminders)) {
-                    ReminderKind.entries.forEachIndexed { index, kind ->
-                        val setting = current.reminder(kind)
-                        SettingsToggleItem(
-                            title = stringResource(if (kind == ReminderKind.MORNING) R.string.athkar_settings_morning else R.string.athkar_settings_evening),
-                            subtitle = stringResource(if (kind == ReminderKind.MORNING) R.string.athkar_settings_morning_sub else R.string.athkar_settings_evening_sub),
-                            isChecked = setting.enabled,
-                            onCheckedChange = { on -> if (on) enable(kind) else viewModel.setEnabled(kind, false) }
-                        )
-                        SettingsNavigationItem(
-                            title = stringResource(if (kind == ReminderKind.MORNING) R.string.athkar_settings_morning_time else R.string.athkar_settings_evening_time),
-                            subtitle = timeSummary(kind, setting, hasPrayerTimes),
-                            clickable = setting.enabled && timesLoaded,
-                            showDivider = index < ReminderKind.entries.lastIndex,
-                            onClick = { timeDialogFor = kind }
-                        )
-                    }
-                }
-            }
-            item {
-                SettingsSection(title = stringResource(R.string.athkar_settings_reading)) {
-                    SettingsToggleItem(
-                        title = stringResource(R.string.athkar_settings_translation),
-                        subtitle = stringResource(R.string.athkar_settings_translation_sub),
-                        isChecked = current.showTranslation,
-                        onCheckedChange = viewModel::setShowTranslation,
-                        showDivider = true
-                    )
-                    SettingsToggleItem(
-                        title = stringResource(R.string.athkar_settings_vibrate),
-                        subtitle = stringResource(R.string.athkar_settings_vibrate_sub),
-                        isChecked = current.vibrate,
-                        onCheckedChange = viewModel::setVibrate,
-                        showDivider = false
-                    )
-                }
-            }
-        }
+    val current = settings ?: return
+    val hasPrayerTimes = !timesLoaded || todayTimes != null
 
-        timeDialogFor?.let { kind ->
-            ReminderTimeDialog(
-                kind = kind,
-                initial = current.reminder(kind),
-                anchorToday = todayTimes?.get(kind.anchor),
-                onDismiss = { timeDialogFor = null },
-                onConfirm = { viewModel.setTime(kind, it); timeDialogFor = null }
+    SettingsSection(title = stringResource(R.string.athkar_title)) {
+        ReminderKind.entries.forEach { kind ->
+            val setting = current.reminder(kind)
+            SettingsToggleItem(
+                title = stringResource(if (kind == ReminderKind.MORNING) R.string.athkar_settings_morning else R.string.athkar_settings_evening),
+                subtitle = stringResource(if (kind == ReminderKind.MORNING) R.string.athkar_settings_morning_sub else R.string.athkar_settings_evening_sub),
+                isChecked = setting.enabled,
+                onCheckedChange = { on -> if (on) enable(kind) else viewModel.setEnabled(kind, false) }
+            )
+            SettingsNavigationItem(
+                title = stringResource(if (kind == ReminderKind.MORNING) R.string.athkar_settings_morning_time else R.string.athkar_settings_evening_time),
+                subtitle = timeSummary(kind, setting, hasPrayerTimes),
+                clickable = setting.enabled && timesLoaded,
+                showDivider = true,
+                onClick = { timeDialogFor = kind }
             )
         }
+        SettingsToggleItem(
+            title = stringResource(R.string.athkar_settings_translation),
+            subtitle = stringResource(R.string.athkar_settings_translation_sub),
+            isChecked = current.showTranslation,
+            onCheckedChange = viewModel::setShowTranslation,
+            showDivider = true
+        )
+        SettingsToggleItem(
+            title = stringResource(R.string.athkar_settings_vibrate),
+            subtitle = stringResource(R.string.athkar_settings_vibrate_sub),
+            isChecked = current.vibrate,
+            onCheckedChange = viewModel::setVibrate,
+            showDivider = false
+        )
+    }
+
+    timeDialogFor?.let { kind ->
+        ReminderTimeDialog(
+            kind = kind,
+            initial = current.reminder(kind),
+            anchorToday = todayTimes?.get(kind.anchor),
+            onDismiss = { timeDialogFor = null },
+            onConfirm = { viewModel.setTime(kind, it); timeDialogFor = null }
+        )
     }
 
     deniedDialog?.let { permanently ->

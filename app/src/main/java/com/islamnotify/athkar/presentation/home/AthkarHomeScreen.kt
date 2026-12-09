@@ -67,7 +67,6 @@ import com.islamnotify.ui.theme.ExtendedTheme
 @Composable
 fun AthkarHomeScreen(
     onOpenList: (Long) -> Unit,
-    onOpenSettings: () -> Unit,
     onListCreated: (Long) -> Unit,
     viewModel: AthkarHomeViewModel = hiltViewModel()
 ) {
@@ -81,7 +80,7 @@ fun AthkarHomeScreen(
             .statusBarsPadding()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            HomeHeader(onAdd = { showCreate = true }, onSettings = onOpenSettings)
+            HomeHeader(onAdd = { showCreate = true })
 
             Box(modifier = Modifier.weight(1f)) {
                 // Same layering as the Home and Calendar sheets.
@@ -139,7 +138,7 @@ fun AthkarHomeScreen(
 }
 
 @Composable
-private fun HomeHeader(onAdd: () -> Unit, onSettings: () -> Unit) {
+private fun HomeHeader(onAdd: () -> Unit) {
     val onHeader = ExtendedTheme.colors.onHeader
     Row(
         modifier = Modifier
@@ -160,14 +159,6 @@ private fun HomeHeader(onAdd: () -> Unit, onSettings: () -> Unit) {
             Icon(
                 painter = painterResource(R.drawable.ic_add),
                 contentDescription = stringResource(R.string.athkar_add_list),
-                tint = onHeader,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-        IconButton(onClick = onSettings, modifier = Modifier.size(40.dp)) {
-            Icon(
-                painter = painterResource(R.drawable.ic_settings),
-                contentDescription = stringResource(R.string.athkar_settings),
                 tint = onHeader,
                 modifier = Modifier.size(20.dp)
             )

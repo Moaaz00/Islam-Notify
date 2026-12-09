@@ -859,7 +859,7 @@ private fun HadithSheet(hadiths: List<Hadith>, onDismiss: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurface
             )
             hadiths.filterNot { it.isEmpty }.forEachIndexed { index, hadith ->
-                if (index > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                if (index > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 18.dp), color = MaterialTheme.colorScheme.outline)
                 hadith.text?.let {
                     Text(
                         it,
@@ -869,6 +869,13 @@ private fun HadithSheet(hadiths: List<Hadith>, onDismiss: () -> Unit) {
                         lineHeight = 26.sp,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(top = 12.dp)
+                    )
+                }
+                val hasDetails = hadith.narrator != null || hadith.source != null || hadith.grade != null
+                if (hadith.text != null && hasDetails) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(top = 16.dp, bottom = 6.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant
                     )
                 }
                 HadithField(R.string.athkar_hadith_narrator, hadith.narrator)

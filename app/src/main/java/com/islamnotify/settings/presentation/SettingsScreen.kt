@@ -31,6 +31,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.islamnotify.R
+import com.islamnotify.athkar.presentation.settings.AthkarSettingsSection
 import com.islamnotify.common.AppUtils.getLocalizedContext
 import com.islamnotify.ui.theme.ExtendedTheme
 import com.islamnotify.intro.presentation.DeniedPermissionDialog
@@ -268,6 +269,10 @@ fun MasterSettingsScreen(
                     )
                 }
 
+            }
+
+            item {
+                AthkarSettingsSection()
             }
 
             item {

@@ -77,7 +77,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.islamnotify.R
 import com.islamnotify.athkar.presentation.ContentText
-import com.islamnotify.athkar.domain.model.BuiltInSection
 import com.islamnotify.athkar.domain.model.ListItem
 import com.islamnotify.athkar.presentation.isArabicUi
 import com.islamnotify.athkar.presentation.localized
@@ -91,38 +90,8 @@ import kotlinx.coroutines.launch
 /** Highest count a dhikr can be set to (matches the repository's limit). */
 private const val MAX_TARGET = 9999
 
-/** One row of the edit list: a section caption or a dhikr. Section captions don't move. */
-private sealed interface Entry {
-    val key: Any
-
-    data class Header(val section: BuiltInSection) : Entry {
-        override val key: Any get() = "section:" + section.key
-    }
-
-    data class Item(val item: ListItem) : Entry {
-        override val key: Any get() = item.id
-    }
-}
-
-/** Items without a known section first, then each section's caption and its items. */
-private fun buildEntries(sections: List<BuiltInSection>, items: List<ListItem>): List<Entry> {
-    val known = sections.map { it.key }.toSet()
-    val loose = items.filter { it.sectionKey == null || it.sectionKey !in known }.map { Entry.Item(it) }
-    return loose + sections.flatMap { section ->
-        listOf(Entry.Header(section)) + items.filter { it.sectionKey == section.key }.map { Entry.Item(it) }
-    }
-}
-
-/** Each item's new section is the caption above it (none above the first caption). */
-private fun orderOf(entries: List<Entry>): List<Pair<Long, String?>> {
-    var section: String? = null
-    return entries.mapNotNull { entry ->
-        when (entry) {
-            is Entry.Header -> { section = entry.section.key; null }
-            is Entry.Item -> entry.item.id to section
-        }
-    }
-}
+private fun orderOf(items: List<ListItem>): List<Pair<Long, String?>> =
+    items.map { it.id to it.sectionKey }
 
 @Composable
 fun AthkarEditScreen(
@@ -173,7 +142,6 @@ fun AthkarEditScreen(
                     Column(modifier = Modifier.fillMaxSize()) {
                         if (state.loaded) {
                             ReorderableItems(
-                                sections = state.sections,
                                 items = state.items,
                                 modifier = Modifier.weight(1f),
                                 onOrderChanged = viewModel::saveOrder,
@@ -225,7 +193,6 @@ fun AthkarEditScreen(
 
     sheet?.let { request ->
         AddDhikrSheet(
-            sections = state.sections,
             catalog = state.catalog,
             itemsInList = state.items,
             editing = request.editing,
@@ -357,7 +324,6 @@ private fun MenuItem(label: Int, onClick: () -> Unit) {
  */
 @Composable
 private fun ReorderableItems(
-    sections: List<BuiltInSection>,
     items: List<ListItem>,
     modifier: Modifier,
     onOrderChanged: (List<Pair<Long, String?>>) -> Unit,
@@ -369,24 +335,24 @@ private fun ReorderableItems(
 ) {
     val listState = rememberLazyListState()
     val density = LocalDensity.current
-    var entries by remember { mutableStateOf(buildEntries(sections, items)) }
-    var draggingKey by remember { mutableStateOf<Any?>(null) }
+    var entries by remember { mutableStateOf(items) }
+    var draggingId by remember { mutableStateOf<Long?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
     // The order when the drag began. (The drag callbacks outlive recompositions, so they must not
     // compare against `items`, which may be an older list by then.)
     var orderAtDragStart by remember { mutableStateOf<List<Pair<Long, String?>>>(emptyList()) }
 
-    LaunchedEffect(sections, items) {
-        if (draggingKey == null) entries = buildEntries(sections, items)
+    LaunchedEffect(items) {
+        if (draggingId == null) entries = items
     }
 
     fun moveIfNeeded() {
-        val key = draggingKey ?: return
+        val id = draggingId ?: return
         val visible = listState.layoutInfo.visibleItemsInfo
-        val current = visible.firstOrNull { it.key == key } ?: return
+        val current = visible.firstOrNull { it.key == id } ?: return
         val center = current.offset + dragOffset + current.size / 2f
         val target = visible.firstOrNull {
-            it.key != key && it.index < entries.size && center > it.offset && center < it.offset + it.size
+            it.key != id && it.index < entries.size && center > it.offset && center < it.offset + it.size
         } ?: return
         val from = current.index
         val to = target.index
@@ -396,8 +362,8 @@ private fun ReorderableItems(
     }
 
     fun endDrag() {
-        if (draggingKey == null) return
-        draggingKey = null
+        if (draggingId == null) return
+        draggingId = null
         dragOffset = 0f
         val newOrder = orderOf(entries)
         if (newOrder != orderAtDragStart) {
@@ -407,13 +373,13 @@ private fun ReorderableItems(
     }
 
     // Scroll while an item is held near the top or bottom edge.
-    LaunchedEffect(draggingKey) {
-        if (draggingKey == null) return@LaunchedEffect
+    LaunchedEffect(draggingId) {
+        if (draggingId == null) return@LaunchedEffect
         val edge = with(density) { 56.dp.toPx() }
         val step = with(density) { 6.dp.toPx() }
         while (true) {
             val info = listState.layoutInfo
-            val current = info.visibleItemsInfo.firstOrNull { it.key == draggingKey }
+            val current = info.visibleItemsInfo.firstOrNull { it.key == draggingId }
             if (current != null) {
                 val top = current.offset + dragOffset
                 val bottom = top + current.size
@@ -438,48 +404,38 @@ private fun ReorderableItems(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        items(entries, key = { it.key }) { entry ->
-            val dragging = entry.key == draggingKey
+        items(entries, key = { it.id }) { item ->
+            val dragging = item.id == draggingId
             val rowModifier = if (dragging) {
                 Modifier.zIndex(1f).graphicsLayer { translationY = dragOffset }
             } else {
                 Modifier.animateItem()
             }
-            when (entry) {
-                is Entry.Header -> Text(
-                    text = localized(entry.section.nameAr, entry.section.nameEn).orEmpty(),
-                    fontFamily = MainFont,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = rowModifier.padding(start = 8.dp, top = 8.dp)
-                )
-                is Entry.Item -> EditRow(
-                    item = entry.item,
-                    dragging = dragging,
-                    modifier = rowModifier,
-                    handle = Modifier.pointerInput(entry.key) {
-                        detectDragGestures(
-                            onDragStart = {
-                                draggingKey = entry.key
-                                dragOffset = 0f
-                                orderAtDragStart = orderOf(entries)
-                            },
-                            onDragEnd = { endDrag() },
-                            onDragCancel = { endDrag() },
-                            onDrag = { change, amount ->
-                                change.consume()
-                                dragOffset += amount.y
-                                moveIfNeeded()
-                            }
-                        )
-                    },
-                    onStep = { onStep(entry.item, it) },
-                    onTargetClick = { onTargetClick(entry.item) },
-                    onClick = { onItemClick(entry.item) },
-                    onDelete = { onDelete(entry.item) }
-                )
-            }
+            EditRow(
+                item = item,
+                dragging = dragging,
+                modifier = rowModifier,
+                handle = Modifier.pointerInput(item.id) {
+                    detectDragGestures(
+                        onDragStart = {
+                            draggingId = item.id
+                            dragOffset = 0f
+                            orderAtDragStart = orderOf(entries)
+                        },
+                        onDragEnd = { endDrag() },
+                        onDragCancel = { endDrag() },
+                        onDrag = { change, amount ->
+                            change.consume()
+                            dragOffset += amount.y
+                            moveIfNeeded()
+                        }
+                    )
+                },
+                onStep = { onStep(item, it) },
+                onTargetClick = { onTargetClick(item) },
+                onClick = { onItemClick(item) },
+                onDelete = { onDelete(item) }
+            )
         }
     }
 }
