@@ -38,15 +38,14 @@ internal object DayChangeCheck {
 }
 
 /**
- * When the home screen must load prayer times again because the place was changed somewhere else
- * (city search, the location sheet): another chosen city, or a switch between automatic and a
- * chosen city. Places that the home screen's own position requests save (the first automatic
- * place, or moves in automatic mode) are already being loaded, so they don't count.
+ * When the home screen must load prayer times again because the saved place changed: the first
+ * place, a switch between automatic and a chosen city, another chosen city, or an automatic move
+ * far enough to matter ([LocationIdentity.needsRestart]), whoever saved it (city search, "Use my
+ * location", the background work). An automatic place saved while the screen's own load is
+ * running is that load's own position: its result is on the way, so it doesn't count.
  */
 internal object PlaceChange {
-    fun needsReload(previous: LocationIdentity?, current: LocationIdentity?): Boolean = when {
-        current == null -> false
-        current.mode == LocationMode.CHOSEN_CITY -> previous != current
-        else -> previous?.mode == LocationMode.CHOSEN_CITY
-    }
+    fun needsReload(previous: LocationIdentity?, current: LocationIdentity?, loadRunning: Boolean): Boolean =
+        LocationIdentity.needsRestart(previous, current) &&
+            !(loadRunning && current?.mode == LocationMode.AUTOMATIC)
 }

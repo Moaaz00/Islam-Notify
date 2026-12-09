@@ -2,6 +2,7 @@ package com.islamnotify.main.presentation
 
 import com.islamnotify.location.domain.model.LocationFailureCause
 import com.islamnotify.location.domain.model.SavedLocation
+import com.islamnotify.location.presentation.access.LocationAccessState
 
 /** What the home header shows below its top row. */
 internal sealed interface HeaderHero {
@@ -18,12 +19,24 @@ internal sealed interface HeaderHero {
 /** Why there are no prayer times, with the action that can fix it. */
 internal enum class HeaderProblem(val action: HeaderAction) {
     LOCATION_NOT_ALLOWED(HeaderAction.ALLOW_LOCATION),
+    LOCATION_BLOCKED(HeaderAction.OPEN_SETTINGS),
     LOCATION_OFF(HeaderAction.TURN_ON_LOCATION),
-    NO_POSITION(HeaderAction.TRY_AGAIN),
+    NO_POSITION(HeaderAction.FIND_AGAIN),
     CALCULATION_FAILED(HeaderAction.TRY_AGAIN)
 }
 
-internal enum class HeaderAction { ALLOW_LOCATION, TURN_ON_LOCATION, TRY_AGAIN }
+/**
+ * The problem's button. [usesMyLocation]: it runs "Use my location", which takes whatever step
+ * stands in the way (Android's dialog, its settings, the location switch) and then finds the
+ * position; otherwise it loads the times again.
+ */
+internal enum class HeaderAction(val usesMyLocation: Boolean) {
+    ALLOW_LOCATION(true),
+    OPEN_SETTINGS(true),
+    TURN_ON_LOCATION(true),
+    FIND_AGAIN(true),
+    TRY_AGAIN(false)
+}
 
 /** What the location chip in the header's top row shows. */
 internal sealed interface HeaderChip {
@@ -39,24 +52,47 @@ internal sealed interface HeaderChip {
 
 internal object HomeHeaderStates {
 
-    /**
-     * The hero for [state]. Saved times, even stale ones, always show the next prayer: a problem
-     * is shown in the hero only while there are no times at all.
-     */
-    fun hero(state: LocationPrayerState): HeaderHero = when (state) {
+    /** True when [state] has prayer times to show, even stale ones. */
+    fun hasTimes(state: LocationPrayerState): Boolean = when (state) {
         is LocationPrayerState.Success,
         is LocationPrayerState.Initial,
-        is LocationPrayerState.LocationStale -> HeaderHero.NextPrayer
+        is LocationPrayerState.LocationStale -> true
 
-        LocationPrayerState.Loading -> HeaderHero.Finding
-        LocationPrayerState.PrayerError -> HeaderHero.Problem(HeaderProblem.CALCULATION_FAILED)
-        is LocationPrayerState.LocationError -> HeaderHero.Problem(
-            when (state.failureCause) {
-                LocationFailureCause.PERMISSION_DENIED -> HeaderProblem.LOCATION_NOT_ALLOWED
-                LocationFailureCause.GPS_DISABLED -> HeaderProblem.LOCATION_OFF
-                LocationFailureCause.GENERIC_ERROR -> HeaderProblem.NO_POSITION
-            }
-        )
+        LocationPrayerState.Loading,
+        LocationPrayerState.PrayerError,
+        is LocationPrayerState.LocationError -> false
+    }
+
+    /**
+     * The hero for the screen's [state] and the "Use my location" [access] state. In order:
+     * - any times, even stale ones: the next prayer (a problem shows only without times);
+     * - times being loaded, or a position being found for "Use my location": Finding;
+     * - a position was found but the times couldn't be calculated: that, whatever [access] says;
+     * - no position: what "Use my location" reports, when it reports a problem, since it is the
+     *   newest word (the user's last answer, a block, the switch left off); else the cause the
+     *   last load ended with.
+     */
+    fun hero(state: LocationPrayerState, access: LocationAccessState): HeaderHero = when {
+        hasTimes(state) -> HeaderHero.NextPrayer
+        state is LocationPrayerState.Loading || access == LocationAccessState.FINDING -> HeaderHero.Finding
+        state is LocationPrayerState.LocationError ->
+            HeaderHero.Problem(access.problem() ?: state.failureCause.problem())
+
+        else -> HeaderHero.Problem(HeaderProblem.CALCULATION_FAILED)
+    }
+
+    private fun LocationAccessState.problem(): HeaderProblem? = when (this) {
+        LocationAccessState.DENIED -> HeaderProblem.LOCATION_NOT_ALLOWED
+        LocationAccessState.BLOCKED -> HeaderProblem.LOCATION_BLOCKED
+        LocationAccessState.OFF -> HeaderProblem.LOCATION_OFF
+        LocationAccessState.NOT_FOUND -> HeaderProblem.NO_POSITION
+        LocationAccessState.IDLE, LocationAccessState.FINDING -> null
+    }
+
+    private fun LocationFailureCause.problem(): HeaderProblem = when (this) {
+        LocationFailureCause.PERMISSION_DENIED -> HeaderProblem.LOCATION_NOT_ALLOWED
+        LocationFailureCause.GPS_DISABLED -> HeaderProblem.LOCATION_OFF
+        LocationFailureCause.GENERIC_ERROR -> HeaderProblem.NO_POSITION
     }
 
     /**

@@ -293,19 +293,20 @@ class MainViewModel @Inject constructor(
     }
 
     /**
-     * Loads prayer times again when the place is changed outside this screen (see [PlaceChange]),
-     * such as a city chosen in city search. While the header shows a problem, it shows "Finding"
-     * meanwhile; otherwise the old times stay until the new ones are ready.
+     * Loads prayer times again when the saved place changes (see [PlaceChange]): a city chosen in
+     * city search, a position found by "Use my location", a move saved by the background work.
+     * Without times the header shows "Finding" meanwhile; otherwise the old times stay until the
+     * new ones are ready.
      */
     private fun reloadWhenPlaceChanges() {
         viewModelScope.launch {
             var previous = savedLocation.value?.let(LocationIdentity::of)
             savedLocation.collect { saved ->
                 val current = saved?.let(LocationIdentity::of)
-                if (PlaceChange.needsReload(previous, current)) {
+                if (PlaceChange.needsReload(previous, current, loadRunning = loadJob?.isActive == true)) {
                     // A load still running was for the old place: its result must not win.
                     loadJob?.cancel()
-                    if (HomeHeaderStates.hero(_uiState.value) == HeaderHero.NextPrayer) {
+                    if (HomeHeaderStates.hasTimes(_uiState.value)) {
                         loadJob = viewModelScope.launch { fetchPrayerData() }
                     } else {
                         retry()

@@ -75,8 +75,6 @@ import com.islamnotify.athkar.presentation.athkarGraph
 import com.islamnotify.location.presentation.locationGraph
 import com.islamnotify.main.presentation.MainScreenContent
 import com.islamnotify.main.presentation.MainViewModel
-import com.islamnotify.main.presentation.openAppDetailsSettings
-import com.islamnotify.main.presentation.openLocationSourceSettings
 import com.islamnotify.settings.presentation.Manrope
 import com.islamnotify.settings.presentation.MasterSettingsScreen
 import com.islamnotify.settings.presentation.LanguageOption
@@ -202,7 +200,6 @@ fun NavigationRoot(
     ) {
         composable<Screen.Main> {
             val viewModel: MainViewModel = hiltViewModel()
-            val context = LocalContext.current
 
             // Collect your state here, NOT in the root
             val uiState = viewModel.uiState.collectAsState()
@@ -227,9 +224,6 @@ fun NavigationRoot(
                 onOpenLocation = {
                     navController.navigate(Screen.Settings)
                 },
-                // The header's ways to get a location while there are no prayer times.
-                onAllowLocation = { context.openAppDetailsSettings() },
-                onTurnOnLocation = { context.openLocationSourceSettings() },
                 onChooseCity = { navController.navigate(Screen.CitySearch) },
                 onLocationChipClick = null
             )

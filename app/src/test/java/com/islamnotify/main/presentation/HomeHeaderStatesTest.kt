@@ -4,6 +4,7 @@ import com.islamnotify.location.domain.model.LocationData
 import com.islamnotify.location.domain.model.LocationFailureCause
 import com.islamnotify.location.domain.model.LocationMode
 import com.islamnotify.location.domain.model.SavedLocation
+import com.islamnotify.location.presentation.access.LocationAccessState
 import com.islamnotify.prayer_times.domain.model.PrayerData
 import com.islamnotify.prayer_times.domain.model.PrayerEntities
 import org.junit.Assert.assertEquals
@@ -25,12 +26,20 @@ class HomeHeaderStatesTest {
             LocationPrayerState.Initial(prayers, null),
             LocationPrayerState.LocationStale(prayers, location, LocationFailureCause.GPS_DISABLED)
         )
-        withTimes.forEach { assertEquals(HeaderHero.NextPrayer, HomeHeaderStates.hero(it)) }
+        withTimes.forEach { state ->
+            LocationAccessState.entries.forEach { access ->
+                assertEquals(HeaderHero.NextPrayer, HomeHeaderStates.hero(state, access))
+            }
+        }
     }
 
     @Test
-    fun `loading shows finding`() {
-        assertEquals(HeaderHero.Finding, HomeHeaderStates.hero(LocationPrayerState.Loading))
+    fun `loading, or finding for use my location, shows finding`() {
+        LocationAccessState.entries.forEach { access ->
+            assertEquals(HeaderHero.Finding, HomeHeaderStates.hero(LocationPrayerState.Loading, access))
+        }
+        val error = LocationPrayerState.LocationError(LocationFailureCause.PERMISSION_DENIED)
+        assertEquals(HeaderHero.Finding, HomeHeaderStates.hero(error, LocationAccessState.FINDING))
     }
 
     @Test
@@ -38,21 +47,41 @@ class HomeHeaderStatesTest {
         val expected = mapOf(
             LocationFailureCause.PERMISSION_DENIED to (HeaderProblem.LOCATION_NOT_ALLOWED to HeaderAction.ALLOW_LOCATION),
             LocationFailureCause.GPS_DISABLED to (HeaderProblem.LOCATION_OFF to HeaderAction.TURN_ON_LOCATION),
-            LocationFailureCause.GENERIC_ERROR to (HeaderProblem.NO_POSITION to HeaderAction.TRY_AGAIN)
+            LocationFailureCause.GENERIC_ERROR to (HeaderProblem.NO_POSITION to HeaderAction.FIND_AGAIN)
         )
         assertEquals(LocationFailureCause.entries.toSet(), expected.keys)
         expected.forEach { (cause, problemAndAction) ->
-            val hero = HomeHeaderStates.hero(LocationPrayerState.LocationError(cause))
+            val hero = HomeHeaderStates.hero(LocationPrayerState.LocationError(cause), LocationAccessState.IDLE)
             assertEquals(HeaderHero.Problem(problemAndAction.first), hero)
             assertEquals(problemAndAction.second, problemAndAction.first.action)
+            assertTrue(problemAndAction.second.usesMyLocation)
         }
     }
 
     @Test
+    fun `without a position, what use my location reports wins over the last load`() {
+        val notAllowed = LocationPrayerState.LocationError(LocationFailureCause.PERMISSION_DENIED)
+        val expected = mapOf(
+            LocationAccessState.DENIED to HeaderProblem.LOCATION_NOT_ALLOWED,
+            LocationAccessState.BLOCKED to HeaderProblem.LOCATION_BLOCKED,
+            LocationAccessState.OFF to HeaderProblem.LOCATION_OFF,
+            LocationAccessState.NOT_FOUND to HeaderProblem.NO_POSITION
+        )
+        expected.forEach { (access, problem) ->
+            assertEquals(HeaderHero.Problem(problem), HomeHeaderStates.hero(notAllowed, access))
+        }
+        assertEquals(HeaderAction.OPEN_SETTINGS, HeaderProblem.LOCATION_BLOCKED.action)
+        assertTrue(HeaderAction.OPEN_SETTINGS.usesMyLocation)
+    }
+
+    @Test
     fun `a calculation failure offers to try again`() {
-        val hero = HomeHeaderStates.hero(LocationPrayerState.PrayerError)
-        assertEquals(HeaderHero.Problem(HeaderProblem.CALCULATION_FAILED), hero)
+        listOf(LocationAccessState.IDLE, LocationAccessState.NOT_FOUND, LocationAccessState.BLOCKED).forEach { access ->
+            val hero = HomeHeaderStates.hero(LocationPrayerState.PrayerError, access)
+            assertEquals(HeaderHero.Problem(HeaderProblem.CALCULATION_FAILED), hero)
+        }
         assertEquals(HeaderAction.TRY_AGAIN, HeaderProblem.CALCULATION_FAILED.action)
+        assertFalse(HeaderAction.TRY_AGAIN.usesMyLocation)
     }
 
     @Test

@@ -72,6 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.text.BidiFormatter
 import com.islamnotify.R
 import com.islamnotify.location.domain.model.LocationMode
 import com.islamnotify.location.presentation.label
@@ -184,7 +185,8 @@ internal fun rememberHeaderEndColor(): Color {
  * The location chip opens [onLocationChipClick]; while that is null it is a plain label.
  *
  * While there are no prayer times, [hero] replaces those three lines with what is happening and
- * the ways forward: [onAllowLocation], [onTurnOnLocation] or [onRetry] for the problem shown, and
+ * the ways forward: [onUseMyLocation] (allow access, turn location on, find it again) or [onRetry]
+ * (load the times again) for the problem shown, and
  * [onChooseCity].
  *
  * @param showCountdown false when there is no next prayer to count down to; the line keeps its
@@ -200,8 +202,7 @@ internal fun HomeHeader(
     countDown: CountDownDataModel,
     showCountdown: Boolean,
     onSettingsClick: () -> Unit,
-    onAllowLocation: () -> Unit,
-    onTurnOnLocation: () -> Unit,
+    onUseMyLocation: () -> Unit,
     onRetry: () -> Unit,
     onChooseCity: () -> Unit,
     modifier: Modifier = Modifier
@@ -266,30 +267,26 @@ internal fun HomeHeader(
                     onChooseCity = onChooseCity
                 )
 
-                is HeaderHero.Problem -> StateHero(
-                    title = stringResource(hero.problem.titleRes()),
-                    body = stringResource(hero.problem.bodyRes()),
-                    primary = when (hero.problem.action) {
-                        HeaderAction.ALLOW_LOCATION -> StateButton(
-                            label = stringResource(R.string.home_allow_location),
-                            icon = painterResource(R.drawable.ic_my_location),
-                            onClick = onAllowLocation
-                        )
+                is HeaderHero.Problem -> {
+                    val action = hero.problem.action
+                    StateHero(
+                        title = stringResource(hero.problem.titleRes()),
+                        body = hero.problem.body(),
+                        primary = StateButton(
+                            label = stringResource(action.labelRes()),
+                            icon = when (action) {
+                                HeaderAction.ALLOW_LOCATION,
+                                HeaderAction.TURN_ON_LOCATION -> painterResource(R.drawable.ic_my_location)
 
-                        HeaderAction.TURN_ON_LOCATION -> StateButton(
-                            label = stringResource(R.string.home_turn_on_location),
-                            icon = painterResource(R.drawable.ic_my_location),
-                            onClick = onTurnOnLocation
-                        )
-
-                        HeaderAction.TRY_AGAIN -> StateButton(
-                            label = stringResource(R.string.home_try_again),
-                            icon = rememberVectorPainter(Icons.Filled.Refresh),
-                            onClick = onRetry
-                        )
-                    },
-                    onChooseCity = onChooseCity
-                )
+                                HeaderAction.OPEN_SETTINGS -> painterResource(R.drawable.ic_settings)
+                                HeaderAction.FIND_AGAIN,
+                                HeaderAction.TRY_AGAIN -> rememberVectorPainter(Icons.Filled.Refresh)
+                            },
+                            onClick = if (action.usesMyLocation) onUseMyLocation else onRetry
+                        ),
+                        onChooseCity = onChooseCity
+                    )
+                }
             }
         }
     }
@@ -535,12 +532,26 @@ private fun HeaderProblem.titleRes(): Int = when (this) {
     else -> R.string.home_set_location_title
 }
 
+@Composable
+private fun HeaderProblem.body(): String = when (this) {
+    HeaderProblem.LOCATION_NOT_ALLOWED -> stringResource(R.string.home_location_not_allowed)
+    HeaderProblem.LOCATION_BLOCKED -> {
+        // The app's name is Latin in every language: isolated, so the Arabic full stop stays put.
+        val locale = LocalConfiguration.current.locales[0]
+        val appName = BidiFormatter.getInstance(locale).unicodeWrap(stringResource(R.string.app_name))
+        stringResource(R.string.home_location_blocked, appName)
+    }
+    HeaderProblem.LOCATION_OFF -> stringResource(R.string.home_location_off)
+    HeaderProblem.NO_POSITION -> stringResource(R.string.home_no_position)
+    HeaderProblem.CALCULATION_FAILED -> stringResource(R.string.home_calculation_failed)
+}
+
 @StringRes
-private fun HeaderProblem.bodyRes(): Int = when (this) {
-    HeaderProblem.LOCATION_NOT_ALLOWED -> R.string.home_location_not_allowed
-    HeaderProblem.LOCATION_OFF -> R.string.home_location_off
-    HeaderProblem.NO_POSITION -> R.string.home_no_position
-    HeaderProblem.CALCULATION_FAILED -> R.string.home_calculation_failed
+private fun HeaderAction.labelRes(): Int = when (this) {
+    HeaderAction.ALLOW_LOCATION -> R.string.home_allow_location
+    HeaderAction.OPEN_SETTINGS -> R.string.home_open_settings
+    HeaderAction.TURN_ON_LOCATION -> R.string.home_turn_on_location
+    HeaderAction.FIND_AGAIN, HeaderAction.TRY_AGAIN -> R.string.home_try_again
 }
 
 /**
