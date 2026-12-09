@@ -1,6 +1,5 @@
 package com.islamnotify.sounds.data
 
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
@@ -9,7 +8,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.database.ContentObserver
-import android.media.AudioFocusRequest
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
@@ -17,6 +17,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -28,12 +29,6 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.media.VolumeProviderCompat
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
-import androidx.media3.common.MediaItem
-import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
 import com.islamnotify.R
 import com.islamnotify.common.AppUtils
 import com.islamnotify.common.AppUtils.getLocalizedContext
@@ -52,6 +47,11 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
+/**
+ * Foreground service that plays a prayer sound: the notification, the wake lock and the ways to
+ * stop it (cancel action, volume keys, media buttons). How the sound behaves towards calls,
+ * recordings and other apps is [SoundsPlayer]'s job.
+ */
 @AndroidEntryPoint
 class SoundsMediaService() : Service() {
 
@@ -61,25 +61,24 @@ class SoundsMediaService() : Service() {
     @Inject
     lateinit var crashReporter: com.islamnotify.common.domain.CrashReporter
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    var player: ExoPlayer? = null
-    var wakeLock: PowerManager.WakeLock? = null
-    var soundsConfig: SoundsConfig? = null
-    var audioFocusRequest: AudioFocusRequest? = null
+    private val handler = Handler(Looper.getMainLooper())
     private val audioManager: AudioManager by lazy {
         getSystemService(AUDIO_SERVICE) as AudioManager
     }
-    var mediaSession: MediaSessionCompat? = null
-    private var afRequestTime: Long? = null
+
+    private var soundsPlayer: SoundsPlayer? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var mediaSession: MediaSessionCompat? = null
     private var action: String? = null
-    private var soundCandidates: List<Uri> = emptyList()
-    private var soundCandidateIndex = 0
-    private var detachNotification = false
+
+    /** The sound can be heard right now: only then do volume keys and media buttons stop it. */
+    private var audible = false
 
     private val cancelAzanReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action.equals(CANCEL_AZAN_ACTION)) {
                 Log.d(TAG, "Cancel Azan Receiver: service stopped")
-                cleanUpAndStopService()
+                stopByUser("cancel action")
             }
         }
     }
@@ -93,14 +92,28 @@ class SoundsMediaService() : Service() {
         AudioManager.STREAM_NOTIFICATION
     )
 
+    /**
+     * Volumes are kept per output device, so plugging headphones or connecting a Bluetooth
+     * speaker or car changes the volume readings without any key being pressed.
+     */
+    private var lastRouteChangeMs = 0L
+    private val deviceCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) = onRouteChanged()
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) = onRouteChanged()
+    }
+    private var deviceCallbackRegistered = false
+
 
     companion object {
         const val TAG = "SoundsFlow"
         const val WAKE_LOCK_TAG = "IslamNotify:SoundsWakeLock"
         const val MEDIA_SESSION_TAG = "IslamNotify:MediaSession"
-        val AUDIO_FOCUS_DELAYED_TIMEOUT = TimeUnit.MINUTES.toMillis(5)
         /** Also sent by the alarm feature: a ringing alarm stops the azan for good. */
         const val CANCEL_AZAN_ACTION = "com.islamnotify.action.CANCEL_AZAN_INTENT"
+
+        /** Longest wait for a call to end + the longest recording + interruptions, with margin. */
+        private val WAKE_LOCK_TIMEOUT = TimeUnit.MINUTES.toMillis(20)
+        private const val ROUTE_CHANGE_GRACE_MS = 2_000L
     }
 
     override fun onCreate() {
@@ -180,183 +193,186 @@ class SoundsMediaService() : Service() {
                 startForeground(SoundsUtils.SOUNDS_NOTIFICATION_ID, builder.build())
             }
         } catch (e: Exception) {
+            // Without a foreground service the sound must not start at all: since Android 15
+            // the focus request fails, and the system may kill the process mid-azan.
             Log.e(TAG, "Service didn't start", e)
             crashReporter.recordNonFatal(e)
-            cleanUpAndStopService()
+            finish(detachNotification = false)
+            return START_NOT_STICKY
         }
 
         if (intent == null || action == null) {
             Log.e(TAG, "onStartCommand: intent or action is null")
             crashReporter.log("SoundsMediaService.onStartCommand: null intent/action, stopping service")
-            cleanUpAndStopService()
+            finish(detachNotification = false)
             return START_NOT_STICKY
         }
 
+        val startAction = action ?: String()
         scope.launch {
-            soundsConfig = soundsDataStore.getConfig().first()
-            val playInMute = soundsConfig?.isPlayWhileMute ?: SoundsConfig().isPlayWhileMute
-            val ringerMode = audioManager.ringerMode
+            val soundsConfig = soundsDataStore.getConfig().first()
+            if (action != startAction) return@launch // a newer sound arrived meanwhile
+            val playInMute = soundsConfig.isPlayWhileMute
 
             if (playInMute) {
-                playSound(action ?: String())
+                startPlayback(startAction, soundsConfig)
             } else {
-                when (ringerMode) {
-                    AudioManager.RINGER_MODE_NORMAL -> {
-                        playSound(action ?: String())
-                    }
+                when (audioManager.ringerMode) {
+                    AudioManager.RINGER_MODE_NORMAL -> startPlayback(startAction, soundsConfig)
 
                     AudioManager.RINGER_MODE_VIBRATE -> {
                         vibrate()
-                        stopForeground(STOP_FOREGROUND_DETACH)
-                        cleanUpAndStopService()
+                        finish(detachNotification = true)
                     }
 
-                    AudioManager.RINGER_MODE_SILENT -> {
-                        stopForeground(STOP_FOREGROUND_DETACH)
-                        cleanUpAndStopService()
-                    }
+                    else -> finish(detachNotification = true)
                 }
             }
         }
 
-        return START_REDELIVER_INTENT
+        // Never replayed after the process dies: an azan that starts again minutes later, at a
+        // random moment, is worse than the one that was cut.
+        return START_NOT_STICKY
     }
 
 
-    private fun playSound(action: String) {
-        cleanUp()
-        // The chosen sound, then the type's default recording (see PrayerSounds.playableUris).
-        soundCandidates = when (action) {
+    private fun startPlayback(action: String, soundsConfig: SoundsConfig) {
+        stopPlayback() // a newer sound replaces the one playing
+
+        wakeLock = (getSystemService(POWER_SERVICE) as PowerManager)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG)
+            .apply {
+                setReferenceCounted(false)
+                acquire(WAKE_LOCK_TIMEOUT)
+            }
+
+        mediaSession = createMediaSession()
+        setupAdditionalVolumeInterceptor()
+
+        val player = SoundsPlayer(
+            context = this,
+            crashReporter = crashReporter,
+            sounds = soundCandidates(action, soundsConfig),
+            shortSound = action == SoundsUtils.ACTION_NOTIFY_SOUND,
+            listener = object : SoundsPlayer.Listener {
+                override fun onAudibleChanged(audible: Boolean) = onSoundAudible(audible)
+
+                override fun onEnded(reason: SoundsPlayer.EndReason) {
+                    Log.d(TAG, "playback ended: $reason")
+                    soundsPlayer = null
+                    // Cut short by a call, a recording or another app: the notification stays,
+                    // so the user still learns that it's prayer time.
+                    val completed = reason == SoundsPlayer.EndReason.COMPLETED
+                    finish(detachNotification = !completed || action == SoundsUtils.ACTION_NOTIFY_SOUND)
+                }
+            }
+        )
+        // Assigned before start(): start() may already end it (no playable sound).
+        soundsPlayer = player
+        player.start()
+    }
+
+    /**
+     * The chosen sound, then the default recording for the same kind (see PrayerSounds.playableUris);
+     * SoundsPlayer moves to the next one when a sound can't be played.
+     */
+    private fun soundCandidates(action: String, soundsConfig: SoundsConfig): List<Uri> {
+        val uris = when (action) {
             SoundsUtils.ACTION_AZAN_SOUND ->
-                PrayerSounds.playableUris(this, soundsConfig?.azanSoundUriString, PrayerSoundTypes.AZAN)
+                PrayerSounds.playableUris(this, soundsConfig.azanSoundUriString, PrayerSoundTypes.AZAN)
             SoundsUtils.ACTION_IQAMA_SOUND ->
-                PrayerSounds.playableUris(this, soundsConfig?.iqamaSoundUriString, PrayerSoundTypes.IQAMA)
-            SoundsUtils.ACTION_NOTIFY_SOUND ->
-                PrayerSounds.playableUris(this, soundsConfig?.notifySoundUriString, PrayerSoundTypes.OTHER)
-            else -> emptyList()
+                PrayerSounds.playableUris(this, soundsConfig.iqamaSoundUriString, PrayerSoundTypes.IQAMA)
+            else ->
+                PrayerSounds.playableUris(this, soundsConfig.notifySoundUriString, PrayerSoundTypes.OTHER)
         }
-        soundCandidateIndex = 0
+        return uris.ifEmpty { listOf("android.resource://${packageName}/${R.raw.notify_sound}".toUri()) }
+    }
 
-        if (soundCandidates.isEmpty()) {
-            Log.e(TAG, "playSound: sound uri is null")
-            crashReporter.log("SoundsMediaService.playSound: sound uri null, using default notify sound")
-            soundCandidates = listOf("android.resource://${packageName}/${R.raw.notify_sound}".toUri())
-        }
-        val soundUri = soundCandidates.first()
-
-        // acquiring wake lock
-        val powerManager: PowerManager = getSystemService(POWER_SERVICE) as PowerManager
-        wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG)
-        wakeLock?.setReferenceCounted(false)
-        wakeLock?.acquire(TimeUnit.MINUTES.toMillis(10))
-
-
-        mediaSession = MediaSessionCompat(this, MEDIA_SESSION_TAG).apply {
-            // initializing media session
-            isActive = true
-
-            val volumeProvider = object : VolumeProviderCompat(
-                VOLUME_CONTROL_RELATIVE,
-                100,
-                audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
-            ) {
-                override fun onAdjustVolume(direction: Int) {
-                    Log.d(TAG, "Volume Key Pressed -> Stopping Service")
-                    scope.launch { cleanUpAndStopService() }
-                }
-            }
-
-            setPlaybackToRemote(volumeProvider)
-            setupAdditionalVolumeInterceptor()
-
-            setCallback(object : MediaSessionCompat.Callback() {
-                override fun onStop() {
-                    super.onStop()
-                    Log.d(TAG, "Media Session onStop: media session stopped")
-                    cleanUpAndStopService()
-                }
-
-                override fun onPause() {
-                    super.onPause()
-                    Log.d(TAG, "Media Session onPause: stopping service")
-                    cleanUpAndStopService()
-                }
-            }
+    private fun onSoundAudible(audible: Boolean) {
+        Log.d(TAG, "audible: $audible")
+        this.audible = audible
+        // Only a session that is playing receives the volume keys: while the sound waits (during
+        // a call, for example) the keys must go to the call, not stop the azan.
+        mediaSession?.let {
+            it.isActive = audible
+            updateMediaSessionState(
+                if (audible) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED
             )
         }
+        if (audible) snapshotVolumes()
+    }
 
-
-        // initializing exo player
-        player = ExoPlayer.Builder(this).build().apply {
-            // 1. Set Alarm Attributes & Focus Handling
-            val audioAttributes = AudioAttributes.Builder()
-                .setUsage(C.USAGE_ALARM)
-                .setContentType(C.AUDIO_CONTENT_TYPE_SONIFICATION)
-                .build()
-            setAudioAttributes(audioAttributes, false)
-
-            // 2. Add the Listener to monitor state
-            addListener(playerListener)
-
-            // 3. Prepare source
-            val mediaItem = MediaItem.fromUri(soundUri)
-            setMediaItem(mediaItem)
-            prepare()
-
-            // 4. request audio focus and play
-            val afResult = requestAudioFocus()
-            when (afResult) {
-                AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> {
-                    Log.d(TAG, "Focus granted immediately")
-                    mediaSession?.setActive(true)
-                    updateMediaSessionState(PlaybackStateCompat.STATE_PLAYING)
-                    play()
-                }
-
-                AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> {
-                    Log.d(TAG, "Focus delayed. Waiting for GAIN signal...")
-                    afRequestTime = System.currentTimeMillis()
-                    updateMediaSessionState(PlaybackStateCompat.STATE_PAUSED)
-                }
-
-                else -> {
-                    Log.e(TAG, "Focus denied")
-                    crashReporter.log("SoundsMediaService: audio focus request denied, stopping service")
-                    cleanUpAndStopService()
-                    return
-                }
+    private fun createMediaSession() = MediaSessionCompat(this, MEDIA_SESSION_TAG).apply {
+        val volumeProvider = object : VolumeProviderCompat(
+            VOLUME_CONTROL_RELATIVE,
+            100,
+            audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
+        ) {
+            override fun onAdjustVolume(direction: Int) {
+                Log.d(TAG, "Volume Key Pressed -> Stopping Service")
+                handler.post { stopByUser("volume key") }
             }
         }
+        setPlaybackToRemote(volumeProvider)
+
+        setCallback(object : MediaSessionCompat.Callback() {
+            override fun onStop() {
+                Log.d(TAG, "Media Session onStop: media session stopped")
+                stopByUser("media button stop")
+            }
+
+            override fun onPause() {
+                Log.d(TAG, "Media Session onPause: stopping service")
+                stopByUser("media button pause")
+            }
+        })
+        // Inactive until the sound is actually heard, see onSoundAudible.
+        isActive = false
     }
 
 
-    private fun setupAdditionalVolumeInterceptor(){
-        for (stream in monitoredStreams) {
-            lastVolumes[stream] = audioManager.getStreamVolume(stream)
+    private fun setupAdditionalVolumeInterceptor() {
+        snapshotVolumes()
+        if (!deviceCallbackRegistered) {
+            audioManager.registerAudioDeviceCallback(deviceCallback, handler)
+            deviceCallbackRegistered = true
         }
 
-        volumeObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        val observer = object : ContentObserver(handler) {
             override fun onChange(selfChange: Boolean) {
                 super.onChange(selfChange)
-                for(stream in monitoredStreams){
+                val sinceRouteChange = SystemClock.elapsedRealtime() - lastRouteChangeMs
+                if (!audible || sinceRouteChange < ROUTE_CHANGE_GRACE_MS) {
+                    // Not a reaction to the azan: a change during a call, or a new output device.
+                    snapshotVolumes()
+                    return
+                }
+                for (stream in monitoredStreams) {
                     val currentVolume: Int = audioManager.getStreamVolume(stream)
                     val lastVolume: Int = lastVolumes[stream] ?: currentVolume
 
                     if (currentVolume != lastVolume) {
                         lastVolumes[stream] = currentVolume
-                        Log.d(TAG, "Content Observer (additional volume interceptor) onChange: volume changed, stopping the service.")
-                        cleanUpAndStopService()
+                        Log.d(TAG, "Content Observer (additional volume interceptor) onChange: stream $stream volume changed, stopping the service.")
+                        stopByUser("volume changed")
                         break
                     }
                 }
             }
         }
+        volumeObserver = observer
+        contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, observer)
+    }
 
-        contentResolver.registerContentObserver(
-            Settings.System.CONTENT_URI,
-            true,
-            volumeObserver!!
-        )
+    private fun snapshotVolumes() {
+        for (stream in monitoredStreams) {
+            lastVolumes[stream] = audioManager.getStreamVolume(stream)
+        }
+    }
+
+    private fun onRouteChanged() {
+        lastRouteChangeMs = SystemClock.elapsedRealtime()
+        snapshotVolumes()
     }
 
 
@@ -367,96 +383,6 @@ class SoundsMediaService() : Service() {
             .build()
 
         mediaSession?.setPlaybackState(mediaSessionState)
-    }
-
-
-    private val onAudioFocusChangeListener =
-        AudioManager.OnAudioFocusChangeListener { focusChange ->
-            when (focusChange) {
-                AudioManager.AUDIOFOCUS_LOSS -> {
-                    Log.w(TAG, "onAudioFocusChangeListener: audio focus lost. stopping the service")
-                    detachNotification = true
-                    cleanUpAndStopService()
-                }
-
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                    Log.w(TAG, "onAudioFocusChangeListener: audio focus lost transient. muting")
-//                    player?.volume = 0f
-                    player?.pause()
-                }
-
-                AudioManager.AUDIOFOCUS_GAIN, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK -> {
-                    afRequestTime?.let { requestTime ->
-                        if (System.currentTimeMillis() - requestTime > AUDIO_FOCUS_DELAYED_TIMEOUT) {
-                            cleanUpAndStopService()
-                            return@OnAudioFocusChangeListener
-                        }
-                    }
-
-                    player?.apply {
-                        Log.d(
-                            TAG,
-                            "onAudioFocusChangeListener: audio focus gained. playing the sound"
-                        )
-//                        volume = 1f
-                        play()
-                    }
-                }
-            }
-        }
-
-
-    private fun requestAudioFocus(): Int {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-                .setAudioAttributes(
-                    android.media.AudioAttributes.Builder()
-                        .setUsage(android.media.AudioAttributes.USAGE_ALARM)
-                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
-                )
-                .setAcceptsDelayedFocusGain(true)
-                .setOnAudioFocusChangeListener(onAudioFocusChangeListener)
-                .build()
-
-            audioFocusRequest = request
-            audioManager.requestAudioFocus(request)
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager.requestAudioFocus(
-                onAudioFocusChangeListener,
-                AudioManager.STREAM_ALARM,
-                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
-            )
-        }
-    }
-
-
-    private val playerListener = object : Player.Listener {
-        override fun onPlaybackStateChanged(playbackState: Int) {
-            if (playbackState == Player.STATE_ENDED) {
-                Log.d(TAG, "onPlaybackStateChanged: sound finished")
-                cleanUpAndStopService()
-            }
-        }
-
-        override fun onPlayerError(error: PlaybackException) {
-            Log.e(TAG, "onPlayerError: ", error)
-            crashReporter.recordNonFatal(error, "soundCandidateIndex" to soundCandidateIndex)
-            // The chosen sound can't be played (e.g. its file was deleted): play the default
-            // recording instead of staying silent. Playback state (focus, play/pause) is kept.
-            val next = soundCandidates.getOrNull(soundCandidateIndex + 1)
-            val exo = player
-            if (next != null && exo != null) {
-                soundCandidateIndex++
-                exo.setMediaItem(MediaItem.fromUri(next))
-                exo.prepare()
-                return
-            }
-            stopForeground(STOP_FOREGROUND_DETACH)
-            cleanUpAndStopService()
-        }
-
     }
 
 
@@ -547,48 +473,49 @@ class SoundsMediaService() : Service() {
         )
     }
 
-    private fun cleanUp() {
-        wakeLock?.let { if (it.isHeld) it.release() }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager.abandonAudioFocus(onAudioFocusChangeListener)
-        }
-
-        player?.let {
-            it.removeListener(playerListener)
-            it.stop()
-            it.release()
-            player = null
-        }
-
+    /** Releases the player, the session, the watchers and the wake lock. Safe to call twice. */
+    private fun stopPlayback() {
+        soundsPlayer?.stop()
+        soundsPlayer = null
+        audible = false
 
         mediaSession?.let {
-            it.setActive(false)
+            it.isActive = false
             it.release()
-            updateMediaSessionState(PlaybackStateCompat.STATE_STOPPED)
-            mediaSession = null
+        }
+        mediaSession = null
+
+        volumeObserver?.let { contentResolver.unregisterContentObserver(it) }
+        volumeObserver = null
+        if (deviceCallbackRegistered) {
+            audioManager.unregisterAudioDeviceCallback(deviceCallback)
+            deviceCallbackRegistered = false
         }
 
-        volumeObserver?.let {
-            contentResolver.unregisterContentObserver(it)
-        }
-        Log.d(TAG, "cleanUp: finished")
+        wakeLock?.let { if (it.isHeld) it.release() }
+        wakeLock = null
+        Log.d(TAG, "stopPlayback: finished")
     }
 
-    private fun cleanUpAndStopService() {
-        cleanUp()
-        if (action == SoundsUtils.ACTION_NOTIFY_SOUND || detachNotification) {
-            stopForeground(STOP_FOREGROUND_DETACH)
-        }
+    /** The user stopped the sound (cancel action, volume key, media button). */
+    private fun stopByUser(how: String) {
+        Log.d(TAG, "stopped by the user: $how")
+        finish(detachNotification = action == SoundsUtils.ACTION_NOTIFY_SOUND)
+    }
+
+    /**
+     * Stops the sound and the service. A detached notification stays in the shade after the
+     * service is gone; otherwise it goes away with the service.
+     */
+    private fun finish(detachNotification: Boolean) {
+        stopPlayback()
+        if (detachNotification) stopForeground(STOP_FOREGROUND_DETACH)
         stopSelf()
     }
 
     override fun onDestroy() {
         scope.cancel()
-        cleanUp()
+        stopPlayback()
         try {
             this.unregisterReceiver(cancelAzanReceiver)
         }catch (e: Exception){
@@ -600,7 +527,7 @@ class SoundsMediaService() : Service() {
 
     override fun onTimeout(startId: Int) {
         scope.cancel()
-        cleanUp()
+        finish(detachNotification = true)
         super.onTimeout(startId)
     }
 }
