@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home screen header (main/presentation/HomeHeader.kt). -->
+<resources>
+    <string name="home_countdown_in">بعد %1$s</string>
+</resources>
