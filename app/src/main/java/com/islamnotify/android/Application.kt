@@ -6,6 +6,7 @@ import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.islamnotify.alarm.data.AlarmAppLanguage
 import com.islamnotify.common.NotificationChannelInitializer
+import com.islamnotify.common.data.LocationChangeWatcher
 import com.islamnotify.common.data.PrayerInputsWatcher
 import com.islamnotify.common.data.PrayerScheduleNotifier
 import com.islamnotify.common.domain.PrayerScheduleListener
@@ -35,6 +36,9 @@ class Application : Application(), Configuration.Provider{
     @Inject
     lateinit var prayerScheduleNotifier: PrayerScheduleNotifier
 
+    @Inject
+    lateinit var locationChangeWatcher: LocationChangeWatcher
+
     /** For work started here that must not block onCreate; lives as long as the process. */
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -60,6 +64,9 @@ class Application : Application(), Configuration.Provider{
         // Non-blocking: collects on its own background scope.
         if (UserManagerCompat.isUserUnlocked(this)) {
             prayerInputsWatcher.start()
+            // Restarts the notification, Azan and events work when the place really changes
+            // (first place saved, mode or chosen city changed, travel).
+            locationChangeWatcher.start()
             // Lets every feature on the prayer-schedule hook repair what the system dropped while
             // the app wasn't running (a force stop clears all alarms). Once per process; the
             // listeners are idempotent. Errors are contained per listener by the notifier.

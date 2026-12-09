@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import com.islamnotify.common.data.LocationChangeWatcher
 import com.islamnotify.common.data.PrayerInputsWatcher
 import com.islamnotify.common.data.PrayerScheduleNotifier
 import com.islamnotify.common.domain.CrashReporter
@@ -28,6 +29,7 @@ class BootReceiver : BroadcastReceiver() {
     @Inject lateinit var crashReporter: CrashReporter
     @Inject lateinit var prayerScheduleNotifier: PrayerScheduleNotifier
     @Inject lateinit var prayerInputsWatcher: PrayerInputsWatcher
+    @Inject lateinit var locationChangeWatcher: LocationChangeWatcher
 
     override fun onReceive(context: Context?, intent: Intent?) {
         if (intent?.action.equals(Intent.ACTION_BOOT_COMPLETED) || intent?.action.equals(Intent.ACTION_MY_PACKAGE_REPLACED)){
@@ -59,6 +61,7 @@ class BootReceiver : BroadcastReceiver() {
                     // The process may have started before unlock (direct boot), when
                     // Application.onCreate skips the watcher; start it now that storage is open.
                     prayerInputsWatcher.start()
+                    locationChangeWatcher.start()
                     prayerScheduleNotifier.notifyChanged(PrayerScheduleListener.Reason.BOOT_OR_UPDATE)
                 } catch (e: Exception) {
                     Log.e("PrayerSchedule", "BootReceiver: prayer schedule hook failed", e)
