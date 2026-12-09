@@ -21,7 +21,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.islamnotify.location.presentation.label
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -132,16 +138,30 @@ fun MainScreenContent(
 //    val scope = rememberCoroutineScope()
 
     val permissionDialogState by viewModel.permissionDialogState.collectAsState()
+    val savedLocation by viewModel.savedLocation.collectAsState()
+    val configuration = LocalConfiguration.current
 
+    // The view model outlives the activity being recreated for a new language: let it rebuild
+    // what it built in the old one.
+    val languageTag = configuration.locales[0].toLanguageTag()
+    LaunchedEffect(languageTag) { viewModel.onLanguageShown(languageTag) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.keepHijriDateCurrent()
+        }
+    }
+
+    // The name in the app's language, direction-isolated; the coordinates while no name is known.
+    val placeLabel = remember(savedLocation, context, configuration) {
+        savedLocation?.label(context, withCountry = false).orEmpty()
+    }
     val locationName = when (uiState) {
-        is LocationPrayerState.Success -> uiState.locationData.locationName
-            ?: stringResource(R.string.locating_unknown_string)
+        is LocationPrayerState.Success,
+        is LocationPrayerState.LocationStale,
+        is LocationPrayerState.Initial -> placeLabel
 
-        is LocationPrayerState.LocationStale -> uiState.locationData.locationName ?: stringResource(
-            R.string.locating_unknown_string
-        )
-
-        is LocationPrayerState.Initial -> uiState.locationData?.locationName ?: String()
         else -> stringResource(R.string.locating_string)
     }
 

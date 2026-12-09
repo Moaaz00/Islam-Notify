@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Home screen header (main/presentation/HomeHeader.kt). -->
+<!-- Home screen header (main/presentation/HomeHeader.kt) and the Hijri date line above the prayer list. -->
 <resources>
     <!-- The countdown to the next prayer; %1$s is the time left, "3:23:50" (or "3 hours, 23 minutes" for TalkBack). -->
     <string name="home_countdown_in">in %1$s</string>
+    <!-- Today's Hijri date: weekday, day, month name, year. "Tuesday, 18 Jumada al-Akhirah 1448". -->
+    <string name="home_hijri_date_line">%1$s, %2$s %3$s %4$s</string>
 </resources>
