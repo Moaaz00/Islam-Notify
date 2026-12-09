@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Home screen header (main/presentation/HomeHeader.kt). -->
+<!-- Home screen header (main/presentation/HomeHeader.kt) and the Hijri date line above the prayer list. -->
 <resources>
     <string name="home_countdown_in">بعد %1$s</string>
+    <string name="home_hijri_date_line">%1$s، %2$s %3$s %4$s</string>
 </resources>

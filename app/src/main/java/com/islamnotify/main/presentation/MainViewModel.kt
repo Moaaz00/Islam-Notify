@@ -1,16 +1,21 @@
 package com.islamnotify.main.presentation
 
+import android.content.Context
 import android.util.Log
 import androidx.compose.runtime.mutableStateListOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.batoulapps.adhan2.CalculationMethod
+import com.islamnotify.R
 import com.islamnotify.calendar.domain.CalendarRepository
 import com.islamnotify.calendar.domain.DateConfig
 import com.islamnotify.common.AppUtils
+import com.islamnotify.common.AppUtils.getLocalizedContext
 import com.islamnotify.common.domain.CrashReporter
 import com.islamnotify.events.domain.EventsWork
 import com.islamnotify.events.util.EventsUtils
+import com.islamnotify.location.domain.LocationRepository
+import com.islamnotify.location.domain.model.SavedLocation
 import com.islamnotify.main.domain.MainPreferencesConfig
 import com.islamnotify.main.domain.MainPreferencesRepository
 import com.islamnotify.main.domain.PermissionDialogs
@@ -28,6 +33,7 @@ import com.islamnotify.sounds.domain.SoundsConfig
 import com.islamnotify.sounds.domain.SoundsWork
 import com.islamnotify.sounds.utils.SoundsUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -43,6 +49,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import java.time.LocalDate
+import java.time.ZonedDateTime
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -55,6 +63,8 @@ data class PermissionDialogState(
 
 @HiltViewModel
 class MainViewModel @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val locationRepository: LocationRepository,
     private val prayerDataUseCase: PrayerDataUseCase,
     private val notificationWork: NotificationWork,
     private val mainPreferencesRepository: MainPreferencesRepository,
@@ -96,6 +106,23 @@ class MainViewModel @Inject constructor(
 
     private val _hijriDate = MutableStateFlow(String())
     val hijriDate = _hijriDate.asStateFlow()
+
+    /** The civil day [hijriDate] was built for; null until it is built. */
+    @Volatile
+    private var hijriDateDay: LocalDate? = null
+
+    private val languageChangeTracker = LanguageChangeTracker()
+
+    /**
+     * The saved place, for the location chip. Read once up front, like the cached prayer times in
+     * [loadInitialData], so the chip doesn't appear a frame late.
+     */
+    val savedLocation: StateFlow<SavedLocation?> = locationRepository.observeSavedLocation()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = runBlocking { locationRepository.observeSavedLocation().first() }
+        )
 
 
     private val _isRefreshing = MutableStateFlow(false)
@@ -149,9 +176,7 @@ class MainViewModel @Inject constructor(
         observeNextPrayerChanges()
 
         viewModelScope.launch(Dispatchers.IO) {
-            val hijriData = calendarRepository.getHijriDate()
-            _hijriDate.value =
-                "${hijriData.dayOfWeek}, ${hijriData.formatedDayOfMonth} ${hijriData.monthName} ${hijriData.formatedYear}"
+            refreshHijriDate()
 
             if (notificationWork.isEnabled().first()) {
                 startNotificationWork()
@@ -189,9 +214,7 @@ class MainViewModel @Inject constructor(
 
             fetchPrayerData()
 
-            val hijriData = calendarRepository.getHijriDate()
-            _hijriDate.value =
-                "${hijriData.dayOfWeek}, ${hijriData.formatedDayOfMonth} ${hijriData.monthName} ${hijriData.formatedYear}"
+            refreshHijriDate()
 
             // Only reschedule when notifications are already on; startNotificationWork()
             // would otherwise re-enable the (disabled) notification toggle.
@@ -202,6 +225,51 @@ class MainViewModel @Inject constructor(
             delay(700)
             _isRefreshing.value = false
         }
+    }
+
+    /**
+     * Called each time the home screen is shown, with the language it is shown in. This view model
+     * outlives the activity being recreated for a new app language, so on a change the Hijri date
+     * line and the notification (which the system keeps showing as last drawn) are rebuilt in it.
+     */
+    fun onLanguageShown(languageTag: String) {
+        if (!languageChangeTracker.onShown(languageTag)) return
+        viewModelScope.launch {
+            refreshHijriDate()
+            // Only when notifications are on; startNotificationWork() would turn them on.
+            if (notificationWork.isEnabled().first()) {
+                startNotificationWork()
+            }
+        }
+    }
+
+    /**
+     * Keeps the Hijri date line on today's date while the home screen is shown: checks at once (the
+     * day may have changed while the app was away), then at midnight and at least once a minute
+     * (see [DayChangeCheck]). Runs until cancelled.
+     */
+    suspend fun keepHijriDateCurrent() {
+        while (true) {
+            val shownDay = hijriDateDay
+            if (shownDay != null && shownDay != LocalDate.now()) {
+                refreshHijriDate()
+            }
+            delay(DayChangeCheck.millisUntilNextCheck(ZonedDateTime.now()))
+        }
+    }
+
+    /** Builds the Hijri date line for today, in the app's language. */
+    private suspend fun refreshHijriDate() {
+        val today = LocalDate.now()
+        val hijriData = calendarRepository.getHijriDate()
+        _hijriDate.value = context.getLocalizedContext().getString(
+            R.string.home_hijri_date_line,
+            hijriData.dayOfWeek,
+            hijriData.formatedDayOfMonth,
+            hijriData.monthName,
+            hijriData.formatedYear
+        )
+        hijriDateDay = today
     }
 
     fun togglePrayerSoundState(prayerType: PrayerTypes) {
