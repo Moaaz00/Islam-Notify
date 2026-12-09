@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.zIndex
 import com.islamnotify.ui.theme.ExtendedTheme
+import com.islamnotify.ui.theme.isDark
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -354,8 +355,13 @@ fun PrayerCard(
         if (prayer.isActive) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surface
     val contentColor =
         if (prayer.isActive) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurface
-    val borderStroke =
-        if (prayer.isActive) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    // Dark themes: the next-prayer fill is only ~1.5:1 against the list, so it gets a 1.5 dp
+    // outline in primary (6:1 or more against the fill in every dark theme).
+    val borderStroke = when {
+        !prayer.isActive -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        MaterialTheme.colorScheme.isDark -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+        else -> null
+    }
 
     val context = LocalContext.current
     val soundButtonStates = viewModel.prayerSoundStates.collectAsState()

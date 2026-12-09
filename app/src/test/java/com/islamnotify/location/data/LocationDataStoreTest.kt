@@ -5,6 +5,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.islamnotify.location.domain.model.LocationData
+import com.islamnotify.location.domain.model.LocationMode
+import com.islamnotify.location.domain.model.NamedPlace
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -91,6 +93,59 @@ class LocationDataStoreTest {
         collector.cancel()
 
         assertEquals(listOf(null, 1L, 2L), seen.map { it?.timestamp })
+    }
+
+    @Test
+    fun savedLocation_carriesModeAndTimestamp() = runBlocking {
+        assertNull(store.getSavedLocation().first())
+
+        store.saveLocation(31.2, 29.9, StoredPlace("Alexandria", "EG", 31.2, 29.9, "en"), 5L, LocationMode.CHOSEN_CITY)
+        val saved = store.getSavedLocation().first()!!
+        assertEquals(LocationMode.CHOSEN_CITY, saved.mode)
+        assertEquals("Alexandria", saved.name)
+        assertEquals("EG", saved.countryCode)
+        assertEquals(5L, saved.updatedAt)
+
+        store.saveLocation(30.0, 31.0, StoredPlace("Cairo", "EG", 30.0, 31.0, "en"), 6L)
+        assertEquals(LocationMode.AUTOMATIC, store.getSavedLocation().first()!!.mode)
+    }
+
+    /** Everyone who saved a location before chosen cities existed is in automatic mode. */
+    @Test
+    fun legacyData_isAutomatic_withNoRecentPlaces() = runBlocking {
+        dataStore.edit {
+            it[doublePreferencesKey("latitude")] = 30.0
+            it[doublePreferencesKey("longitude")] = 31.0
+            it[longPreferencesKey("location_timestamp")] = 7L
+        }
+        assertEquals(LocationMode.AUTOMATIC, store.getSavedLocation().first()!!.mode)
+        assertEquals(emptyList<NamedPlace>(), store.getRecentPlaces().first())
+    }
+
+    @Test
+    fun recentPlaces_savedWithTheLocation_keptWhenNotGiven() = runBlocking {
+        val recent = listOf(
+            NamedPlace("Cairo", "EG", 30.0, 31.0, "en"),
+            NamedPlace("مكة", null, 21.4, 39.8, null)
+        )
+        store.saveLocation(31.2, 29.9, StoredPlace("Alexandria", "EG", 31.2, 29.9, "en"), 1L, LocationMode.CHOSEN_CITY, recent)
+        assertEquals(recent, store.getRecentPlaces().first())
+
+        store.saveLocation(31.2, 29.9, StoredPlace("Alexandria", "EG", 31.2, 29.9, "en"), 2L)
+        assertEquals(recent, store.getRecentPlaces().first())
+    }
+
+    @Test
+    fun unreadableRecentPlaces_readAsEmpty() = runBlocking {
+        dataStore.edit { it[stringPreferencesKey("recent_places")] = "{not json" }
+        assertEquals(emptyList<NamedPlace>(), store.getRecentPlaces().first())
+    }
+
+    @Test
+    fun unknownMode_readsAsAutomatic() = runBlocking {
+        store.saveLocation(30.0, 31.0, StoredPlace("Cairo", "EG", 30.0, 31.0, "en"), 1L)
+        dataStore.edit { it[stringPreferencesKey("location_mode")] = "SOMETHING_NEW" }
+        assertEquals(LocationMode.AUTOMATIC, store.getSavedLocation().first()!!.mode)
     }
 
     private fun waitUntil(condition: () -> Boolean) {

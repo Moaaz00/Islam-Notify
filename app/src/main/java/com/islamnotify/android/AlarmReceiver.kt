@@ -32,6 +32,7 @@ import com.islamnotify.R
 import com.islamnotify.main.presentation.MainActivity
 import com.islamnotify.notification.data.NotificationWorkImpl.Companion.TAG_ONE_TIME_WORK_REQUEST
 import com.islamnotify.notification.data.NotificationWorker
+import com.islamnotify.sounds.data.SoundAlarmIntents
 import com.islamnotify.sounds.data.SoundsMediaService
 import com.islamnotify.sounds.data.SoundsWorker
 import com.islamnotify.sounds.domain.SoundsWork
@@ -104,6 +105,18 @@ class AlarmReceiver : BroadcastReceiver() {
 
             scope.launch {
                 val soundsConfig = soundsWork.getSoundsConfig().first()
+                // The user changed this prayer's sound after the alarm was set, and the rebuild
+                // (a second after the change) hasn't replaced it yet: the saved state wins.
+                if (SoundAlarmIntents.isStale(
+                        intent?.action,
+                        intent?.getStringExtra(SoundsUtils.EXTRA_PRAYER_TYPE),
+                        soundsConfig
+                    )
+                ) {
+                    crashReporter.log("AlarmReceiver: stale ${intent?.action} skipped, the prayer's sound changed")
+                    pendingResult.finish()
+                    return@launch
+                }
                 if (intent?.action.equals(SoundsUtils.ACTION_AZAN_SOUND) && !soundsConfig.isAzanEnabled) {
                     Log.d(
                         "SoundsFlow",

@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.islamnotify.common.domain.CrashReporter
 import com.islamnotify.prayer_times.domain.model.PrayerTypes
 import com.islamnotify.sounds.di.SoundsModules
+import com.islamnotify.sounds.domain.SoundStateCycle
 import com.islamnotify.sounds.domain.SoundStates
 import com.islamnotify.sounds.domain.SoundsConfig
 import kotlinx.coroutines.flow.Flow
@@ -71,20 +72,24 @@ class SoundsDataStore(
         }
     }
 
-    suspend fun toggleSoundState(prayerType: PrayerTypes) {
-        dataStore.edit { prefs ->
-            val defaults = SoundsConfig()
-            val (key, defaultState) = when (prayerType) {
-                PrayerTypes.FAJR -> Keys.FAJR_SOUND_STATE to defaults.fajrSoundState
-                PrayerTypes.ZUHR -> Keys.ZUHR_SOUND_STATE to defaults.zuhrSoundState
-                PrayerTypes.ASR -> Keys.ASR_SOUND_STATE to defaults.asrSoundState
-                PrayerTypes.SUNSET -> Keys.SUNSET_SOUND_STATE to defaults.sunsetSoundState
-                PrayerTypes.ISHA -> Keys.ISHA_SOUND_STATE to defaults.ishaSoundState
-                PrayerTypes.SUNRISE -> Keys.SUNRISE_SOUND_STATE to defaults.sunriseSoundState
-                PrayerTypes.LAST_THIRD -> Keys.LAST_THIRD_SOUND_STATE to defaults.lastThirdSoundState
-                else -> null
-            } ?: return@edit
+    /**
+     * Moves [prayerType] to its next sound state (see [SoundStateCycle]) in one atomic edit and
+     * returns the saved state, or null for a type without a sound button (nothing is written).
+     */
+    suspend fun toggleSoundState(prayerType: PrayerTypes): SoundStates? {
+        val defaults = SoundsConfig()
+        val (key, defaultState) = when (prayerType) {
+            PrayerTypes.FAJR -> Keys.FAJR_SOUND_STATE to defaults.fajrSoundState
+            PrayerTypes.ZUHR -> Keys.ZUHR_SOUND_STATE to defaults.zuhrSoundState
+            PrayerTypes.ASR -> Keys.ASR_SOUND_STATE to defaults.asrSoundState
+            PrayerTypes.SUNSET -> Keys.SUNSET_SOUND_STATE to defaults.sunsetSoundState
+            PrayerTypes.ISHA -> Keys.ISHA_SOUND_STATE to defaults.ishaSoundState
+            PrayerTypes.SUNRISE -> Keys.SUNRISE_SOUND_STATE to defaults.sunriseSoundState
+            PrayerTypes.LAST_THIRD -> Keys.LAST_THIRD_SOUND_STATE to defaults.lastThirdSoundState
+            else -> null
+        } ?: return null
 
+        val saved = dataStore.edit { prefs ->
             val currentStateName = prefs[key] ?: defaultState.name
             val currentState = try {
                 SoundStates.valueOf(currentStateName)
@@ -94,25 +99,10 @@ class SoundsDataStore(
                 defaultState
             }
 
-            val nextState = when (prayerType) {
-                PrayerTypes.FAJR, PrayerTypes.ZUHR, PrayerTypes.ASR, PrayerTypes.SUNSET, PrayerTypes.ISHA -> {
-                    when (currentState) {
-                        SoundStates.AZAN -> SoundStates.NOTIFY
-                        SoundStates.NOTIFY -> SoundStates.MUTE
-                        else -> SoundStates.AZAN
-                    }
-                }
-
-                else -> {
-                    when (currentState) {
-                        SoundStates.NOTIFY -> SoundStates.MUTE
-                        else -> SoundStates.NOTIFY
-                    }
-                }
-            }
-
+            val nextState = SoundStateCycle.next(prayerType, currentState) ?: return@edit
             prefs[key] = nextState.name
         }
+        return SoundStates.entries.firstOrNull { it.name == saved[key] }
     }
 
 
