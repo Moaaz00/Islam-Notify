@@ -144,8 +144,8 @@ fun MainScreenContent(
     /** Opens the app's location settings (the home warning card's location action). */
     onOpenLocation: () -> Unit,
     onChooseCity: () -> Unit,
-    /** Opens the location sheet from the header's chip; the chip isn't tappable while null. */
-    onLocationChipClick: (() -> Unit)?
+    /** Opens the location sheet, from the header's chip. */
+    onLocationChipClick: () -> Unit
 ) {
     val context = LocalContext.current
 //    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)

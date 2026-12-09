@@ -182,7 +182,7 @@ internal fun rememberHeaderEndColor(): Color {
  * 28 dp to the list (190 dp at the default font size). Line heights are in sp, so the header
  * grows with the font size instead of clipping.
  *
- * The location chip opens [onLocationChipClick]; while that is null it is a plain label.
+ * The location chip opens [onLocationChipClick] (the location sheet).
  *
  * While there are no prayer times, [hero] replaces those three lines with what is happening and
  * the ways forward: [onUseMyLocation] (allow access, turn location on, find it again) or [onRetry]
@@ -195,7 +195,7 @@ internal fun rememberHeaderEndColor(): Color {
 @Composable
 internal fun HomeHeader(
     chip: HeaderChip,
-    onLocationChipClick: (() -> Unit)?,
+    onLocationChipClick: () -> Unit,
     hero: HeaderHero,
     nextPrayerName: String,
     nextPrayerTime: String,
@@ -295,7 +295,7 @@ internal fun HomeHeader(
 @Composable
 private fun HeaderTopRow(
     chip: HeaderChip,
-    onLocationChipClick: (() -> Unit)?,
+    onLocationChipClick: () -> Unit,
     contentColor: Color,
     onSettingsClick: () -> Unit
 ) {
@@ -324,13 +324,13 @@ private fun HeaderTopRow(
 
 /**
  * The place with its mode's icon (pin: automatic, buildings: chosen city) and "· not updated"
- * when it applies, or "Locating…" with a spinner. With [onClick], a chevron shows it can be
- * tapped (none while locating); TalkBack reads one description for the whole chip.
+ * when it applies, or "Locating…" with a spinner. A chevron shows it can be tapped (none while
+ * locating, though it can still be tapped); TalkBack reads one description for the whole chip.
  */
 @Composable
 private fun LocationChip(
     chip: HeaderChip,
-    onClick: (() -> Unit)?,
+    onClick: () -> Unit,
     contentColor: Color,
     modifier: Modifier = Modifier
 ) {
@@ -350,22 +350,16 @@ private fun LocationChip(
     }
     val changeLabel = stringResource(R.string.home_location_change)
     val interactionSource = remember { MutableInteractionSource() }
-    val showChevron = onClick != null && place != null
+    val showChevron = place != null
 
     Box(
         modifier = modifier
-            .then(
-                if (onClick != null) {
-                    Modifier.clickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        role = Role.Button,
-                        onClickLabel = changeLabel,
-                        onClick = onClick
-                    )
-                } else {
-                    Modifier
-                }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = changeLabel,
+                onClick = onClick
             )
             // Replaces the texts inside with one description; the click and role above stay.
             .clearAndSetSemantics { contentDescription = description }

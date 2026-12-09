@@ -38,6 +38,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +75,8 @@ import com.islamnotify.calendar.presentation.CalendarRoute
 import com.islamnotify.athkar.presentation.athkarGraph
 import com.islamnotify.location.presentation.locationGraph
 import com.islamnotify.location.presentation.navigateFromResumed
+import com.islamnotify.location.presentation.placePreview
+import com.islamnotify.location.presentation.settings.LocationSheet
 import com.islamnotify.main.presentation.MainScreenContent
 import com.islamnotify.main.presentation.MainViewModel
 import com.islamnotify.settings.presentation.Manrope
@@ -207,6 +210,9 @@ fun NavigationRoot(
             val nextPrayer = viewModel.nextPrayer.collectAsState()
             val date = viewModel.hijriDate.collectAsState()
             val isRefreshing = viewModel.isRefreshing.collectAsState()
+            // The location sheet, from the header's chip. Closed before leaving home for city search
+            // or a place preview, so it neither vanishes mid-animation nor reappears on Back.
+            var showLocationSheet by rememberSaveable { mutableStateOf(false) }
 
 
             MainScreenContent(
@@ -222,8 +228,22 @@ fun NavigationRoot(
                 },
                 onOpenLocation = openLocationSettings,
                 onChooseCity = { navController.navigate(Screen.CitySearch) },
-                onLocationChipClick = null
+                onLocationChipClick = { showLocationSheet = true }
             )
+
+            if (showLocationSheet) {
+                LocationSheet(
+                    onDismiss = { showLocationSheet = false },
+                    onChooseCity = {
+                        showLocationSheet = false
+                        navController.navigateFromResumed(Screen.CitySearch)
+                    },
+                    onRecentPlace = { place ->
+                        showLocationSheet = false
+                        navController.navigateFromResumed(placePreview(place))
+                    }
+                )
+            }
         }
 
         composable<Screen.Settings> {
