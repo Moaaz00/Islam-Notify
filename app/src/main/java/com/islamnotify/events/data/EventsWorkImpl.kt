@@ -14,6 +14,8 @@ import com.islamnotify.events.domain.EventFlags
 import com.islamnotify.events.domain.EventsPreferenceKeys
 import com.islamnotify.events.domain.EventsWork
 import com.islamnotify.events.util.EventsUtils
+import com.islamnotify.warnings.domain.DeliveryLog
+import com.islamnotify.warnings.domain.DeliverySource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -22,7 +24,8 @@ import javax.inject.Inject
 class EventsWorkImpl @Inject constructor(
     @param:ApplicationContext val context: Context,
     val dataStore: EventsDataStore,
-    val alarmManager: AlarmManager
+    val alarmManager: AlarmManager,
+    val deliveryLog: DeliveryLog
 ) : EventsWork {
     override fun startWork() {
         val oneTimeWorkRequest = OneTimeWorkRequestBuilder<EventsWorker>().build()
@@ -111,6 +114,7 @@ class EventsWorkImpl @Inject constructor(
         allEventRequestCodes.forEach { code ->
             cancelAlarm(code, EventsUtils.EVENTS_ACTION)
         }
+        deliveryLog.cancelledAll(DeliverySource.EVENT)
 
         // 4. Cancel the Midnight check alarm
         cancelAlarm(
