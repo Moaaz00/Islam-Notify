@@ -73,6 +73,7 @@ import com.islamnotify.common.navigation.openTabFromLink
 import com.islamnotify.calendar.presentation.CalendarRoute
 import com.islamnotify.athkar.presentation.athkarGraph
 import com.islamnotify.location.presentation.locationGraph
+import com.islamnotify.location.presentation.navigateFromResumed
 import com.islamnotify.main.presentation.MainScreenContent
 import com.islamnotify.main.presentation.MainViewModel
 import com.islamnotify.main.presentation.openAppDetailsSettings
@@ -134,9 +135,8 @@ fun NavigationRoot(
         )
     )
 
-    // The app's location settings, from Settings and from the warning cards. The location screen
-    // doesn't exist yet: until it does, Home (where the location is found and permission asked).
-    val openLocationSettings: () -> Unit = { navController.navigateToTab(BottomTab.HOME) }
+    // The app's location settings, from Settings and from the warning cards.
+    val openLocationSettings: () -> Unit = { navController.navigateFromResumed(Screen.LocationSettings) }
 
     // Deep links (notification taps, the system's "next alarm"), opened once the graph exists.
     val pending by pendingRoute.collectAsState()
@@ -223,10 +223,7 @@ fun NavigationRoot(
                 onSettingsClick = {
                     navController.navigate(Screen.Settings)
                 },
-                // Until the location settings screen exists, Settings is the closest place.
-                onOpenLocation = {
-                    navController.navigate(Screen.Settings)
-                },
+                onOpenLocation = openLocationSettings,
                 // The header's ways to get a location while there are no prayer times.
                 onAllowLocation = { context.openAppDetailsSettings() },
                 onTurnOnLocation = { context.openLocationSourceSettings() },

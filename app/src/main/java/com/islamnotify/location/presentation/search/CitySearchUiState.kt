@@ -16,7 +16,9 @@ data class CitySearchUiState(
     /** The place being previewed before "Use this city", or null while searching. */
     val selection: CitySelection? = null,
     /** Set once the city is saved: the screen closes. */
-    val chosen: Boolean = false
+    val chosen: Boolean = false,
+    /** Opened for one place (a Recent chip): Back from its preview closes the screen. */
+    val openedForPlace: Boolean = false
 )
 
 /** The search part of the screen. */
