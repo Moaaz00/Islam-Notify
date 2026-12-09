@@ -1,5 +1,7 @@
 package com.islamnotify.main.presentation
 
+import com.islamnotify.common.data.LocationIdentity
+import com.islamnotify.location.domain.model.LocationMode
 import java.time.Duration
 import java.time.ZonedDateTime
 
@@ -32,5 +34,19 @@ internal object DayChangeCheck {
         val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
         val untilMidnight = Duration.between(now, nextMidnight).toMillis()
         return untilMidnight.coerceIn(1L, MAX_CHECK_INTERVAL_MS)
+    }
+}
+
+/**
+ * When the home screen must load prayer times again because the place was changed somewhere else
+ * (city search, the location sheet): another chosen city, or a switch between automatic and a
+ * chosen city. Places that the home screen's own position requests save (the first automatic
+ * place, or moves in automatic mode) are already being loaded, so they don't count.
+ */
+internal object PlaceChange {
+    fun needsReload(previous: LocationIdentity?, current: LocationIdentity?): Boolean = when {
+        current == null -> false
+        current.mode == LocationMode.CHOSEN_CITY -> previous != current
+        else -> previous?.mode == LocationMode.CHOSEN_CITY
     }
 }

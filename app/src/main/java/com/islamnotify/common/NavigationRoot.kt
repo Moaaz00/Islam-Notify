@@ -235,7 +235,8 @@ fun NavigationRoot(
                 // The header's ways to get a location while there are no prayer times.
                 onAllowLocation = { context.openAppDetailsSettings() },
                 onTurnOnLocation = { context.openLocationSourceSettings() },
-                onChooseCity = null
+                onChooseCity = { navController.navigate(Screen.CitySearch) },
+                onLocationChipClick = null
             )
         }
 
