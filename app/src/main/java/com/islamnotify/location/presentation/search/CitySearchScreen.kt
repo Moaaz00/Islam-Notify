@@ -92,8 +92,10 @@ fun CitySearchScreen(
     LaunchedEffect(state.chosen) {
         if (state.chosen) onCityChosen()
     }
-    // Back from the preview returns to the results; from the search it closes the screen.
-    BackHandler(enabled = state.selection != null) { viewModel.searchAgain() }
+    // Back from the preview returns to the results; from the search it closes the screen. Opened
+    // for one place, the preview is the screen's start, so Back closes it.
+    val previewIsStart = state.openedForPlace
+    BackHandler(enabled = state.selection != null && !previewIsStart) { viewModel.searchAgain() }
 
     Column(
         Modifier
@@ -103,7 +105,7 @@ fun CitySearchScreen(
             .navigationBarsPadding()
             .imePadding()
     ) {
-        TopBar(onBack = { if (state.selection != null) viewModel.searchAgain() else onBack() })
+        TopBar(onBack = { if (state.selection != null && !previewIsStart) viewModel.searchAgain() else onBack() })
 
         val selection = state.selection
         if (selection != null) {

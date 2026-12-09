@@ -1,7 +1,10 @@
 package com.islamnotify.location.presentation.search
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.navigation.toRoute
+import com.islamnotify.common.Screen
 import com.islamnotify.common.domain.CrashReporter
 import com.islamnotify.location.data.CityPreviewSource
 import com.islamnotify.location.data.CitySearchPolicy
@@ -10,6 +13,7 @@ import com.islamnotify.location.data.PlaceSearchSource
 import com.islamnotify.location.domain.LocationRepository
 import com.islamnotify.location.domain.model.CityCandidate
 import com.islamnotify.location.domain.model.NamedPlace
+import com.islamnotify.location.presentation.toNamedPlace
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -33,6 +37,7 @@ import javax.inject.Inject
  */
 @HiltViewModel
 class CitySearchViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
     private val locationRepository: LocationRepository,
     private val searchSource: PlaceSearchSource,
     placeInfoSource: PlaceInfoSource,
@@ -52,6 +57,12 @@ class CitySearchViewModel @Inject constructor(
     private var previewJob: Job? = null
 
     init {
+        // Opened for one place (Screen.PlacePreview): straight to its preview.
+        if (savedStateHandle.contains(PLACE_ARGUMENT)) {
+            val place = savedStateHandle.toRoute<Screen.PlacePreview>().toNamedPlace()
+            _state.update { it.copy(openedForPlace = true) }
+            select(place)
+        }
         viewModelScope.launch {
             locationRepository.observeRecentPlaces()
                 .catch { e ->
@@ -90,7 +101,8 @@ class CitySearchViewModel @Inject constructor(
     fun searchAgain() {
         if (_state.value.selection?.saving == true) return
         previewJob?.cancel()
-        _state.update { it.copy(selection = null) }
+        // From here on it is an ordinary search: Back from the next preview returns to the results.
+        _state.update { it.copy(selection = null, openedForPlace = false) }
     }
 
     fun useCity() {
@@ -149,5 +161,10 @@ class CitySearchViewModel @Inject constructor(
             if (status == CitySearchStatus.NotSupported) it.copy(status = status, supported = false)
             else it.copy(status = status)
         }
+    }
+
+    private companion object {
+        /** A field of Screen.PlacePreview, present only on that route. */
+        const val PLACE_ARGUMENT = "latitude"
     }
 }
