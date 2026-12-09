@@ -1,8 +1,7 @@
 package com.islamnotify.common
 
-import android.app.Activity
 import android.content.Context
-import android.content.ContextWrapper
+import android.os.Build
 import androidx.annotation.Keep
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
@@ -35,7 +34,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,13 +45,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.view.WindowCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.NavHost
@@ -63,6 +59,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import com.islamnotify.ui.theme.isDark
+import com.islamnotify.common.presentation.SystemBarsEffect
+import com.islamnotify.common.presentation.SystemBarsSpec
 import com.islamnotify.alarm.presentation.AlarmEditRoute
 import com.islamnotify.alarm.presentation.AlarmsRoute
 import com.islamnotify.common.domain.CrashReporterProvider
@@ -117,24 +116,20 @@ fun NavigationRoot(
 
     // Match system status-bar and navigation-bar icon contrast to the current screen's top/bottom
     // surface and the app's in-app theme (independent of the phone's system dark mode).
-    val view = LocalView.current
     val hasColoredHeader = currentDestination == null ||
         currentDestination.hasRoute<Screen.Main>() ||
         currentDestination.hasRoute<Screen.Calendar>() ||
         currentDestination.hasRoute<Screen.Athkar>() ||
         currentDestination.hasRoute<Screen.AthkarList>() ||
         currentDestination.hasRoute<Screen.AthkarEdit>()
-    val isLightAppTheme = MaterialTheme.colorScheme.background.luminance() > 0.5f
-    val useDarkStatusIcons = !hasColoredHeader && isLightAppTheme
-    val useDarkNavIcons = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    if (!view.isInEditMode) {
-        SideEffect {
-            val window = navContext.findActivity()?.window ?: return@SideEffect
-            val controller = WindowCompat.getInsetsController(window, view)
-            controller.isAppearanceLightStatusBars = useDarkStatusIcons
-            controller.isAppearanceLightNavigationBars = useDarkNavIcons
-        }
-    }
+    SystemBarsEffect(
+        SystemBarsSpec.of(
+            sdkInt = Build.VERSION.SDK_INT,
+            coloredHeader = hasColoredHeader,
+            darkTheme = MaterialTheme.colorScheme.isDark,
+            lightBottom = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+        )
+    )
 
     // Deep links (notification taps, the system's "next alarm"), opened once the graph exists.
     val pending by pendingRoute.collectAsState()
@@ -580,15 +575,6 @@ data object ThemeDialog
 @Keep
 @Serializable
 data object LanguageDialog
-
-private fun Context.findActivity(): Activity? {
-    var current: Context? = this
-    while (current is ContextWrapper) {
-        if (current is Activity) return current
-        current = current.baseContext
-    }
-    return null
-}
 
 private fun LanguageOption.toDisplayString(context: Context): String {
     return when (this) {

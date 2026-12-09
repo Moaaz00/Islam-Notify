@@ -7,10 +7,10 @@ import android.os.Bundle
 import android.text.format.DateUtils
 import android.util.Log
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.core.view.WindowCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -105,7 +105,9 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        enableEdgeToEdge()
+        // Bar icons are styled only by SystemBarsEffect, from the app's theme. androidx.activity's
+        // enableEdgeToEdge() would re-apply the phone's light/dark mode on configuration changes.
+        WindowCompat.enableEdgeToEdge(window)
         // Only on a fresh start: a rotation or process restore must not open the link again.
         if (savedInstanceState == null) handleDeepLink(intent)
 //        viewModel.startThemeState()
