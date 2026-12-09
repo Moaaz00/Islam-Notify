@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -68,9 +67,10 @@ fun BatteryFixSheet(onDismiss: () -> Unit) {
         )
         val numbers = NumberFormat.getIntegerInstance(LocalConfiguration.current.locales[0])
         batterySteps(maker.family).forEachIndexed { index, step ->
+            if (index > 0) Spacer(Modifier.height(12.dp))
             StepRow(number = numbers.format(index + 1), text = stringResource(step))
         }
-        Spacer(Modifier.height(11.dp))
+        Spacer(Modifier.height(24.dp))
         SheetButton(stringResource(R.string.warnings_battery_sheet_open_settings)) {
             StatusFixes.openAppSettings(context)
             scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
@@ -90,19 +90,18 @@ fun FullScreenIntentSheet(onAllow: () -> Unit, onNotNow: () -> Unit) {
     WarningSheet(sheetState = sheetState, onDismiss = onNotNow) {
         SheetTitle(stringResource(R.string.warnings_full_screen_title))
         SheetText(stringResource(R.string.warnings_full_screen_sheet_text))
-        Spacer(Modifier.height(11.dp))
+        Spacer(Modifier.height(12.dp))
         SheetButton(stringResource(R.string.warnings_action_allow)) {
             scope.launch { sheetState.hide() }.invokeOnCompletion { onAllow() }
         }
         TextButton(
             onClick = { scope.launch { sheetState.hide() }.invokeOnCompletion { onNotNow() } },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 48.dp)
         ) {
             Text(
                 text = stringResource(R.string.warnings_not_now),
-                fontFamily = MainFont,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 16.sp,
                 color = MaterialTheme.colorScheme.primary
             )
         }
@@ -119,7 +118,8 @@ private fun batterySteps(family: PhoneFamily): List<Int> = when (family) {
     PhoneFamily.OTHER -> listOf(R.string.warnings_battery_other_step1, R.string.warnings_battery_other_step2)
 }
 
-// Sizes are the plan's sheet mock converted to dp (30 dp corners, 22 dp sides, 19/15/16 sp text).
+// Styled like the app's other sheets: the alarm sheets' frame, title and description, and the old
+// battery guide's numbered steps and button.
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -127,14 +127,12 @@ private fun WarningSheet(sheetState: SheetState, onDismiss: () -> Unit, content:
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 22.dp, end = 22.dp, bottom = 22.dp)
-                .navigationBarsPadding(),
+                .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
             content = content
         )
     }
@@ -145,11 +143,10 @@ private fun SheetTitle(text: String) {
     Text(
         text = text,
         fontFamily = MainFont,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 19.sp,
-        lineHeight = 26.sp,
+        fontSize = 18.sp,
+        fontWeight = FontWeight.Medium,
         color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(top = 5.dp, bottom = 5.dp).semantics { heading() }
+        modifier = Modifier.semantics { heading() }
     )
 }
 
@@ -158,40 +155,35 @@ private fun SheetText(text: String) {
     Text(
         text = text,
         fontFamily = MainFont,
-        fontSize = 15.sp,
-        lineHeight = 22.sp,
+        fontSize = 13.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 5.dp, bottom = 14.dp)
+        modifier = Modifier.padding(bottom = 12.dp)
     )
 }
 
 @Composable
 private fun StepRow(number: String, text: String) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(28.dp)
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = number,
-                fontFamily = MainFont,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 16.sp,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
             )
         }
         Spacer(Modifier.width(14.dp))
         Text(
             text = text,
-            fontFamily = MainFont,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 16.sp,
-            lineHeight = 22.sp,
+            style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurface
         )
     }
@@ -202,13 +194,13 @@ private fun SheetButton(text: String, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary
         ),
         contentPadding = PaddingValues(vertical = 14.dp)
     ) {
-        Text(text = text, fontFamily = MainFont, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+        Text(text = text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
     }
 }
