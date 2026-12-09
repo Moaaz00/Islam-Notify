@@ -1,7 +1,6 @@
 package com.islamnotify.settings.presentation
 
 import android.content.Context
-import android.media.MediaPlayer
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -592,19 +591,15 @@ object SettingsDialogs {
         val initialSelection = selectedRawResId ?: items.first().rawResId
         var currentSelection by remember(initialSelection) { mutableStateOf(initialSelection) }
         val previewingState = remember { mutableStateOf<Int?>(null) }
-        val mediaPlayer = remember { MediaPlayer() }
+        val previewPlayer = remember { SoundPreviewPlayer(context) }
 
         DisposableEffect(Unit) {
-            onDispose {
-                if (mediaPlayer.isPlaying) mediaPlayer.stop()
-                mediaPlayer.release()
-            }
+            onDispose { previewPlayer.stop() }
         }
 
         AlertDialog(
             onDismissRequest = {
-                if (mediaPlayer.isPlaying) { mediaPlayer.stop(); mediaPlayer.reset() }
-                previewingState.value = null
+                previewPlayer.stop()
                 onDismiss()
             },
             shape = RoundedCornerShape(28.dp),
@@ -658,27 +653,16 @@ object SettingsDialogs {
                             IconButton(
                                 onClick = {
                                     if (isPreviewing) {
-                                        if (mediaPlayer.isPlaying) { mediaPlayer.stop(); mediaPlayer.reset() }
-                                        previewingState.value = null
+                                        previewPlayer.stop()
                                     } else {
-                                        if (mediaPlayer.isPlaying) { mediaPlayer.stop(); mediaPlayer.reset() }
-                                        try {
-                                            mediaPlayer.setDataSource(
-                                                context,
-                                                Uri.parse("android.resource://${context.packageName}/${option.rawResId}")
-                                            )
-                                            mediaPlayer.prepare()
-                                            mediaPlayer.start()
-                                            previewingState.value = option.rawResId
-                                            mediaPlayer.setOnCompletionListener {
+                                        previewingState.value = option.rawResId
+                                        previewPlayer.play(
+                                            Uri.parse("android.resource://${context.packageName}/${option.rawResId}")
+                                        ) {
+                                            // Ended, stopped, replaced, or cut by a call or another app.
+                                            if (previewingState.value == option.rawResId) {
                                                 previewingState.value = null
-                                                mediaPlayer.reset()
                                             }
-                                        } catch (e: Exception) {
-                                            // Sound preview failed to play — was silently swallowed.
-                                            com.islamnotify.common.domain.CrashReporterProvider
-                                                .instance?.recordNonFatal(e)
-                                            previewingState.value = null
                                         }
                                     }
                                 }
@@ -700,8 +684,7 @@ object SettingsDialogs {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    if (mediaPlayer.isPlaying) { mediaPlayer.stop(); mediaPlayer.reset() }
-                    previewingState.value = null
+                    previewPlayer.stop()
                     onConfirm(currentSelection)
                 }) {
                     Text(
@@ -714,8 +697,7 @@ object SettingsDialogs {
             },
             dismissButton = {
                 TextButton(onClick = {
-                    if (mediaPlayer.isPlaying) { mediaPlayer.stop(); mediaPlayer.reset() }
-                    previewingState.value = null
+                    previewPlayer.stop()
                     onDismiss()
                 }) {
                     Text(
