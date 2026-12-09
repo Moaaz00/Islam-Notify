@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home screen list (main/presentation): the sound button, its message and its TalkBack text. -->
+<resources>
+    <!-- Sound states, as shown after the prayer name: "Dhuhr: notification sound". -->
+    <string name="home_sound_azan">Azan</string>
+    <string name="home_sound_notify">notification sound</string>
+    <string name="home_sound_silent">silent</string>
+    <!-- The message after a tap: %1$s = prayer name, %2$s = one of the sound states above. -->
+    <string name="home_sound_message">%1$s: %2$s</string>
+    <!-- Tap on a greyed button: the Azan switch in Settings is off. -->
+    <string name="home_sound_azan_off">Azan sounds are off in Settings</string>
+    <!-- TalkBack, then "Double-tap to change": %1$s = prayer name, %2$s = a sound state above,
+         or home_sound_azan_off when the button is greyed. -->
+    <string name="home_sound_button">Sound for %1$s: %2$s</string>
+    <string name="home_sound_change">change</string>
+</resources>
