@@ -109,7 +109,7 @@ fun AlarmsRoute(
                 val text = m.ringAt?.let {
                     context.getString(
                         R.string.alarm_set_for,
-                        AlarmText.duration(context, Duration.between(ZonedDateTime.now(), it).toMinutes().coerceAtLeast(0))
+                        AlarmText.duration(context, Duration.between(ZonedDateTime.now(), it).toMinutes().coerceAtLeast(0), genitive = true)
                     )
                 } ?: context.getString(R.string.alarm_saved_unscheduled)
                 snackbar.showSnackbar(text)
@@ -217,12 +217,9 @@ private fun NextAlarmBanner(item: AlarmsViewModel.AlarmItem) {
                 fontFamily = MainFont
             )
             Text(
-                text = stringResource(
-                    R.string.alarm_next_value,
-                    AlarmText.dayLabel(context, ringAt, now),
-                    AlarmText.time(context, ringAt),
-                    AlarmText.until(context, now, ringAt)
-                ),
+                // Only the remaining time ("In 2 days 8 h"); the card below shows the clock time.
+                text = AlarmText.until(context, now, ringAt)
+                    .replaceFirstChar { it.titlecase(context.resources.configuration.locales[0]) },
                 color = MaterialTheme.colorScheme.onPrimary,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,

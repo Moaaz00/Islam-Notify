@@ -15,6 +15,19 @@
         <item quantity="one">%d h</item>
         <item quantity="other">%d h</item>
     </plurals>
+    <!-- Same as alarm_minutes / alarm_hours; Arabic needs the genitive after "بعد" ("in"). -->
+    <plurals name="alarm_minutes_after">
+        <item quantity="one">%d min</item>
+        <item quantity="other">%d min</item>
+    </plurals>
+    <plurals name="alarm_hours_after">
+        <item quantity="one">%d h</item>
+        <item quantity="other">%d h</item>
+    </plurals>
+    <plurals name="alarm_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
     <string name="alarm_hours_minutes">%1$s %2$s</string>
     <string name="alarm_in">in %1$s</string>
 
@@ -48,7 +61,6 @@
 
     <!-- Alarms tab -->
     <string name="alarm_next_label">Next alarm</string>
-    <string name="alarm_next_value">%1$s %2$s · %3$s</string>
     <string name="alarm_day_today">Today</string>
     <string name="alarm_day_tomorrow">Tomorrow</string>
     <string name="alarm_card_snoozed">snoozed</string>

@@ -23,6 +23,32 @@
         <item quantity="many">%d ساعة</item>
         <item quantity="other">%d ساعة</item>
     </plurals>
+    <!-- After "بعد": genitive dual (دقيقتين / ساعتين), e.g. "بعد ساعتين و10 دقائق". -->
+    <plurals name="alarm_minutes_after">
+        <item quantity="zero">%d دقيقة</item>
+        <item quantity="one">دقيقة</item>
+        <item quantity="two">دقيقتين</item>
+        <item quantity="few">%d دقائق</item>
+        <item quantity="many">%d دقيقة</item>
+        <item quantity="other">%d دقيقة</item>
+    </plurals>
+    <plurals name="alarm_hours_after">
+        <item quantity="zero">%d ساعة</item>
+        <item quantity="one">ساعة</item>
+        <item quantity="two">ساعتين</item>
+        <item quantity="few">%d ساعات</item>
+        <item quantity="many">%d ساعة</item>
+        <item quantity="other">%d ساعة</item>
+    </plurals>
+    <plurals name="alarm_days">
+        <item quantity="zero">%d يوم</item>
+        <item quantity="one">يوم</item>
+        <!-- Genitive: days only appear after "بعد" (remaining time). -->
+        <item quantity="two">يومين</item>
+        <item quantity="few">%d أيام</item>
+        <item quantity="many">%d يومًا</item>
+        <item quantity="other">%d يوم</item>
+    </plurals>
     <string name="alarm_hours_minutes">%1$s و%2$s</string>
     <string name="alarm_in">بعد %1$s</string>
 
@@ -60,7 +86,6 @@
 
     <!-- تبويب المنبّهات -->
     <string name="alarm_next_label">المنبّه التالي</string>
-    <string name="alarm_next_value">%1$s %2$s · %3$s</string>
     <string name="alarm_day_today">اليوم</string>
     <string name="alarm_day_tomorrow">غدًا</string>
     <string name="alarm_card_snoozed">مؤجَّل</string>

@@ -38,22 +38,29 @@ object AlarmText {
         }
     )
 
-    /** "10 min", "1 h", "1 h 15 min". */
-    fun duration(context: Context, totalMinutes: Long): String {
+    /**
+     * "10 min", "1 h", "1 h 15 min", "2 days 8 h", "1 day 3 h 5 min". Zero parts are left out.
+     * [genitive]: the text follows "in" (Arabic "بعد"), which takes دقيقتين / ساعتين / يومين.
+     */
+    fun duration(context: Context, totalMinutes: Long, genitive: Boolean = false): String {
         val minutes = abs(totalMinutes)
-        val h = (minutes / 60).toInt()
+        val d = (minutes / MINUTES_PER_DAY).toInt()
+        val h = (minutes % MINUTES_PER_DAY / 60).toInt()
         val m = (minutes % 60).toInt()
         val res = context.resources
-        return when {
-            h == 0 -> res.getQuantityString(R.plurals.alarm_minutes, m, m)
-            m == 0 -> res.getQuantityString(R.plurals.alarm_hours, h, h)
-            else -> context.getString(
-                R.string.alarm_hours_minutes,
-                res.getQuantityString(R.plurals.alarm_hours, h, h),
-                res.getQuantityString(R.plurals.alarm_minutes, m, m)
-            )
+        val parts = buildList {
+            if (d > 0) add(res.getQuantityString(R.plurals.alarm_days, d, d))
+            val hours = if (genitive) R.plurals.alarm_hours_after else R.plurals.alarm_hours
+            val mins = if (genitive) R.plurals.alarm_minutes_after else R.plurals.alarm_minutes
+            if (h > 0) add(res.getQuantityString(hours, h, h))
+            if (m > 0 || (d == 0 && h == 0)) add(res.getQuantityString(mins, m, m))
         }
+        // alarm_hours_minutes joins two parts ("%1$s %2$s", "%1$s و%2$s" in Arabic); applied
+        // pairwise it also joins three: "2 days 8 h 15 min" / "يومان و8 ساعات و15 دقيقة".
+        return parts.reduce { joined, part -> context.getString(R.string.alarm_hours_minutes, joined, part) }
     }
+
+    private const val MINUTES_PER_DAY = 24 * 60L
 
     /** "10 min before Fajr" / "At Iqama al-Dhuhr" / "Fixed time". */
     fun rule(context: Context, alarm: PrayerAlarm): String {
@@ -94,7 +101,7 @@ object AlarmText {
     /** "in 10 min"; never negative. */
     fun until(context: Context, now: ZonedDateTime, target: ZonedDateTime): String {
         val minutes = Duration.between(now, target).toMinutes().coerceAtLeast(0)
-        return context.getString(R.string.alarm_in, duration(context, minutes))
+        return context.getString(R.string.alarm_in, duration(context, minutes, genitive = true))
     }
 
     /** "Today" / "Tomorrow" / short weekday ("Thu"). */
@@ -143,7 +150,7 @@ object AlarmText {
 
     fun infoLine(context: Context, info: RingInfo, now: ZonedDateTime): String {
         val at = time(context, info.target)
-        val left = duration(context, Duration.between(now, info.target).toMinutes().coerceAtLeast(0))
+        val left = duration(context, Duration.between(now, info.target).toMinutes().coerceAtLeast(0), genitive = true)
         return when (info.kind) {
             RingInfo.Kind.STARTS, RingInfo.Kind.NIGHT_ENDS_AT_FAJR ->
                 context.getString(R.string.alarm_info_starts, prayerName(context, info.prayer), at, left)

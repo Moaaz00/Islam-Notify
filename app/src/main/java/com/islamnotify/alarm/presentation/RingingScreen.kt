@@ -246,7 +246,7 @@ private fun NoSnoozeMessage(state: AlarmRingingSession.State, now: ZonedDateTime
             stringResource(
                 R.string.alarm_snooze_blocked_deadline,
                 AlarmText.prayerName(context, prayer),
-                AlarmText.duration(context, Duration.between(now, info.target).toMinutes().coerceAtLeast(0))
+                AlarmText.duration(context, Duration.between(now, info.target).toMinutes().coerceAtLeast(0), genitive = true)
             )
         }
         // The prayer's time already ended during the ring.
