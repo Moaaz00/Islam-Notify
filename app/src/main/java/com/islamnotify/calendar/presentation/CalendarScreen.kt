@@ -86,6 +86,7 @@ import com.islamnotify.main.presentation.tightTextStyle
 import com.islamnotify.prayer_times.domain.model.PrayerTimes
 import com.islamnotify.prayer_times.domain.model.PrayerTypes
 import com.islamnotify.ui.theme.ExtendedTheme
+import com.islamnotify.ui.theme.isDark
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -801,7 +802,12 @@ private fun DayPrayerCard(type: PrayerTypes, name: String, time: String, isActiv
             },
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = if (isActive) colors.secondary else colors.surface),
-        border = if (isActive) null else BorderStroke(1.dp, colors.outlineVariant),
+        // Same as the home row: an outline on the next prayer in dark themes only.
+        border = when {
+            !isActive -> BorderStroke(1.dp, colors.outlineVariant)
+            colors.isDark -> BorderStroke(1.5.dp, colors.primary)
+            else -> null
+        },
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
