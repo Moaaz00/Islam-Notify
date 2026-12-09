@@ -206,6 +206,7 @@ fun NavigationRoot(
     ) {
         composable<Screen.Main> {
             val viewModel: MainViewModel = hiltViewModel()
+            val context = LocalContext.current
 
             // Collect your state here, NOT in the root
             val uiState = viewModel.uiState.collectAsState()
