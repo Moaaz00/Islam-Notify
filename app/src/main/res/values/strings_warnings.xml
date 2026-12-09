@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Status cards (home, Settings, Alarms tab). Never name a prayer or a specific alarm. -->
+    <string name="warnings_action_allow">Allow</string>
+    <string name="warnings_action_fix">Fix</string>
+    <string name="warnings_action_raise">Raise</string>
+    <string name="warnings_action_set">Set</string>
+    <string name="warnings_close">Close</string>
+
+    <string name="warnings_notifications_off_title">Notifications are off</string>
+    <string name="warnings_notifications_off_text">Azan and reminders can\'t show.</string>
+    <string name="warnings_alarms_cant_ring_title">Alarms can\'t ring</string>
+    <string name="warnings_alarms_cant_ring_text">Their notifications are off.</string>
+
+    <string name="warnings_alarm_volume_title">Alarm volume is off</string>
+    <string name="warnings_alarm_volume_text">Alarms ring without sound.</string>
+
+    <string name="warnings_battery_title">Some alerts didn\'t go off on time</string>
+    <string name="warnings_battery_text">Battery saving on this phone delayed them.</string>
+
+    <string name="warnings_exact_title">Alerts may be a few minutes late</string>
+    <string name="warnings_exact_text">Allow exact timing.</string>
+
+    <!-- %1$s: "yesterday", a weekday ("Tuesday") or a short date ("3 Dec"). -->
+    <string name="warnings_location_title">Location hasn\'t updated since %1$s</string>
+    <string name="warnings_location_yesterday">yesterday</string>
+    <!-- %1$s: the city the times are for. -->
+    <string name="warnings_location_text">Times are for %1$s.</string>
+    <string name="warnings_location_text_unnamed">Times are for the last saved place.</string>
+
+    <string name="warnings_alarms_location_title">No location set</string>
+    <string name="warnings_alarms_location_text">Prayer alarms need it to ring.</string>
+
+    <string name="warnings_full_screen_title">Show alarms on the lock screen</string>
+    <string name="warnings_full_screen_text">Without this, alarms still ring, but show as a notification.</string>
+
+    <!-- Lock-screen sheet, when an alarm is saved -->
+    <string name="warnings_full_screen_sheet_text">Without this, alarms still ring, but show as a notification instead of a full screen.</string>
+    <string name="warnings_not_now">Not now</string>
+
+    <!-- Battery Fix sheet -->
+    <string name="warnings_battery_sheet_title">Let Islam Notify run in the background</string>
+    <!-- %1$s: the phone's brand, e.g. Samsung. -->
+    <string name="warnings_battery_sheet_text_maker">Battery saving on this phone delayed some alerts. On %1$s phones:</string>
+    <string name="warnings_battery_sheet_text_other">Battery saving on this phone delayed some alerts. In the app\'s settings:</string>
+    <string name="warnings_battery_sheet_open_settings">Open app settings</string>
+
+    <string name="warnings_battery_samsung_step1">Battery → Background usage limits</string>
+    <string name="warnings_battery_samsung_step2">Never sleeping apps → add Islam Notify</string>
+    <string name="warnings_battery_xiaomi_step1">Autostart → turn on</string>
+    <string name="warnings_battery_xiaomi_step2">Battery saver → No restrictions</string>
+    <string name="warnings_battery_oppo_step1">Battery usage → Allow background activity</string>
+    <string name="warnings_battery_oppo_step2">Battery usage → Allow auto launch</string>
+    <string name="warnings_battery_vivo_step1">Battery → Allow high background power consumption</string>
+    <string name="warnings_battery_huawei_step1">Battery → App launch</string>
+    <string name="warnings_battery_huawei_step2">Turn off Manage automatically, then allow all options</string>
+    <string name="warnings_battery_other_step1">Battery, or App battery usage</string>
+    <string name="warnings_battery_other_step2">Choose Unrestricted</string>
+</resources>

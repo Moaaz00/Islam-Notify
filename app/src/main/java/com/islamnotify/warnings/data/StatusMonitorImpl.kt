@@ -121,7 +121,12 @@ class StatusMonitorImpl @Inject constructor(
 
     override suspend fun dismiss(problem: StatusProblem) {
         val duration = StatusRules.hideDurationMs(problem) ?: return
-        hideStore.hide(problem.key, System.currentTimeMillis() + duration)
+        try {
+            hideStore.hide(problem.key, System.currentTimeMillis() + duration)
+        } catch (e: IOException) {
+            // The card just stays; tapping "×" again retries.
+            crashReporter.recordNonFatal(e)
+        }
     }
 
     private suspend fun forgetHides(keys: Set<String>) {
