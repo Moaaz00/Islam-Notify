@@ -63,6 +63,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.dialog
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.islamnotify.settings.presentation.AlarmSettingsSection
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import com.islamnotify.alarm.presentation.AlarmEditRoute
@@ -240,6 +241,7 @@ fun NavigationRoot(
             LaunchedEffect(Unit) { viewModel.refreshSoundNames() }
 
             MasterSettingsScreen(
+                alarmSettings = { AlarmSettingsSection() },
                 settingsUiState = viewModel.uiState.collectAsState(),
                 onEvent = { event ->
                     when (event) {

@@ -32,6 +32,10 @@ data class PrayerAlarm(
     val vibrate: Boolean = true,
     val gentleStart: Boolean = true,
     val maxSnoozes: Int = AlarmDefaults.MAX_SNOOZES,
+    /**
+     * The last snooze length picked on the ringing screen. No longer read: every snooze now starts
+     * at [AlarmSettings.snoozeMinutes]. Kept so the stored data doesn't need a migration.
+     */
     val lastSnoozeMinutes: Int = AlarmDefaults.SNOOZE_MINUTES,
     /** Rings at or before this instant (epoch millis) are skipped ("Skip next time"). */
     val skipUntil: Long? = null,
@@ -100,6 +104,8 @@ object AlarmDefaults {
     const val SNOOZE_MAX_MINUTES = 30
     const val MAX_SNOOZES = 3
     val MAX_SNOOZE_OPTIONS = listOf(0, 1, 2, 3, 5)
+    /** The snooze lengths the ringing screen can show: 5, 10, … 30 minutes. */
+    val SNOOZE_LENGTH_OPTIONS = (SNOOZE_MIN_MINUTES..SNOOZE_MAX_MINUTES step SNOOZE_STEP_MINUTES).toList()
     const val MAX_OFFSET_MINUTES = 180
     const val OFFSET_STEP_MINUTES = 5
 
