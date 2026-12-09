@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -260,12 +261,28 @@ class AlarmAudio(
         if (vibrating || !v.hasVibrator()) return
         vibrating = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val attrs = PlatformAudioAttributes.Builder()
-                .setUsage(PlatformAudioAttributes.USAGE_ALARM)
-                .setContentType(PlatformAudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-            @Suppress("DEPRECATION")
-            v.vibrate(VibrationEffect.createWaveform(VIBRATION_PATTERN, 0), attrs)
+            val effect = if (v.hasAmplitudeControl()) {
+                VibrationEffect.createWaveform(
+                    VIBRATION_PATTERN,
+                    intArrayOf(0, VIBRATION_AMPLITUDE, 0),
+                    0
+                )
+            } else {
+                VibrationEffect.createWaveform(VIBRATION_PATTERN, 0)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val attrs = VibrationAttributes.Builder()
+                    .setUsage(VibrationAttributes.USAGE_ALARM)
+                    .build()
+                v.vibrate(effect, attrs)
+            } else {
+                val attrs = PlatformAudioAttributes.Builder()
+                    .setUsage(PlatformAudioAttributes.USAGE_ALARM)
+                    .setContentType(PlatformAudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                @Suppress("DEPRECATION")
+                v.vibrate(effect, attrs)
+            }
         } else {
             @Suppress("DEPRECATION")
             v.vibrate(VIBRATION_PATTERN, 0)
@@ -353,7 +370,9 @@ class AlarmAudio(
         const val BEEP_MS = 300
         const val BEEP_INTERVAL_MS = 4_000L
         const val IN_CALL_BEEP_VOLUME = 50 // 0..100, relative to the call volume
-        val VIBRATION_PATTERN = longArrayOf(0, 600, 400, 600, 1_200)
+        // Gentle 1.5 s vibration, 1.5 s silence, repeating at moderate amplitude (~53%).
+        val VIBRATION_PATTERN = longArrayOf(0L, 1_500L, 1_500L)
+        const val VIBRATION_AMPLITUDE = 135
 
         // AudioManager modes added after minSdk; values are stable platform constants.
         const val MODE_CALL_SCREENING = 4 // API 30

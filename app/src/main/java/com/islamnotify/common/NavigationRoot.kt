@@ -1,7 +1,9 @@
 package com.islamnotify.common
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
@@ -38,6 +40,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,17 +50,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.dialog
@@ -73,8 +80,8 @@ import com.islamnotify.common.navigation.BottomTab
 import com.islamnotify.common.navigation.isTabRoot
 import com.islamnotify.common.navigation.navigateToTab
 import com.islamnotify.common.navigation.openTabFromLink
-import com.islamnotify.common.navigation.placeholderTabs
 import com.islamnotify.calendar.presentation.CalendarRoute
+import com.islamnotify.athkar.presentation.athkarGraph
 import com.islamnotify.main.presentation.MainScreenContent
 import com.islamnotify.main.presentation.MainViewModel
 import com.islamnotify.settings.presentation.Manrope
@@ -116,6 +123,27 @@ fun NavigationRoot(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val graphReady = backStackEntry != null
+
+    // Match system status-bar and navigation-bar icon contrast to the current screen's top/bottom
+    // surface and the app's in-app theme (independent of the phone's system dark mode).
+    val view = LocalView.current
+    val hasColoredHeader = currentDestination == null ||
+        currentDestination.hasRoute<Screen.Main>() ||
+        currentDestination.hasRoute<Screen.Calendar>() ||
+        currentDestination.hasRoute<Screen.Athkar>() ||
+        currentDestination.hasRoute<Screen.AthkarList>() ||
+        currentDestination.hasRoute<Screen.AthkarEdit>()
+    val isLightAppTheme = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val useDarkStatusIcons = !hasColoredHeader && isLightAppTheme
+    val useDarkNavIcons = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = navContext.findActivity()?.window ?: return@SideEffect
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = useDarkStatusIcons
+            controller.isAppearanceLightNavigationBars = useDarkNavIcons
+        }
+    }
 
     // Deep links (notification taps, the system's "next alarm"), opened once the graph exists.
     val pending by pendingRoute.collectAsState()
@@ -541,8 +569,8 @@ fun NavigationRoot(
             CalendarRoute(onBack = null)
         }
 
-        // Athkar tab until that feature plugs in (see BottomTabs.kt).
-        placeholderTabs()
+        // ===== Athkar ===== (tab root Screen.Athkar and its screens)
+        athkarGraph(navController)
     }
     }
 }
@@ -587,6 +615,15 @@ data object ThemeDialog
 @Keep
 @Serializable
 data object LanguageDialog
+
+private fun Context.findActivity(): Activity? {
+    var current: Context? = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return null
+}
 
 private fun LanguageOption.toDisplayString(context: Context): String {
     return when (this) {

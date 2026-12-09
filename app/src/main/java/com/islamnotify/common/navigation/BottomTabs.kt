@@ -3,16 +3,9 @@ package com.islamnotify.common.navigation
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import androidx.annotation.DrawableRes
-import androidx.annotation.Keep
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -20,10 +13,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -32,40 +22,31 @@ import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.NavGraphBuilder
-import androidx.navigation.compose.composable
 import com.islamnotify.R
 import com.islamnotify.common.Screen
 import com.islamnotify.main.presentation.MainFont
-import kotlinx.serialization.Serializable
 
 /**
  * The bottom navigation bar: Home · Alarms · Calendar · Athkar.
  *
  * A tab whose feature isn't finished has [readyForRelease] = false: it shows in debug builds only.
  *
- * How a feature plugs its tab in (Athkar shown; Calendar already did this):
- *  1. here: `ATHKAR(Screen.Athkar, …, readyForRelease = true)`;
- *  2. here: delete the athkar line in [placeholderTabs], [AthkarPlaceholderRoute] and
- *     [AthkarTabPlaceholder];
- *  3. in NavigationRoot: register its own `composable<Screen.Athkar> { … }`.
+ * A new tab = an entry here pointing at its feature's root route + that route registered in
+ * NavigationRoot + `readyForRelease = true` once the user approves the release.
  */
 enum class BottomTab(
     val route: Any,
     @param:StringRes val label: Int,
-    @param:DrawableRes val iconRes: Int?,
+    @param:DrawableRes val iconRes: Int,
     val readyForRelease: Boolean
 ) {
     HOME(Screen.Main, R.string.tab_home, R.drawable.ic_drawer_mosque, readyForRelease = true),
     ALARMS(Screen.Alarms, R.string.tab_alarms, R.drawable.ic_drawer_clock, readyForRelease = true),
-    // Debug-only until the user approves releasing the calendar.
-    CALENDAR(Screen.Calendar, R.string.tab_calendar, R.drawable.ic_drawer_calendar, readyForRelease = false),
-    // The app has no athkar icon yet; the Athkar feature brings its own drawable.
-    ATHKAR(AthkarPlaceholderRoute, R.string.tab_athkar, iconRes = null, readyForRelease = false);
+    CALENDAR(Screen.Calendar, R.string.tab_calendar, R.drawable.ic_drawer_calendar, readyForRelease = true),
+    ATHKAR(Screen.Athkar, R.string.tab_athkar, R.drawable.ic_athkar_tab, readyForRelease = true);
 
     @Composable
-    fun painter(): Painter =
-        iconRes?.let { painterResource(it) } ?: rememberVectorPainter(Icons.Filled.Favorite)
+    fun painter(): Painter = painterResource(iconRes)
 
     companion object {
         /** Tabs shown in this build: unfinished ones only in debuggable builds. */
@@ -79,48 +60,6 @@ enum class BottomTab(
     }
 }
 
-/** Temporary tab root until the Athkar feature plugs in its own route. */
-@Keep @Serializable data object AthkarPlaceholderRoute
-
-/** Registers the placeholder tab screens. Called once from NavigationRoot's NavHost. */
-fun NavGraphBuilder.placeholderTabs() {
-    composable<AthkarPlaceholderRoute> { AthkarTabPlaceholder() }
-}
-
-@Composable
-fun AthkarTabPlaceholder() = ComingSoonScreen(BottomTab.ATHKAR)
-
-@Composable
-private fun ComingSoonScreen(tab: BottomTab) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Icon(
-            painter = tab.painter(),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.outline,
-            modifier = Modifier.size(44.dp)
-        )
-        Text(
-            text = stringResource(tab.label),
-            style = MaterialTheme.typography.titleMedium,
-            fontFamily = MainFont,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(top = 12.dp)
-        )
-        Text(
-            text = stringResource(R.string.tab_coming_soon),
-            fontFamily = MainFont,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
 /** The bar itself. Shown by NavigationRoot only while a tab's root screen is on top. */
 @Composable
 fun AppBottomBar(
@@ -128,21 +67,27 @@ fun AppBottomBar(
     currentDestination: NavDestination?,
     onTabSelected: (BottomTab) -> Unit
 ) {
-    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-        tabs.forEach { tab ->
-            NavigationBarItem(
-                selected = currentDestination.isOnTab(tab),
-                onClick = { onTabSelected(tab) },
-                icon = { Icon(painter = tab.painter(), contentDescription = null) },
-                label = { Text(stringResource(tab.label), fontFamily = MainFont) },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+    Column {
+        HorizontalDivider(
+            thickness = 1.dp,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
+        )
+        NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+            tabs.forEach { tab ->
+                NavigationBarItem(
+                    selected = currentDestination.isOnTab(tab),
+                    onClick = { onTabSelected(tab) },
+                    icon = { Icon(painter = tab.painter(), contentDescription = null) },
+                    label = { Text(stringResource(tab.label), fontFamily = MainFont) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                        indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 )
-            )
+            }
         }
     }
 }

@@ -23,4 +23,9 @@ object Screen {
 
     // ===== Calendar =====
     @Keep @Serializable data object Calendar
+
+    // ===== Athkar ===== (destinations in com.islamnotify.athkar.presentation.athkarGraph)
+    @Keep @Serializable data object Athkar
+    @Keep @Serializable data class AthkarList(val listId: Long)
+    @Keep @Serializable data class AthkarEdit(val listId: Long)
 }

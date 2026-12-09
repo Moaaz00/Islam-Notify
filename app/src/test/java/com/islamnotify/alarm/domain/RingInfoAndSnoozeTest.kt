@@ -134,4 +134,11 @@ class RingInfoAndSnoozeTest {
         assertEquals(5, SnoozePolicy.clamp(1, 30))
         assertEquals(0, SnoozePolicy.clamp(10, 0))
     }
+
+    @Test
+    fun `new alarms default to a 5-minute snooze`() {
+        assertEquals(5, AlarmDefaults.SNOOZE_MINUTES)
+        assertEquals(5, PrayerAlarm(kind = AlarmKind.FIXED).lastSnoozeMinutes)
+        assertEquals(5, PrayerAlarm(kind = AlarmKind.PRAYER).lastSnoozeMinutes)
+    }
 }

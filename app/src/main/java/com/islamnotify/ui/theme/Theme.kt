@@ -2,6 +2,7 @@ package com.islamnotify.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -11,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 
 /*
@@ -62,19 +64,113 @@ import androidx.compose.ui.platform.LocalContext
  * has them if any are still wanted.
  */
 
-// Unreachable fallbacks (`themeType` covers all twelve enum entries) kept for
-// the dynamic-colour / no-theme path.
-private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
-)
+/**
+ * Builds a complete light Material 3 ColorScheme on top of the app's shared warm-parchment
+ * neutrals, filling in container, surface-container, tertiary, and inverse tokens so Material 3
+ * components (Sliders, Snackbars, Dialogs, Sheets, Switches, Chips, etc.) never fall back to
+ * M3's default purple/lavender palette.
+ */
+private fun appLightColorScheme(primary: Color): ColorScheme {
+    val background = Color(0xFFEFEDE4)
+    val surface = Color(0xFFFDFCF9)
+    val onSurface = Color(0xFF1B1B1B)
+    val onSurfaceVariant = Color(0xFF797770)
+    val outline = Color(0xFFD1CEC0)
+    val outlineVariant = Color(0xFF000000).copy(0.1f)
+    return lightColorScheme(
+        primary = primary,
+        onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = lerp(surface, primary, 0.16f),
+        onPrimaryContainer = lerp(onSurface, primary, 0.35f),
 
-private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
-)
+        secondary = primary,
+        onSecondary = surface,
+        secondaryContainer = lerp(surface, primary, 0.14f),
+        onSecondaryContainer = onSurface,
+
+        tertiary = primary,
+        onTertiary = Color(0xFFFFFFFF),
+        tertiaryContainer = lerp(surface, primary, 0.18f),
+        onTertiaryContainer = onSurface,
+
+        background = background,
+        onBackground = Color(0xFF3D3D3D),
+
+        surface = surface,
+        onSurface = onSurface,
+        surfaceVariant = Color(0xFFE7E4D9),
+        onSurfaceVariant = onSurfaceVariant,
+        surfaceTint = primary,
+
+        surfaceContainerLowest = Color(0xFFFFFFFF),
+        surfaceContainerLow = surface,
+        surfaceContainer = Color(0xFFF6F4EC),
+        surfaceContainerHigh = background,
+        surfaceContainerHighest = Color(0xFFE7E4D9),
+
+        inverseSurface = Color(0xFF2E302C),
+        inverseOnSurface = Color(0xFFF5F3EB),
+        inversePrimary = lerp(Color.White, primary, 0.45f),
+
+        outline = outline,
+        outlineVariant = outlineVariant
+    )
+}
+
+/**
+ * Builds a complete dark Material 3 ColorScheme for each dark theme, filling in container,
+ * surface-container, tertiary, and inverse tokens so M3 never falls back to default purple.
+ */
+private fun appDarkColorScheme(
+    primary: Color,
+    onPrimary: Color,
+    secondary: Color,
+    background: Color,
+    surface: Color,
+    outlineVariant: Color
+): ColorScheme {
+    val onSurface = Color(0xFFE2E3DA)
+    val onSurfaceVariant = Color(0xFFC5C8BB)
+    val outline = Color(0xFF8F9284)
+    return darkColorScheme(
+        primary = primary,
+        onPrimary = onPrimary,
+        primaryContainer = secondary,
+        onPrimaryContainer = onSurface,
+
+        secondary = secondary,
+        onSecondary = onSurface,
+        secondaryContainer = lerp(surface, primary, 0.20f),
+        onSecondaryContainer = onSurface,
+
+        tertiary = primary,
+        onTertiary = onPrimary,
+        tertiaryContainer = secondary,
+        onTertiaryContainer = onSurface,
+
+        background = background,
+        onBackground = onSurface,
+
+        surface = surface,
+        onSurface = onSurface,
+        surfaceVariant = lerp(surface, outlineVariant, 0.45f),
+        onSurfaceVariant = onSurfaceVariant,
+        surfaceTint = primary,
+
+        surfaceContainerLowest = lerp(Color.Black, background, 0.65f),
+        surfaceContainerLow = background,
+        surfaceContainer = surface,
+        surfaceContainerHigh = lerp(surface, outlineVariant, 0.35f),
+        surfaceContainerHighest = lerp(surface, outlineVariant, 0.55f),
+
+        inverseSurface = onSurface,
+        inverseOnSurface = background,
+        inversePrimary = onPrimary,
+
+        outline = outline,
+        outlineVariant = outlineVariant
+    )
+}
 
 /*Possible primary colors
 BROWNS:
@@ -125,23 +221,7 @@ REDS:
 */
 
 // ---------------------------------------------------------------- GREEN
-private val greenLightColorScheme = lightColorScheme(
-    primary = Color(0xFF657D5D),
-    onPrimary = Color(0xFFFFFFFF),
-
-    secondary = Color(0xFF657D5D),
-    onSecondary = Color(0xFFFDFCF9),
-
-    background = Color(0xFFEFEDE4),
-    onBackground = Color(0xFF3D3D3D),
-
-    surface = Color(0xFFFDFCF9),
-    onSurface = Color(0xFF1B1B1B),
-
-    onSurfaceVariant = Color(0xFF797770),
-    outline = Color(0xFFD1CEC0),
-    outlineVariant = Color(0xFF000000).copy(0.1f)
-)
+private val greenLightColorScheme = appLightColorScheme(primary = Color(0xFF657D5D))
 
 val greenLightThemeColors = CustomThemeColors(
     backgroundGradient = listOf(
@@ -157,21 +237,12 @@ val greenLightThemeColors = CustomThemeColors(
     bg_alpha = 0.05f
 )
 
-private val greenDarkColorScheme = darkColorScheme(
+private val greenDarkColorScheme = appDarkColorScheme(
     primary = Color(0xFFB7CCAD),
     onPrimary = Color(0xFF1E2E1A),
-
     secondary = Color(0xFF364431),
-    onSecondary = Color(0xFFE2E3DA),
-
     background = Color(0xFF1A1C18),
-    onBackground = Color(0xFFE2E3DA),
-
     surface = Color(0xFF23261F),
-    onSurface = Color(0xFFE2E3DA),
-
-    onSurfaceVariant = Color(0xFFC5C8BB),
-    outline = Color(0xFF8F9284),
     outlineVariant = Color(0xFF43493E)
 )
 
@@ -190,23 +261,7 @@ val greenDarkThemeColors = CustomThemeColors(
 )
 
 // ---------------------------------------------------------------- BLUE
-private val blueLightColorScheme = lightColorScheme(
-    primary = Color(0xFF5779A1),
-    onPrimary = Color(0xFFFFFFFF),
-
-    secondary = Color(0xFF5779A1),
-    onSecondary = Color(0xFFFDFCF9),
-
-    background = Color(0xFFEFEDE4),
-    onBackground = Color(0xFF3D3D3D),
-
-    surface = Color(0xFFFDFCF9),
-    onSurface = Color(0xFF1B1B1B),
-
-    onSurfaceVariant = Color(0xFF797770),
-    outline = Color(0xFFD1CEC0),
-    outlineVariant = Color(0xFF000000).copy(0.1f)
-)
+private val blueLightColorScheme = appLightColorScheme(primary = Color(0xFF5779A1))
 
 val blueLightThemeColors = CustomThemeColors(
     backgroundGradient = listOf(
@@ -222,21 +277,12 @@ val blueLightThemeColors = CustomThemeColors(
     bg_alpha = 0.05f
 )
 
-private val blueDarkColorScheme = darkColorScheme(
+private val blueDarkColorScheme = appDarkColorScheme(
     primary = Color(0xFFB5C7DD),
     onPrimary = Color(0xFF1B2B3F),
-
     secondary = Color(0xFF2E4158),
-    onSecondary = Color(0xFFE2E3DA),
-
     background = Color(0xFF191B1D),
-    onBackground = Color(0xFFE2E3DA),
-
     surface = Color(0xFF202627),
-    onSurface = Color(0xFFE2E3DA),
-
-    onSurfaceVariant = Color(0xFFC5C8BB),
-    outline = Color(0xFF8F9284),
     outlineVariant = Color(0xFF41494C)
 )
 
@@ -255,23 +301,7 @@ val blueDarkThemeColors = CustomThemeColors(
 )
 
 // ---------------------------------------------------------------- BROWN
-private val brownLightColorScheme = lightColorScheme(
-    primary = Color(0xFF9B6C50),
-    onPrimary = Color(0xFFFFFFFF),
-
-    secondary = Color(0xFF9B6C50),
-    onSecondary = Color(0xFFFDFCF9),
-
-    background = Color(0xFFEFEDE4),
-    onBackground = Color(0xFF3D3D3D),
-
-    surface = Color(0xFFFDFCF9),
-    onSurface = Color(0xFF1B1B1B),
-
-    onSurfaceVariant = Color(0xFF797770),
-    outline = Color(0xFFD1CEC0),
-    outlineVariant = Color(0xFF000000).copy(0.1f)
-)
+private val brownLightColorScheme = appLightColorScheme(primary = Color(0xFF9B6C50))
 
 val brownLightThemeColors = CustomThemeColors(
     backgroundGradient = listOf(
@@ -287,21 +317,12 @@ val brownLightThemeColors = CustomThemeColors(
     bg_alpha = 0.05f
 )
 
-private val brownDarkColorScheme = darkColorScheme(
+private val brownDarkColorScheme = appDarkColorScheme(
     primary = Color(0xFFDCC0B0),
     onPrimary = Color(0xFF3C2418),
-
     secondary = Color(0xFF553A2B),
-    onSecondary = Color(0xFFE2E3DA),
-
     background = Color(0xFF1D1B18),
-    onBackground = Color(0xFFE2E3DA),
-
     surface = Color(0xFF272420),
-    onSurface = Color(0xFFE2E3DA),
-
-    onSurfaceVariant = Color(0xFFC5C8BB),
-    outline = Color(0xFF8F9284),
     outlineVariant = Color(0xFF4B4740)
 )
 
@@ -320,23 +341,7 @@ val brownDarkThemeColors = CustomThemeColors(
 )
 
 // ---------------------------------------------------------------- YELLOW
-private val yellowLightColorScheme = lightColorScheme(
-    primary = Color(0xFF8C7425),
-    onPrimary = Color(0xFFFFFFFF),
-
-    secondary = Color(0xFF8C7425),
-    onSecondary = Color(0xFFFDFCF9),
-
-    background = Color(0xFFEFEDE4),
-    onBackground = Color(0xFF3D3D3D),
-
-    surface = Color(0xFFFDFCF9),
-    onSurface = Color(0xFF1B1B1B),
-
-    onSurfaceVariant = Color(0xFF797770),
-    outline = Color(0xFFD1CEC0),
-    outlineVariant = Color(0xFF000000).copy(0.1f)
-)
+private val yellowLightColorScheme = appLightColorScheme(primary = Color(0xFF8C7425))
 
 val yellowLightThemeColors = CustomThemeColors(
     backgroundGradient = listOf(
@@ -352,21 +357,12 @@ val yellowLightThemeColors = CustomThemeColors(
     bg_alpha = 0.05f
 )
 
-private val yellowDarkColorScheme = darkColorScheme(
+private val yellowDarkColorScheme = appDarkColorScheme(
     primary = Color(0xFFD3C599),
     onPrimary = Color(0xFF33280B),
-
     secondary = Color(0xFF4C3E14),
-    onSecondary = Color(0xFFE2E3DA),
-
     background = Color(0xFF1B1B18),
-    onBackground = Color(0xFFE2E3DA),
-
     surface = Color(0xFF25251F),
-    onSurface = Color(0xFFE2E3DA),
-
-    onSurfaceVariant = Color(0xFFC5C8BB),
-    outline = Color(0xFF8F9284),
     outlineVariant = Color(0xFF48473D)
 )
 
@@ -385,23 +381,7 @@ val yellowDarkThemeColors = CustomThemeColors(
 )
 
 // ---------------------------------------------------------------- RED
-private val redLightColorScheme = lightColorScheme(
-    primary = Color(0xFF78092A),
-    onPrimary = Color(0xFFFFFFFF),
-
-    secondary = Color(0xFF78092A),
-    onSecondary = Color(0xFFFDFCF9),
-
-    background = Color(0xFFEFEDE4),
-    onBackground = Color(0xFF3D3D3D),
-
-    surface = Color(0xFFFDFCF9),
-    onSurface = Color(0xFF1B1B1B),
-
-    onSurfaceVariant = Color(0xFF797770),
-    outline = Color(0xFFD1CEC0),
-    outlineVariant = Color(0xFF000000).copy(0.1f)
-)
+private val redLightColorScheme = appLightColorScheme(primary = Color(0xFF78092A))
 
 val redLightThemeColors = CustomThemeColors(
     backgroundGradient = listOf(
@@ -417,21 +397,12 @@ val redLightThemeColors = CustomThemeColors(
     bg_alpha = 0.05f
 )
 
-private val redDarkColorScheme = darkColorScheme(
+private val redDarkColorScheme = appDarkColorScheme(
     primary = Color(0xFFE3BCC8),
     onPrimary = Color(0xFF3E0417),
-
     secondary = Color(0xFF650824),
-    onSecondary = Color(0xFFE2E3DA),
-
     background = Color(0xFF1F1A1B),
-    onBackground = Color(0xFFE2E3DA),
-
     surface = Color(0xFF2A2323),
-    onSurface = Color(0xFFE2E3DA),
-
-    onSurfaceVariant = Color(0xFFC5C8BB),
-    outline = Color(0xFF8F9284),
     outlineVariant = Color(0xFF504446)
 )
 
@@ -450,23 +421,7 @@ val redDarkThemeColors = CustomThemeColors(
 )
 
 // ---------------------------------------------------------------- PINK
-private val pinkLightColorScheme = lightColorScheme(
-    primary = Color(0xFFCD4182),
-    onPrimary = Color(0xFFFFFFFF),
-
-    secondary = Color(0xFFCD4182),
-    onSecondary = Color(0xFFFDFCF9),
-
-    background = Color(0xFFEFEDE4),
-    onBackground = Color(0xFF3D3D3D),
-
-    surface = Color(0xFFFDFCF9),
-    onSurface = Color(0xFF1B1B1B),
-
-    onSurfaceVariant = Color(0xFF797770),
-    outline = Color(0xFFD1CEC0),
-    outlineVariant = Color(0xFF000000).copy(0.1f)
-)
+private val pinkLightColorScheme = appLightColorScheme(primary = Color(0xFFCD4182))
 
 val pinkLightThemeColors = CustomThemeColors(
     backgroundGradient = listOf(
@@ -482,21 +437,12 @@ val pinkLightThemeColors = CustomThemeColors(
     bg_alpha = 0.05f
 )
 
-private val pinkDarkColorScheme = darkColorScheme(
+private val pinkDarkColorScheme = appDarkColorScheme(
     primary = Color(0xFFE2BBCD),
     onPrimary = Color(0xFF501130),
-
     secondary = Color(0xFF741E47),
-    onSecondary = Color(0xFFE2E3DA),
-
     background = Color(0xFF1F1A1B),
-    onBackground = Color(0xFFE2E3DA),
-
     surface = Color(0xFF2A2324),
-    onSurface = Color(0xFFE2E3DA),
-
-    onSurfaceVariant = Color(0xFFC5C8BB),
-    outline = Color(0xFF8F9284),
     outlineVariant = Color(0xFF504448)
 )
 
@@ -552,8 +498,8 @@ fun IslamNotifyTheme(
         themeType == AppThemeTypes.RED_LIGHT -> redLightColorScheme
 
 
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
+        darkTheme -> greenDarkColorScheme
+        else -> greenLightColorScheme
     }
 
     val customColors = when (themeType) {
