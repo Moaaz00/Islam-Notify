@@ -183,9 +183,9 @@ fun AlarmEditRoute(onClose: () -> Unit, viewModel: AlarmEditViewModel = hiltView
                 SectionLabel(stringResource(R.string.alarm_section_rings), Modifier.padding(top = 12.dp))
                 RingsCard(
                     state = state,
-                    onMinutes = viewModel::changeMinutes,
-                    onDirection = viewModel::setDirection,
-                    onPickPrayer = { showPrayerPicker = true }
+                    onMinutes = { clearInputFocus(); viewModel.changeMinutes(it) },
+                    onDirection = { clearInputFocus(); viewModel.setDirection(it) },
+                    onPickPrayer = { clearInputFocus(); showPrayerPicker = true }
                 )
             } else {
                 FixedTimeCard(
@@ -557,21 +557,21 @@ private fun FixedTimeCard(
 
     Card(Modifier.padding(top = 8.dp)) {
         Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            // The app's greens instead of Material's default purple/pink.
-            val primary = MaterialTheme.colorScheme.primary
-            val colors = TimePickerDefaults.colors(
-                clockDialColor = MaterialTheme.colorScheme.background,
-                selectorColor = primary,
-                clockDialSelectedContentColor = MaterialTheme.colorScheme.onPrimary,
-                periodSelectorBorderColor = MaterialTheme.colorScheme.outline,
-                periodSelectorSelectedContainerColor = primary.copy(alpha = 0.18f),
-                periodSelectorSelectedContentColor = MaterialTheme.colorScheme.onSurface,
-                timeSelectorSelectedContainerColor = primary.copy(alpha = 0.18f),
-                timeSelectorSelectedContentColor = MaterialTheme.colorScheme.onSurface,
-                timeSelectorUnselectedContainerColor = MaterialTheme.colorScheme.background,
-                timeSelectorUnselectedContentColor = MaterialTheme.colorScheme.onSurface
-            )
             if (dial) {
+                // Match the active app theme instead of Material's default purple/pink.
+                val primary = MaterialTheme.colorScheme.primary
+                val colors = TimePickerDefaults.colors(
+                    clockDialColor = MaterialTheme.colorScheme.background,
+                    selectorColor = primary,
+                    clockDialSelectedContentColor = MaterialTheme.colorScheme.onPrimary,
+                    periodSelectorBorderColor = MaterialTheme.colorScheme.outline,
+                    periodSelectorSelectedContainerColor = primary.copy(alpha = 0.18f),
+                    periodSelectorSelectedContentColor = MaterialTheme.colorScheme.onSurface,
+                    timeSelectorSelectedContainerColor = primary.copy(alpha = 0.18f),
+                    timeSelectorSelectedContentColor = MaterialTheme.colorScheme.onSurface,
+                    timeSelectorUnselectedContainerColor = MaterialTheme.colorScheme.background,
+                    timeSelectorUnselectedContentColor = MaterialTheme.colorScheme.onSurface
+                )
                 val pickerState = rememberTimePickerState(
                     initialHour = hour,
                     initialMinute = minute,

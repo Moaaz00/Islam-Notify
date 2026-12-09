@@ -2,7 +2,6 @@
 <resources>
     <string name="athkar_title">الأذكار</string>
     <string name="athkar_my_lists">قوائمي</string>
-    <string name="athkar_settings">إعدادات الأذكار</string>
     <string name="athkar_back">رجوع</string>
     <string name="athkar_edit">تعديل القائمة</string>
     <string name="athkar_more">خيارات أخرى</string>
@@ -62,7 +61,6 @@
     <string name="athkar_field_reference_hint">مثلًا: الترمذي ٢١٤٠</string>
     <string name="athkar_field_translation">الترجمة (اختياري)</string>
     <string name="athkar_field_translation_hint">معنى الذكر بالإنجليزية</string>
-    <string name="athkar_field_section">القسم</string>
     <string name="athkar_add">إضافة</string>
     <string name="athkar_save">حفظ</string>
     <string name="athkar_delete_item">حذف</string>
@@ -88,8 +86,6 @@
     <string name="athkar_no_section">أخرى</string>
 
     <!-- Settings -->
-    <string name="athkar_settings_reminders">التذكير</string>
-    <string name="athkar_settings_reading">القراءة</string>
     <string name="athkar_settings_morning">تذكير أذكار الصباح</string>
     <string name="athkar_settings_evening">تذكير أذكار المساء</string>
     <string name="athkar_settings_morning_sub">إشعار يفتح أذكار الصباح</string>

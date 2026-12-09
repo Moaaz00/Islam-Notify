@@ -3,7 +3,6 @@
 <resources>
     <string name="athkar_title">Athkar</string>
     <string name="athkar_my_lists">My lists</string>
-    <string name="athkar_settings">Athkar settings</string>
     <string name="athkar_back">Back</string>
     <string name="athkar_edit">Edit list</string>
     <string name="athkar_more">More options</string>
@@ -59,7 +58,6 @@
     <string name="athkar_field_reference_hint">e.g. Tirmidhi 2140</string>
     <string name="athkar_field_translation">Translation (optional)</string>
     <string name="athkar_field_translation_hint">Its meaning in English</string>
-    <string name="athkar_field_section">Section</string>
     <string name="athkar_add">Add</string>
     <string name="athkar_save">Save</string>
     <string name="athkar_delete_item">Remove</string>
@@ -85,8 +83,6 @@
     <string name="athkar_no_section">Other</string>
 
     <!-- Settings -->
-    <string name="athkar_settings_reminders">Reminders</string>
-    <string name="athkar_settings_reading">Reading</string>
     <string name="athkar_settings_morning">Morning athkar reminder</string>
     <string name="athkar_settings_evening">Evening athkar reminder</string>
     <string name="athkar_settings_morning_sub">A notification that opens the morning athkar</string>

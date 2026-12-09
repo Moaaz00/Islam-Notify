@@ -9,7 +9,6 @@ import com.islamnotify.athkar.domain.AthkarSessionSource
 import com.islamnotify.athkar.domain.CustomDhikrDraft
 import com.islamnotify.athkar.domain.model.translationOf
 import com.islamnotify.athkar.domain.model.AthkarList
-import com.islamnotify.athkar.domain.model.BuiltInSection
 import com.islamnotify.athkar.domain.model.ListItem
 import com.islamnotify.common.Screen
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -40,8 +39,6 @@ data class EditUiState(
     val list: AthkarList? = null,
     val nameAr: String = "",
     val nameEn: String = "",
-    /** The built-in list's sections; empty for lists without sections. */
-    val sections: List<BuiltInSection> = emptyList(),
     val items: List<ListItem> = emptyList(),
     val catalog: List<CatalogEntry> = emptyList(),
     /** True once the list was deleted: the screen closes. */
@@ -94,7 +91,6 @@ class AthkarEditViewModel @Inject constructor(
             list = l,
             nameAr = builtIn?.nameAr ?: l.customName.orEmpty(),
             nameEn = builtIn?.nameEn ?: l.customName.orEmpty(),
-            sections = builtIn?.sections.orEmpty(),
             items = items,
             catalog = entries,
             deleted = isDeleted

@@ -680,11 +680,14 @@ private fun CounterRing(countState: CountState, onTap: () -> Unit, onLongPress: 
     val pulse = remember { Animatable(1f) }
     var lastCount by remember { mutableIntStateOf(countState.count) }
     LaunchedEffect(countState.count) {
-        if (countState.count > lastCount) {
+        val grew = countState.count > lastCount
+        lastCount = countState.count
+        if (grew) {
             pulse.snapTo(0f)
             pulse.animateTo(1f, animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing))
+        } else if (pulse.value < 1f) {
+            pulse.snapTo(1f)
         }
-        lastCount = countState.count
     }
 
     Surface(
@@ -764,10 +767,7 @@ private fun CounterRing(countState: CountState, onTap: () -> Unit, onLongPress: 
     }
 }
 
-/**
- * The app's chevron (it points right); flipped for "previous" and again in right-to-left.
- * Kept clickable when there is no page that way, so the tap doesn't fall through and count.
- */
+/** The app's chevron (it points right); flipped for "previous" and again in right-to-left. */
 @Composable
 private fun PageArrow(next: Boolean, enabled: Boolean, onClick: () -> Unit) {
     IconButton(
@@ -871,8 +871,11 @@ private fun HadithSheet(hadiths: List<Hadith>, onDismiss: () -> Unit) {
                         modifier = Modifier.padding(top = 12.dp)
                     )
                 }
-                val hasDetails = hadith.narrator != null || hadith.source != null || hadith.grade != null
-                if (hadith.text != null && hasDetails) {
+                val hasText = !hadith.text.isNullOrBlank()
+                val hasDetails = !hadith.narrator.isNullOrBlank() ||
+                    !hadith.source.isNullOrBlank() ||
+                    !hadith.grade.isNullOrBlank()
+                if (hasText && hasDetails) {
                     HorizontalDivider(
                         modifier = Modifier.padding(top = 16.dp, bottom = 6.dp),
                         color = MaterialTheme.colorScheme.outlineVariant
@@ -888,7 +891,7 @@ private fun HadithSheet(hadiths: List<Hadith>, onDismiss: () -> Unit) {
 
 @Composable
 private fun HadithField(label: Int, value: String?) {
-    if (value == null) return
+    if (value.isNullOrBlank()) return
     Row(modifier = Modifier.padding(top = 8.dp)) {
         Text(
             stringResource(label),

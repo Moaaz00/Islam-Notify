@@ -63,46 +63,9 @@ fun TimeKeyboardInput(
     onDone: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    fun displayHour(h24: Int): Int = when {
-        is24Hour -> h24
-        h24 % 12 == 0 -> 12
-        else -> h24 % 12
-    }
+    fun displayHour(h24: Int): Int = displayTimeHour(h24, is24Hour)
     fun formatTwo(n: Int): String = n.toString().padStart(2, '0')
-    fun to24(dispHour: Int, isPm: Boolean): Int = when {
-        is24Hour -> dispHour.coerceIn(0, 23)
-        isPm -> if (dispHour == 12) 12 else (dispHour.coerceIn(1, 11) + 12)
-        else -> if (dispHour == 12) 0 else dispHour.coerceIn(1, 11)
-    }
-
-    fun extractAllDigits(raw: String): String = buildString {
-        for (ch in raw) {
-            if (ch in '0'..'9') {
-                append(ch)
-            } else if (ch.isDigit()) {
-                val n = Character.getNumericValue(ch)
-                if (n in 0..9) append(('0'.code + n).toChar())
-            }
-        }
-    }
-
-    /**
-     * Accepts 0..2 digits up to [max]. If the user types a 3rd digit (e.g. cursor was at the end
-     * of "04" and they pressed '5'), shifts to the trailing digits ("45" > 12 -> "5") so typing
-     * always works without forcing Backspace first.
-     */
-    fun acceptDigits(raw: String, max: Int): String? {
-        val all = extractAllDigits(raw)
-        if (all.isEmpty()) return ""
-        if (all.length <= 2) {
-            val v = all.toIntOrNull() ?: return null
-            return if (v <= max) all else null
-        }
-        val tail2 = all.takeLast(2)
-        if ((tail2.toIntOrNull() ?: Int.MAX_VALUE) <= max) return tail2
-        val tail1 = all.takeLast(1)
-        return if ((tail1.toIntOrNull() ?: Int.MAX_VALUE) <= max) tail1 else null
-    }
+    fun to24(dispHour: Int, isPm: Boolean): Int = toHour24(dispHour, isPm, is24Hour)
 
     var isPm by remember(hour24) { mutableStateOf(hour24 >= 12) }
     var hourFocused by remember { mutableStateOf(false) }
@@ -186,7 +149,8 @@ fun TimeKeyboardInput(
                     value = hourField,
                     onValueChange = { next ->
                         val maxH = if (is24Hour) 23 else 12
-                        val digits = acceptDigits(next.text, maxH) ?: return@OutlinedTextField
+                        val digits = acceptTimeDigits(next.text, maxH, allowDoubleZero = is24Hour)
+                            ?: return@OutlinedTextField
                         val textChanged = digits != hourField.text
                         val v = digits.toIntOrNull()
                         hourField = next.copy(
@@ -215,7 +179,7 @@ fun TimeKeyboardInput(
                         onDone = { commitBoth(); onDone() }
                     ),
                     modifier = Modifier
-                        .width(86.dp)
+                        .width(80.dp)
                         .onFocusChanged { state ->
                             val wasFocused = hourFocused
                             hourFocused = state.isFocused
@@ -237,14 +201,14 @@ fun TimeKeyboardInput(
                 fontSize = 32.sp,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 14.dp)
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 14.dp)
             )
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 OutlinedTextField(
                     value = minuteField,
                     onValueChange = { next ->
-                        val digits = acceptDigits(next.text, 59) ?: return@OutlinedTextField
+                        val digits = acceptTimeDigits(next.text, 59) ?: return@OutlinedTextField
                         val textChanged = digits != minuteField.text
                         val v = digits.toIntOrNull()
                         minuteField = next.copy(
@@ -265,7 +229,7 @@ fun TimeKeyboardInput(
                         onDone = { commitBoth(); onDone() }
                     ),
                     modifier = Modifier
-                        .width(86.dp)
+                        .width(80.dp)
                         .focusRequester(minuteFocus)
                         .onFocusChanged { state ->
                             val wasFocused = minuteFocused
@@ -283,11 +247,11 @@ fun TimeKeyboardInput(
             }
 
             if (!is24Hour) {
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(8.dp))
                 val periodShape = RoundedCornerShape(10.dp)
                 Column(
                     modifier = Modifier
-                        .width(54.dp)
+                        .width(50.dp)
                         .height(72.dp)
                         .clip(periodShape)
                         .border(1.dp, MaterialTheme.colorScheme.outline, periodShape)
@@ -343,4 +307,51 @@ private fun PeriodButton(label: String, selected: Boolean, modifier: Modifier, o
             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
+}
+
+internal fun displayTimeHour(hour24: Int, is24Hour: Boolean): Int = when {
+    is24Hour -> hour24.coerceIn(0, 23)
+    hour24 % 12 == 0 -> 12
+    else -> hour24 % 12
+}
+
+internal fun toHour24(displayHour: Int, isPm: Boolean, is24Hour: Boolean): Int = when {
+    is24Hour -> displayHour.coerceIn(0, 23)
+    isPm -> if (displayHour == 12) 12 else (displayHour.coerceIn(1, 11) + 12)
+    else -> if (displayHour == 12) 0 else displayHour.coerceIn(1, 11)
+}
+
+internal fun extractAsciiDigits(raw: String): String = buildString {
+    for (ch in raw) {
+        if (ch in '0'..'9') {
+            append(ch)
+        } else if (ch.isDigit()) {
+            val n = Character.getNumericValue(ch)
+            if (n in 0..9) append(('0'.code + n).toChar())
+        }
+    }
+}
+
+/**
+ * Accepts 0..2 digits up to [max]. If the user types a 3rd digit (e.g. cursor was at the end
+ * of "04" and they pressed '5'), shifts to the trailing digits ("45" > 12 -> "5") so typing
+ * always works without forcing Backspace first. When [allowDoubleZero] is false (12-hour hour
+ * field), `"00"` is rejected while a single leading `"0"` remains allowed so `"07"` can be typed.
+ */
+internal fun acceptTimeDigits(raw: String, max: Int, allowDoubleZero: Boolean = true): String? {
+    fun isValidPair(pair: String): Boolean {
+        val v = pair.toIntOrNull() ?: return false
+        if (v > max) return false
+        if (!allowDoubleZero && pair.length == 2 && v == 0) return false
+        return true
+    }
+
+    val all = extractAsciiDigits(raw)
+    if (all.isEmpty()) return ""
+    if (all.length <= 2) return if (isValidPair(all)) all else null
+
+    val tail2 = all.takeLast(2)
+    if (isValidPair(tail2)) return tail2
+    val tail1 = all.takeLast(1)
+    return if (isValidPair(tail1)) tail1 else null
 }
