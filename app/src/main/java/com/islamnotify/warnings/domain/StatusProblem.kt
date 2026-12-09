@@ -1,5 +1,7 @@
 package com.islamnotify.warnings.domain
 
+import com.islamnotify.location.domain.model.SavedLocation
+
 /**
  * Something that stops the app's alerts from working as the user set them up. Only reported while
  * it is true now and affects something the user has turned on (see [StatusRules]).
@@ -57,10 +59,11 @@ sealed interface StatusProblem {
     /**
      * Automatic location can't update (access removed or location off) and the saved place is
      * older than a day. Settings card and the home location chip.
-     *
-     * @param since when the saved place was last updated (epoch millis)
      */
-    data class LocationNotUpdating(val since: Long, val placeName: String?) : StatusProblem {
+    data class LocationNotUpdating(val location: SavedLocation) : StatusProblem {
+        /** When it last updated (epoch millis). */
+        val since: Long get() = location.updatedAt
+
         override val key get() = "location_not_updating"
         override val severity get() = 4
     }

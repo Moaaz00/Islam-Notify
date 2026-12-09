@@ -1,5 +1,7 @@
 package com.islamnotify.warnings.domain
 
+import com.islamnotify.location.domain.model.SavedLocation
+
 /** Everything [StatusRules] decides from. Plain values, so the rules run on the JVM. */
 data class StatusInputs(
     val now: Long,
@@ -7,10 +9,10 @@ data class StatusInputs(
     val sdkInt: Int,
     val device: DeviceStatus,
     val features: FeatureState,
-    /** A location is saved (automatic or chosen), so prayer times can be calculated. */
-    val hasLocation: Boolean,
-    /** Set only when the saved location is in automatic mode; null for a chosen city or none. */
-    val automaticLocation: AutomaticLocation?,
+    /** The saved location (automatic or chosen city); null while none is saved. */
+    val location: SavedLocation?,
+    /** Location access is denied or the phone's location is off, so an automatic location can't update. */
+    val locationAccessProblem: Boolean,
     /** The current battery-delay episode from the delivery log, or null. */
     val measuredDelays: MeasuredDelays?,
     /** Home cards the user closed: problem key to the time (epoch millis) they may show again. */
@@ -55,15 +57,6 @@ data class FeatureState(
     val anyOn: Boolean
         get() = alwaysOnNotification || prayerSounds || eventReminders || athkarReminders || alarms
 }
-
-/** The saved location in automatic mode. */
-data class AutomaticLocation(
-    /** Location access is denied or the phone's location is off, so it can't update. */
-    val accessProblem: Boolean,
-    /** When the place was last saved (epoch millis). */
-    val updatedAt: Long,
-    val placeName: String?
-)
 
 /** A battery-delay episode: started at [episodeStart], last counted delay at [lastDelayAt]. */
 data class MeasuredDelays(val episodeStart: Long, val lastDelayAt: Long)

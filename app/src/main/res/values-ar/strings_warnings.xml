@@ -23,7 +23,6 @@
     <string name="warnings_location_title">لم يتحدّث الموقع منذ %1$s</string>
     <string name="warnings_location_yesterday">أمس</string>
     <string name="warnings_location_text">المواقيت حسب %1$s.</string>
-    <string name="warnings_location_text_unnamed">المواقيت حسب آخر موقع محفوظ.</string>
 
     <string name="warnings_alarms_location_title">لم يُحدَّد موقع</string>
     <string name="warnings_alarms_location_text">منبّهات الصلاة تحتاجه لترنّ.</string>

@@ -24,9 +24,8 @@
     <!-- %1$s: "yesterday", a weekday ("Tuesday") or a short date ("3 Dec"). -->
     <string name="warnings_location_title">Location hasn\'t updated since %1$s</string>
     <string name="warnings_location_yesterday">yesterday</string>
-    <!-- %1$s: the city the times are for. -->
+    <!-- %1$s: the place the times are for (a city, or coordinates while it has no name). -->
     <string name="warnings_location_text">Times are for %1$s.</string>
-    <string name="warnings_location_text_unnamed">Times are for the last saved place.</string>
 
     <string name="warnings_alarms_location_title">No location set</string>
     <string name="warnings_alarms_location_text">Prayer alarms need it to ring.</string>

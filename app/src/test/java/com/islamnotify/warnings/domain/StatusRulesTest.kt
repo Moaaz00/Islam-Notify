@@ -1,5 +1,7 @@
 package com.islamnotify.warnings.domain
 
+import com.islamnotify.location.domain.model.LocationMode
+import com.islamnotify.location.domain.model.SavedLocation
 import com.islamnotify.warnings.domain.StatusProblem.AlarmVolumeOff
 import com.islamnotify.warnings.domain.StatusProblem.AlarmsCantRing
 import com.islamnotify.warnings.domain.StatusProblem.AlarmsNeedLocation
@@ -40,27 +42,33 @@ class StatusRulesTest {
 
     private val allOff = FeatureState(false, false, false, false, false, false)
 
+    private fun automatic(updatedAt: Long, name: String? = "Cairo") =
+        SavedLocation(30.04, 31.24, name, "EG", updatedAt, LocationMode.AUTOMATIC)
+
+    // Chosen long ago: a chosen city never counts as "not updating".
+    private val chosenCity = SavedLocation(30.04, 31.24, "Cairo", "EG", now - 100 * DAY_MS, LocationMode.CHOSEN_CITY)
+
     private fun inputs(
         sdk: Int = 34,
         device: DeviceStatus = healthy,
         features: FeatureState = allOn,
-        hasLocation: Boolean = true,
-        automaticLocation: AutomaticLocation? = null,
+        location: SavedLocation? = chosenCity,
+        accessProblem: Boolean = false,
         measuredDelays: MeasuredDelays? = null,
         hidden: Map<String, Long> = emptyMap(),
         at: Long = now
-    ) = StatusInputs(at, sdk, device, features, hasLocation, automaticLocation, measuredDelays, hidden)
+    ) = StatusInputs(at, sdk, device, features, location, accessProblem, measuredDelays, hidden)
 
     private fun evaluate(
         sdk: Int = 34,
         device: DeviceStatus = healthy,
         features: FeatureState = allOn,
-        hasLocation: Boolean = true,
-        automaticLocation: AutomaticLocation? = null,
+        location: SavedLocation? = chosenCity,
+        accessProblem: Boolean = false,
         measuredDelays: MeasuredDelays? = null,
         hidden: Map<String, Long> = emptyMap(),
         at: Long = now
-    ) = StatusRules.evaluate(inputs(sdk, device, features, hasLocation, automaticLocation, measuredDelays, hidden, at))
+    ) = StatusRules.evaluate(inputs(sdk, device, features, location, accessProblem, measuredDelays, hidden, at))
 
     // ------------------------------------------------------------------ nothing wrong
 
@@ -130,7 +138,7 @@ class StatusRulesTest {
             appNotificationsEnabled = false, alarmChannelBlocked = true, canScheduleExactAlarms = false,
             canUseFullScreenIntent = false, alarmVolume = 0
         )
-        val report = evaluate(sdk = 34, device = broken, features = allOn.copy(alarms = false, prayerAlarms = false), hasLocation = false)
+        val report = evaluate(sdk = 34, device = broken, features = allOn.copy(alarms = false, prayerAlarms = false), location = null)
         assertTrue(report.alarmsTab.isEmpty())
     }
 
@@ -141,9 +149,9 @@ class StatusRulesTest {
 
     @Test
     fun noLocation_onlyForAPrayerAlarmThatIsOn() {
-        assertEquals(AlarmsNeedLocation, evaluate(hasLocation = false).card(StatusSurface.ALARMS_TAB))
+        assertEquals(AlarmsNeedLocation, evaluate(location = null).card(StatusSurface.ALARMS_TAB))
         val fixedOnly = allOn.copy(prayerAlarms = false)
-        assertNull(evaluate(hasLocation = false, features = fixedOnly).card(StatusSurface.ALARMS_TAB))
+        assertNull(evaluate(location = null, features = fixedOnly).card(StatusSurface.ALARMS_TAB))
     }
 
     @Test
@@ -238,9 +246,9 @@ class StatusRulesTest {
 
     @Test
     fun location_notUpdatingAfterADayWithoutAccess() {
-        val place = AutomaticLocation(accessProblem = true, updatedAt = now - DAY_MS - 1, placeName = "Cairo")
-        val report = evaluate(automaticLocation = place)
-        val expected = LocationNotUpdating(place.updatedAt, "Cairo")
+        val place = automatic(updatedAt = now - DAY_MS - 1)
+        val report = evaluate(location = place, accessProblem = true)
+        val expected = LocationNotUpdating(place)
         assertEquals(expected, report.locationNotUpdating)
         assertEquals(expected, report.card(StatusSurface.SETTINGS))
         assertNull(report.card(StatusSurface.HOME))
@@ -249,22 +257,23 @@ class StatusRulesTest {
 
     @Test
     fun location_youngerThanADay_recheckedWhenItTurnsADayOld() {
-        val place = AutomaticLocation(accessProblem = true, updatedAt = now - DAY_MS + 60_000, placeName = null)
-        val report = evaluate(automaticLocation = place)
+        val place = automatic(updatedAt = now - DAY_MS + 60_000, name = null)
+        val report = evaluate(location = place, accessProblem = true)
         assertNull(report.locationNotUpdating)
         assertEquals(place.updatedAt + DAY_MS + 1, report.recheckAt)
         // Exactly a day old is not yet "older than 24 h".
-        assertNull(evaluate(automaticLocation = place, at = place.updatedAt + DAY_MS).locationNotUpdating)
-        assertTrue(evaluate(automaticLocation = place, at = place.updatedAt + DAY_MS + 1).locationNotUpdating != null)
+        assertNull(evaluate(location = place, accessProblem = true, at = place.updatedAt + DAY_MS).locationNotUpdating)
+        assertTrue(evaluate(location = place, accessProblem = true, at = place.updatedAt + DAY_MS + 1).locationNotUpdating != null)
     }
 
     @Test
     fun location_canStillUpdate_orChosenCity_isNoProblem() {
         val old = now - 10 * DAY_MS
-        val report = evaluate(automaticLocation = AutomaticLocation(accessProblem = false, updatedAt = old, placeName = "Cairo"))
-        assertEquals(StatusReport.EMPTY, report)
-        // A chosen city has no automatic location at all.
-        assertEquals(StatusReport.EMPTY, evaluate(automaticLocation = null))
+        assertEquals(StatusReport.EMPTY, evaluate(location = automatic(updatedAt = old), accessProblem = false))
+        // A chosen city never updates by itself, even with location access off.
+        assertEquals(StatusReport.EMPTY, evaluate(location = chosenCity, accessProblem = true))
+        // No location at all is the Alarms tab's problem, not "not updating".
+        assertNull(evaluate(location = null, accessProblem = true).locationNotUpdating)
     }
 
     // ------------------------------------------------------------------ order
@@ -275,17 +284,21 @@ class StatusRulesTest {
             appNotificationsEnabled = false, canScheduleExactAlarms = false, canUseFullScreenIntent = false,
             alarmVolume = 0, backgroundRestricted = true
         )
-        val place = AutomaticLocation(accessProblem = true, updatedAt = now - 2 * DAY_MS, placeName = "Cairo")
+        val place = automatic(updatedAt = now - 2 * DAY_MS)
         // Exact timing exists only on 31/32 and the lock-screen problem only on 34+: two phones.
-        val android12 = evaluate(sdk = 31, device = broken, hasLocation = false, automaticLocation = place)
+        val android12 = evaluate(sdk = 31, device = broken, location = place, accessProblem = true)
         assertEquals(
-            listOf(NotificationsOff, BatteryDelays.Restricted, ExactTimingOff, LocationNotUpdating(place.updatedAt, "Cairo")),
+            listOf(NotificationsOff, BatteryDelays.Restricted, ExactTimingOff, LocationNotUpdating(place)),
             android12.settings
         )
         assertEquals(listOf(NotificationsOff, BatteryDelays.Restricted), android12.home)
-        assertEquals(listOf(AlarmsCantRing, AlarmVolumeOff, ExactTimingOff, AlarmsNeedLocation), android12.alarmsTab)
+        assertEquals(listOf(AlarmsCantRing, AlarmVolumeOff, ExactTimingOff), android12.alarmsTab)
+        assertEquals(
+            listOf(AlarmsCantRing, AlarmVolumeOff, ExactTimingOff, AlarmsNeedLocation),
+            evaluate(sdk = 31, device = broken, location = null).alarmsTab
+        )
 
-        val android14 = evaluate(sdk = 34, device = broken, hasLocation = false)
+        val android14 = evaluate(sdk = 34, device = broken, location = null)
         assertEquals(listOf(AlarmsCantRing, AlarmVolumeOff, AlarmsNeedLocation, FullScreenOff), android14.alarmsTab)
     }
 
@@ -342,7 +355,7 @@ class StatusRulesTest {
         assertEquals(30 * DAY_MS, StatusRules.hideDurationMs(BatteryDelays.Measured(1L)))
         for (problem in listOf(
             AlarmsCantRing, AlarmVolumeOff, ExactTimingOff, AlarmsNeedLocation, FullScreenOff,
-            LocationNotUpdating(1L, null)
+            LocationNotUpdating(automatic(updatedAt = 1L))
         )) {
             assertNull(StatusRules.hideDurationMs(problem))
         }
@@ -350,10 +363,10 @@ class StatusRulesTest {
 
     @Test
     fun recheckAt_isTheEarliestBoundary() {
-        val place = AutomaticLocation(accessProblem = true, updatedAt = now - DAY_MS + 3_600_000, placeName = null)
+        val place = automatic(updatedAt = now - DAY_MS + 3_600_000)
         val delays = MeasuredDelays(episodeStart = now - 2 * DAY_MS, lastDelayAt = now - 13 * DAY_MS)
         val hidden = mapOf(BatteryDelays.Measured(delays.episodeStart).key to now + 2 * DAY_MS)
-        val report = evaluate(automaticLocation = place, measuredDelays = delays, hidden = hidden)
+        val report = evaluate(location = place, accessProblem = true, measuredDelays = delays, hidden = hidden)
         assertEquals(place.updatedAt + DAY_MS + 1, report.recheckAt)
     }
 }

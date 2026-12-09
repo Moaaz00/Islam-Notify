@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.islamnotify.R
+import com.islamnotify.location.presentation.label
 import com.islamnotify.warnings.domain.SinceDay
 import com.islamnotify.warnings.domain.StatusMonitor
 import com.islamnotify.warnings.domain.StatusProblem
@@ -141,8 +142,8 @@ private fun cardTexts(context: Context, problem: StatusProblem): CardTexts {
             val bidi = BidiFormatter.getInstance(context.resources.configuration.locales[0])
             CardTexts(
                 context.getString(R.string.warnings_location_title, bidi.unicodeWrap(sinceDayText(context, problem.since))),
-                problem.placeName?.let { context.getString(R.string.warnings_location_text, bidi.unicodeWrap(it)) }
-                    ?: context.getString(R.string.warnings_location_text_unnamed),
+                // Already direction-isolated; the coordinates while no name is known.
+                context.getString(R.string.warnings_location_text, problem.location.label(context, withCountry = false)),
                 fix
             )
         }
