@@ -28,6 +28,8 @@ import com.islamnotify.sounds.utils.SoundsUtils
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import com.islamnotify.sounds.utils.SoundsUtils.toSoundDataList
+import com.islamnotify.warnings.domain.DeliveryKey
+import com.islamnotify.warnings.domain.DeliveryLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
@@ -39,7 +41,8 @@ class SoundsWorker @AssistedInject constructor(
     val prayerDataUseCase: PrayerDataUseCase,
     val soundsDataStore: SoundsDataStore,
     val alarmManager: AlarmManager,
-    val crashReporter: CrashReporter
+    val crashReporter: CrashReporter,
+    val deliveryLog: DeliveryLog
 ) : CoroutineWorker(context, workerParams) {
 
     companion object {
@@ -220,6 +223,7 @@ class SoundsWorker @AssistedInject constructor(
         )?.let {
             alarmManager.cancel(it)
             it.cancel()
+            deliveryLog.cancelled(DeliveryKey.sound(SoundAlarmIntents.intentAction(action), prayerType.name))
         }
     }
 
@@ -267,6 +271,7 @@ class SoundsWorker @AssistedInject constructor(
             )
         }
 
+        deliveryLog.planned(DeliveryKey.sound(action, prayerType.name), millis, canScheduleExactAlarms)
         Log.d(TAG, "sendSoundAlarm: scheduled an alarm for ${prayerType.name}")
     }
 }

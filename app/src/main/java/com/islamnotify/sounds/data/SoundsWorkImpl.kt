@@ -23,6 +23,8 @@ import com.islamnotify.sounds.domain.SoundStates
 import com.islamnotify.sounds.domain.SoundsConfig
 import com.islamnotify.sounds.domain.SoundsWork
 import com.islamnotify.sounds.utils.SoundsUtils
+import com.islamnotify.warnings.domain.DeliveryLog
+import com.islamnotify.warnings.domain.DeliverySource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -36,7 +38,8 @@ class SoundsWorkImpl @Inject constructor(
     @param:ApplicationContext val context: Context,
     val alarmManager: AlarmManager,
     val soundsDataStore: SoundsDataStore,
-    val crashReporter: CrashReporter
+    val crashReporter: CrashReporter,
+    val deliveryLog: DeliveryLog
 ) : SoundsWork {
 
     companion object {
@@ -110,6 +113,7 @@ class SoundsWorkImpl @Inject constructor(
                 }
             }
 
+            deliveryLog.cancelledAll(DeliverySource.SOUND)
             Log.d(TAG, "cancel: All alarms and workers have been cleared")
         } catch (e: Exception) {
             Log.e(TAG, "cancel: Error while cancelling sounds", e)
