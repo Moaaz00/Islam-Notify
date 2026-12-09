@@ -86,7 +86,7 @@ sealed interface AlarmSound {
 object AlarmDefaults {
     /** How long one ring lasts before it snoozes itself (or ends as missed). */
     const val RING_MINUTES = 5
-    const val SNOOZE_MINUTES = 10
+    const val SNOOZE_MINUTES = 5
     const val SNOOZE_STEP_MINUTES = 5
     const val SNOOZE_MIN_MINUTES = 5
     const val SNOOZE_MAX_MINUTES = 30
