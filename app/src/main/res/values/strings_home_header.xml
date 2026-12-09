@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home screen header (main/presentation/HomeHeader.kt). -->
+<resources>
+    <!-- The countdown to the next prayer; %1$s is the time left, "3:23:50" (or "3 hours, 23 minutes" for TalkBack). -->
+    <string name="home_countdown_in">in %1$s</string>
+</resources>

@@ -10,7 +10,6 @@ import android.os.VibratorManager
 import android.util.Log
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -66,7 +65,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.runtime.getValue
@@ -201,12 +199,7 @@ fun MainScreenContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = ExtendedTheme.colors.backgroundGradient
-                )
-            )
-            .statusBarsPadding()
+            .background(rememberHeaderEndColor())
     ) {
         // Background Image
 //            Image(
@@ -221,16 +214,14 @@ fun MainScreenContent(
 
 
         Column(modifier = Modifier.fillMaxSize()) {
-            HeaderSection(
+            HomeHeader(
                 locationName = locationName,
                 nextPrayerName = formatPrayerType(context, nextPrayer.type),
                 nextPrayerTime = nextPrayer.time,
                 countDown = countDown,
-                onMenuClick = {
-                    onSettingsClick()
-                    /*scope.launch { drawerState.open() }*/
-                },
-                modifier = Modifier.wrapContentHeight()
+                showCountdown = nextPrayer.type != PrayerTypes.EMPTY && nextPrayer.millis > 0,
+                onSettingsClick = onSettingsClick,
+                modifier = Modifier.fillMaxWidth()
             )
 
             Box(modifier = Modifier.weight(1f)) {
@@ -269,218 +260,6 @@ fun MainScreenContent(
     }
 //    }
 }
-
-@Composable
-fun HeaderSection(
-    locationName: String,
-    nextPrayerName: String,
-    onMenuClick: () -> Unit,
-    nextPrayerTime: String,
-    countDown: CountDownDataModel,
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    val containerAlpha = 0.75f
-    val containerColor = MaterialTheme.colorScheme.secondary.copy(alpha = containerAlpha)
-
-    Box(modifier = modifier) {
-//        Image(
-//            painter = painterResource(id = R.drawable.bg_mosque_vector),
-//            contentDescription = null,
-//            modifier = Modifier
-//                .align(Alignment.BottomCenter)
-//                .graphicsLayer(colorFilter = ColorFilter.tint(Color(0xFF1E293B)))//, colorFilter = ColorFilter.tint(Color(0xFFC5A028)))
-//        )
-        Image(
-            painter = painterResource(id = R.drawable.bg_mosque_vector),
-            contentDescription = null,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .graphicsLayer(alpha = ExtendedTheme.colors.bg_alpha)//, colorFilter = ColorFilter.tint(Color(0xFFC5A028)))
-        )
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 0.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-//        Row(
-//            modifier = Modifier
-//                .fillMaxWidth()
-//                .padding(start = 12.dp),
-//            horizontalArrangement = Arrangement.SpaceBetween,
-//            verticalAlignment = Alignment.CenterVertically
-//        ) {
-//            Row(verticalAlignment = Alignment.CenterVertically) {
-//                Icon(
-//                    painter = painterResource(R.drawable.ic_location_pin_filled),
-//                    contentDescription = null,
-//                    tint = ExtendedTheme.colors.onHeader,
-//                    modifier = Modifier.size(16.dp)
-//                )
-//                Spacer(modifier = Modifier.width(6.dp))
-//                Text(
-//                    text = locationName,
-//                    color = ExtendedTheme.colors.onHeader,
-//                    fontFamily = MainFont,
-//                    fontWeight = FontWeight.Normal,
-//                    fontSize = 12.sp,
-//                    maxLines = 1,
-//                    overflow = TextOverflow.Ellipsis
-//                )
-//            }
-//
-//            IconButton(onClick = { onMenuClick() }, modifier = Modifier.size(48.dp)) {
-//                Icon(
-//                    painter = painterResource(R.drawable.ic_settings_filled),
-//                    contentDescription = null,
-//                    tint = ExtendedTheme.colors.onHeader,
-//                    modifier = Modifier.size(24.dp)
-//                )
-//            }
-//        }
-// Inside HeaderSection
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // 1. LOCATION SIDE: Wrapped in a subtle "Pill"
-                Surface(
-                    color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f),
-                    shape = CircleShape
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_location_pin),
-                            contentDescription = null,
-                            tint = ExtendedTheme.colors.onHeader,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = locationName,
-                            color = ExtendedTheme.colors.onHeader,
-                            fontFamily = MainFont,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                // 2. BUTTONS SIDE: Grouped together to align at the end of the screen
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp) // Space between the two buttons
-                ) {
-                    // Settings Button (placed at the absolute end)
-                    IconButton(
-                        onClick = { onMenuClick() },
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_settings),
-                            contentDescription = null,
-                            tint = ExtendedTheme.colors.onHeader,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
-
-            Box(Modifier.wrapContentHeight()) {
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 32.dp, bottom = 48.dp), // Change 6: Breathing padding
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-//                    Spacer(Modifier.weight(4f))
-                    Text(
-                        text = nextPrayerName,
-                        color = ExtendedTheme.colors.onHeader,
-                        fontFamily = MainFont,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Normal,
-                        style = tightTextStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    Text(
-                        modifier = Modifier.padding(bottom = 0.dp, top = 0.dp),
-                        text = formatTime(nextPrayerTime, context),
-                        color = ExtendedTheme.colors.onHeader,
-                        fontFamily = MainFont,
-                        fontSize = 48.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    val remainingText = stringResource(R.string.remaining_string)
-                    val h = stringResource(R.string.remaining_hour_symbol)
-                    val m = stringResource(R.string.remaining_minutes_symbol)
-                    val s = stringResource(R.string.remaining_seconds_symbol)
-
-                    Text(
-                        text = String.format(
-                            Locale.getDefault(),
-                            "%s %d$h %d$m %d$s",
-                            remainingText,
-                            countDown.hours,
-                            countDown.minutes,
-                            countDown.seconds
-                        ),
-                        //                    text = if (countDown.isNotEmpty()) "$remainingText $nextPrayerName $countDown" else "",
-                        color = ExtendedTheme.colors.onHeader,
-                        fontFamily = MainFont,
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 14.sp,
-                        style = tightTextStyle.copy(
-                            fontFeatureSettings = "tnum"
-                        ),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-//                    Spacer(
-//                        Modifier
-//                            .weight(6f)
-//                            .padding(bottom = 12.dp)
-//                    )
-                }
-
-//            PullToRefreshBox(
-//                isRefreshing = isRefreshing,
-//                onRefresh = onRefresh,
-//                modifier = Modifier.fillMaxWidth()
-//            ) {
-//                LazyColumn(
-//                    Modifier
-//                        .fillMaxWidth()
-//                        .height(160.dp)
-//                ) {
-//                    item {
-//                    }
-//                }
-//            }
-            }
-
-        }
-    }
-
-}
-
 
 @Composable
 fun PrayerList(
