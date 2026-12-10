@@ -12,6 +12,14 @@ data class AthkarContent(
 ) {
     fun list(key: String): BuiltInList? = lists.firstOrNull { it.key == key }
 
+    /** The lists shown as cards on the athkar tab (morning, evening, …). */
+    val dailyLists: List<BuiltInList> get() = lists.filter { it.kind == ListKind.DAILY }
+
+    /** The «أذكار أخرى» screen: occasion lists grouped by chapter, in shipped order. */
+    val occasionGroups: List<Pair<ListGroup, List<BuiltInList>>>
+        get() = lists.filter { it.kind == ListKind.OCCASION && it.group != null }
+            .groupBy { it.group!!.key }.values.map { it.first().group!! to it }
+
     /** The built-in item for [dhikrId] inside the list [listKey], or null if either is unknown. */
     fun item(listKey: String, dhikrId: String): BuiltInItem? =
         list(listKey)?.items?.firstOrNull { it.dhikrId == dhikrId }
@@ -24,25 +32,53 @@ data class Dhikr(
     val text: String,
     /** English meaning of [text]; shown under the Arabic in both UI languages. */
     val translation: String?,
-    val hadiths: List<Hadith>
+    val hadiths: List<Hadith>,
+    /** Where [translation] was copied from (e.g. "Sahih al-Bukhari 6306" and its link). */
+    val translationFrom: List<TranslationSource> = emptyList()
 )
+
+data class TranslationSource(val name: String, val link: String?)
 
 /** One narration. Every field is optional: notes differ in how much detail they record. */
 data class Hadith(
     val text: String?,
     val narrator: String?,
     val source: String?,
-    val grade: String?
+    val grade: String?,
+    /** The English collection and number (e.g. "Sahih Muslim 487a"), and its page. */
+    val sourceEn: String? = null,
+    val link: String? = null,
+    /** The English hadith says the same in other words. */
+    val similarWording: Boolean = false,
+    /** The English hadith is another narration than the Arabic one above. */
+    val otherSource: Boolean = false,
+    /** The English page is a machine translation. */
+    val machineTranslation: Boolean = false
 ) {
-    val isEmpty: Boolean get() = text == null && narrator == null && source == null && grade == null
+    val isEmpty: Boolean get() = text == null && narrator == null && source == null && grade == null && sourceEn == null
 }
+
+/** Daily lists are cards on the tab; occasion lists open from «أذكار أخرى». */
+enum class ListKind { DAILY, OCCASION }
+
+/** A chapter of the «أذكار أخرى» screen (e.g. «أذكار المسجد»). */
+data class ListGroup(val key: String, val nameAr: String, val nameEn: String)
+
+/** When to say a dhikr, shown above its text when the list's name doesn't already say it. */
+data class Moment(val ar: String, val en: String?)
+
+/** What the reader shows when a built-in dhikr has no virtue of its own. */
+enum class VirtueDefault { DHIKR, DUA }
 
 data class BuiltInList(
     val key: String,
     val nameAr: String,
     val nameEn: String,
     val sections: List<BuiltInSection>,
-    val items: List<BuiltInItem>
+    val items: List<BuiltInItem>,
+    val kind: ListKind = ListKind.DAILY,
+    /** Set for occasion lists. */
+    val group: ListGroup? = null
 )
 
 data class BuiltInSection(
@@ -68,7 +104,12 @@ data class BuiltInItem(
     val virtueEn: String?,
     val reference: String?,
     /** Reward levels in ascending count order; empty for an ordinary single-target dhikr. */
-    val levels: List<RewardLevel>
+    val levels: List<RewardLevel>,
+    /** [reference] as the English collection names it, for the English UI. */
+    val referenceEn: String? = null,
+    val virtueDefault: VirtueDefault = VirtueDefault.DHIKR,
+    /** When to say it, if the note says so (e.g. «عند الرجوع من السفر»). */
+    val occasion: Moment? = null
 )
 
 /**
@@ -94,7 +135,7 @@ enum class AthkarPrayer(val key: String) {
     }
 }
 
-/** Keys of the built-in lists. The after-prayer list is the only one tracked per prayer. */
+/** Keys of the daily built-in lists. The after-prayer list is the only one tracked per prayer. */
 object BuiltInListKeys {
     const val MORNING = "morning"
     const val EVENING = "evening"

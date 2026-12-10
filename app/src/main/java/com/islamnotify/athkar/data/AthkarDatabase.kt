@@ -177,6 +177,9 @@ interface AthkarDao {
     @Query("DELETE FROM progress WHERE listId = :listId AND sessionKey = :sessionKey")
     suspend fun deleteSession(listId: Long, sessionKey: String)
 
+    @Query("DELETE FROM progress WHERE listId = :listId")
+    suspend fun deleteProgressOfList(listId: Long)
+
     /** ISO dates sort as text, and the date is always the key's first 10 characters. */
     @Query("DELETE FROM progress WHERE substr(sessionKey, 1, 10) < :keepFrom")
     suspend fun deleteProgressBefore(keepFrom: String)

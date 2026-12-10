@@ -106,4 +106,17 @@
     <string name="athkar_channel_description">Morning and evening athkar reminders</string>
     <string name="athkar_notification_morning">It\'s time for the morning athkar</string>
     <string name="athkar_notification_evening">It\'s time for the evening athkar</string>
+    <!-- «أذكار أخرى»: occasion athkar -->
+    <string name="athkar_other">Other athkar</string>
+    <string name="athkar_other_sub">Food · travel · mosque · prayer…</string>
+    <string name="athkar_finished_occasion">Done</string>
+    <string name="athkar_finished_occasion_back">Back</string>
+    <string name="athkar_virtue_default_dhikr">A good dhikr</string>
+    <string name="athkar_virtue_default_dua">A good dua</string>
+    <string name="athkar_hadith_english">English</string>
+    <string name="athkar_hadith_similar">similar wording</string>
+    <string name="athkar_hadith_other_source">other source</string>
+    <string name="athkar_hadith_machine">machine translation</string>
+    <string name="athkar_translation_from">Translation from</string>
+    <string name="athkar_open_link">Open %1$s</string>
 </resources>

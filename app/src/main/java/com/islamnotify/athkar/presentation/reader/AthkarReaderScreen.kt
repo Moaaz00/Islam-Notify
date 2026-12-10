@@ -79,6 +79,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -100,9 +101,12 @@ import com.islamnotify.athkar.domain.model.AthkarPrayer
 import com.islamnotify.athkar.domain.model.AthkarSettings
 import com.islamnotify.athkar.domain.model.Hadith
 import com.islamnotify.athkar.domain.model.ListItem
+import com.islamnotify.athkar.domain.model.TranslationSource
+import com.islamnotify.athkar.domain.model.VirtueDefault
 import com.islamnotify.athkar.presentation.AthkarHaptics
 import com.islamnotify.athkar.presentation.isArabicUi
 import com.islamnotify.athkar.presentation.localized
+import com.islamnotify.athkar.presentation.occasionLabel
 import com.islamnotify.athkar.presentation.mirrorInRtl
 import com.islamnotify.athkar.presentation.prayerIcon
 import com.islamnotify.athkar.presentation.prayerName
@@ -211,7 +215,8 @@ private fun ReaderHeader(
         if (state.prayer != null) {
             PrayerChips(selected = state.prayer, done = state.prayersDone, onSelect = onSelectPrayer)
         }
-        if (state.items.isNotEmpty()) {
+        // One dhikr needs no progress bar: its counter already says it.
+        if (state.items.size > 1) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -309,12 +314,14 @@ private fun ReaderPager(state: ReaderUiState, viewModel: AthkarReaderViewModel, 
         if (item == null) {
             FinishPage(
                 name = if (isArabicUi()) state.nameAr else state.nameEn,
+                isOccasion = state.list?.isOccasion == true,
                 onBack = onBack,
                 onReadAgain = { scope.launch { pager.animateScrollToPage(0) } }
             )
         } else {
             DhikrPage(
                 item = item,
+                moment = momentLine(item, state),
                 countState = Counting.state(item, state.count(item)),
                 settings = state.settings,
                 pager = pager,
@@ -367,13 +374,20 @@ private fun ReaderPager(state: ReaderUiState, viewModel: AthkarReaderViewModel, 
         )
     }
 
-    hadithFor?.let { item -> HadithSheet(hadiths = item.hadiths, onDismiss = { hadithFor = null }) }
+    hadithFor?.let { item ->
+        HadithSheet(
+            hadiths = item.hadiths,
+            translationFrom = if (state.settings.showTranslation && item.translation != null) item.translationFrom else emptyList(),
+            onDismiss = { hadithFor = null }
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DhikrPage(
     item: ListItem,
+    moment: String?,
     countState: CountState,
     settings: AthkarSettings,
     pager: PagerState,
@@ -418,6 +432,18 @@ private fun DhikrPage(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
+                        moment?.let {
+                            Text(
+                                text = it,
+                                style = ContentText,
+                                fontFamily = MainFont,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.Center,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(bottom = 10.dp)
+                            )
+                        }
                         Text(
                             text = item.text,
                             style = ContentText,
@@ -483,6 +509,16 @@ private fun DhikrPage(
 }
 
 /**
+ * When to say the dhikr, if the header doesn't already say it: the moment its note names
+ * («عند الرجوع من السفر»), or the occasion it came from when read in another list.
+ */
+@Composable
+private fun momentLine(item: ListItem, state: ReaderUiState): String? {
+    val header = if (isArabicUi()) state.nameAr else state.nameEn
+    return occasionLabel(item, state.list?.builtInKey)?.takeIf { it != header && it != state.nameAr }
+}
+
+/**
  * Top corners of the card: the source chip (opens the full hadith) and the text-size control.
  * The chip follows the reward on screen for dhikr with levels; with a hadith but no source it
  * reads "Hadith". Taps here never count.
@@ -496,8 +532,11 @@ private fun PageCorners(
     onTextScale: (Float) -> Unit
 ) {
     val hasHadith = item.hadiths.any { !it.isEmpty }
+    // The English UI names the English collection when the research found one.
+    val english = if (isArabicUi()) null else item.referenceEn ?: item.hadiths.firstNotNullOfOrNull { it.sourceEn }
     val reference = countState.nextLevel?.reference
         ?: countState.reachedLevel?.reference
+        ?: english
         ?: item.reference
         ?: item.hadiths.firstNotNullOfOrNull { it.source }
         ?: if (hasHadith) stringResource(R.string.athkar_hadith) else null
@@ -591,7 +630,14 @@ private fun Translation(text: String, textScale: Float) {
 @Composable
 private fun Virtue(item: ListItem, countState: CountState) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val plain = if (item.levels.isEmpty()) localized(item.virtue, item.virtueEn) else null
+    // A built-in dhikr whose note gives no virtue gets the app's own «ذكر طيب» / «دعاء طيب»;
+    // the user's own athkar (virtueDefault null) get nothing.
+    val default = when (item.virtueDefault) {
+        VirtueDefault.DHIKR -> stringResource(R.string.athkar_virtue_default_dhikr)
+        VirtueDefault.DUA -> stringResource(R.string.athkar_virtue_default_dua)
+        null -> null
+    }
+    val plain = if (item.levels.isEmpty()) localized(item.virtue, item.virtueEn) ?: default else null
     val reached = if (item.levels.isEmpty()) null else countState.reachedLevel
     val next = if (item.levels.isEmpty()) null else countState.nextLevel
     val nextReward = next?.let { localized(it.virtue, it.virtueEn) }
@@ -789,7 +835,7 @@ private fun PageArrow(next: Boolean, enabled: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun FinishPage(name: String, onBack: () -> Unit, onReadAgain: () -> Unit) {
+private fun FinishPage(name: String, isOccasion: Boolean, onBack: () -> Unit, onReadAgain: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp).navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -802,7 +848,9 @@ private fun FinishPage(name: String, onBack: () -> Unit, onReadAgain: () -> Unit
             Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(40.dp))
         }
         Text(
-            text = stringResource(R.string.athkar_finished_title, name),
+            // An occasion is said again next time, so it is simply "done", not a completed list.
+            text = if (isOccasion) stringResource(R.string.athkar_finished_occasion)
+            else stringResource(R.string.athkar_finished_title, name),
             fontFamily = MainFont,
             fontSize = 20.sp,
             fontWeight = FontWeight.SemiBold,
@@ -816,7 +864,10 @@ private fun FinishPage(name: String, onBack: () -> Unit, onReadAgain: () -> Unit
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
             modifier = Modifier.heightIn(min = 48.dp)
         ) {
-            Text(stringResource(R.string.athkar_finished_back), fontFamily = MainFont)
+            Text(
+                stringResource(if (isOccasion) R.string.athkar_finished_occasion_back else R.string.athkar_finished_back),
+                fontFamily = MainFont
+            )
         }
         TextButton(onClick = onReadAgain, modifier = Modifier.padding(top = 4.dp)) {
             Text(stringResource(R.string.athkar_review), fontFamily = MainFont)
@@ -838,7 +889,7 @@ private fun EmptyList() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HadithSheet(hadiths: List<Hadith>, onDismiss: () -> Unit) {
+private fun HadithSheet(hadiths: List<Hadith>, translationFrom: List<TranslationSource>, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -884,7 +935,69 @@ private fun HadithSheet(hadiths: List<Hadith>, onDismiss: () -> Unit) {
                 HadithField(R.string.athkar_hadith_narrator, hadith.narrator)
                 HadithField(R.string.athkar_hadith_source, hadith.source)
                 HadithField(R.string.athkar_hadith_grade, hadith.grade)
+                hadith.sourceEn?.let { name ->
+                    val tags = listOfNotNull(
+                        stringResource(R.string.athkar_hadith_english),
+                        if (hadith.similarWording) stringResource(R.string.athkar_hadith_similar) else null,
+                        if (hadith.otherSource) stringResource(R.string.athkar_hadith_other_source) else null,
+                        if (hadith.machineTranslation) stringResource(R.string.athkar_hadith_machine) else null
+                    )
+                    LinkRow(name = name, tag = tags.joinToString(" · "), link = hadith.link)
+                }
             }
+            if (translationFrom.isNotEmpty()) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 18.dp), color = MaterialTheme.colorScheme.outline)
+                translationFrom.forEach { source ->
+                    LinkRow(name = source.name, tag = stringResource(R.string.athkar_translation_from), link = source.link)
+                }
+            }
+        }
+    }
+}
+
+/** An English source: its name, a muted tag, and a chevron opening its page in the browser. */
+@Composable
+private fun LinkRow(name: String, tag: String, link: String?) {
+    val uriHandler = LocalUriHandler.current
+    val open = link?.takeIf { it.startsWith("https://") }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .then(
+                if (open == null) Modifier
+                else Modifier.clickable(onClickLabel = stringResource(R.string.athkar_open_link, name)) {
+                    // No browser (or a blocked one) must not crash the reader.
+                    runCatching { uriHandler.openUri(open) }
+                }
+            )
+            .background(MaterialTheme.colorScheme.background)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                name,
+                style = ContentText,
+                fontFamily = MainFont,
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                tag,
+                fontFamily = MainFont,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (open != null) {
+            Icon(
+                painter = painterResource(R.drawable.ic_settings_navigation_arrow),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp).mirrorInRtl()
+            )
         }
     }
 }

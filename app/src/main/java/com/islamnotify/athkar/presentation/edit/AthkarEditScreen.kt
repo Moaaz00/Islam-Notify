@@ -81,6 +81,7 @@ import com.islamnotify.athkar.domain.model.ListItem
 import com.islamnotify.athkar.presentation.isArabicUi
 import com.islamnotify.athkar.presentation.localized
 import com.islamnotify.athkar.presentation.mirrorInRtl
+import com.islamnotify.athkar.presentation.occasionLabel
 import com.islamnotify.athkar.presentation.uiLocale
 import com.islamnotify.main.presentation.MainFont
 import com.islamnotify.ui.theme.ExtendedTheme
@@ -143,6 +144,7 @@ fun AthkarEditScreen(
                         if (state.loaded) {
                             ReorderableItems(
                                 items = state.items,
+                                listKey = state.list?.builtInKey,
                                 modifier = Modifier.weight(1f),
                                 onOrderChanged = viewModel::saveOrder,
                                 onStep = viewModel::stepTarget,
@@ -325,6 +327,7 @@ private fun MenuItem(label: Int, onClick: () -> Unit) {
 @Composable
 private fun ReorderableItems(
     items: List<ListItem>,
+    listKey: String?,
     modifier: Modifier,
     onOrderChanged: (List<Pair<Long, String?>>) -> Unit,
     onReordered: () -> Unit,
@@ -413,6 +416,7 @@ private fun ReorderableItems(
             }
             EditRow(
                 item = item,
+                occasion = occasionLabel(item, listKey),
                 dragging = dragging,
                 modifier = rowModifier,
                 handle = Modifier.pointerInput(item.id) {
@@ -443,6 +447,7 @@ private fun ReorderableItems(
 @Composable
 private fun EditRow(
     item: ListItem,
+    occasion: String?,
     dragging: Boolean,
     modifier: Modifier,
     handle: Modifier,
@@ -475,19 +480,34 @@ private fun EditRow(
                     modifier = Modifier.size(20.dp)
                 )
             }
-            Text(
-                text = item.title,
-                style = ContentText,
-                fontFamily = MainFont,
-                fontSize = 14.sp,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            Column(
                 modifier = Modifier
                     .weight(1f)
                     .then(if (item.isCustom) Modifier.clickable(onClick = onClick) else Modifier)
                     .padding(vertical = 8.dp)
-            )
+            ) {
+                // An occasion dhikr is known by its occasion («بعد الأكل»), with its start under it.
+                occasion?.let {
+                    Text(
+                        text = it,
+                        fontFamily = MainFont,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = item.title,
+                    style = ContentText,
+                    fontFamily = MainFont,
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Stepper(value = item.target, onStep = onStep, onValueClick = onTargetClick)
             IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
                 Icon(

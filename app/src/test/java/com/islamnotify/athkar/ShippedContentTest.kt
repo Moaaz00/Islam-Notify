@@ -2,7 +2,9 @@ package com.islamnotify.athkar
 
 import com.islamnotify.athkar.data.AthkarContentParser
 import com.islamnotify.athkar.domain.model.BuiltInListKeys
+import com.islamnotify.athkar.domain.model.ListKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -27,9 +29,40 @@ class ShippedContentTest {
                 BuiltInListKeys.MORNING, BuiltInListKeys.EVENING, BuiltInListKeys.AFTER_PRAYER,
                 BuiltInListKeys.SLEEP, BuiltInListKeys.WAKING
             ),
-            content.lists.map { it.key }
+            content.dailyLists.map { it.key }
         )
         content.lists.forEach { assertTrue("${it.key} is empty", it.items.isNotEmpty()) }
+    }
+
+    @Test
+    fun occasionListsHaveAGroupAndUniqueKeys() {
+        val occasions = content.lists.filter { it.kind == ListKind.OCCASION }
+        assertTrue("no occasion lists", occasions.isNotEmpty())
+        occasions.forEach { assertNotNull("${it.key} has no group", it.group) }
+        assertEquals(content.lists.size, content.lists.map { it.key }.toSet().size)
+        // Every occasion list is reachable from the «أذكار أخرى» screen.
+        assertEquals(occasions.map { it.key }.toSet(), content.occasionGroups.flatMap { it.second }.map { it.key }.toSet())
+    }
+
+    @Test
+    fun noLiteralDefaultVirtueAndNoInvisibleCharacters() {
+        val invisible = Regex("[\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069\\uFEFF\\u00A0]")
+        content.lists.forEach { list ->
+            list.items.forEach { item ->
+                // «ذكر طيب» comes from the app's own string, so the content never repeats it.
+                assertTrue("${list.key}/${item.dhikrId}", item.virtue?.trim() != "ذكر طيب")
+                val text = item.text ?: content.athkar.getValue(item.dhikrId).text
+                assertTrue("${list.key}/${item.dhikrId} has an invisible character", !invisible.containsMatchIn(text))
+            }
+        }
+    }
+
+    @Test
+    fun englishLinksAreHttps() {
+        content.athkar.values.forEach { dhikr ->
+            dhikr.hadiths.mapNotNull { it.link }.forEach { assertTrue("${dhikr.id}: $it", it.startsWith("https://")) }
+            dhikr.translationFrom.mapNotNull { it.link }.forEach { assertTrue("${dhikr.id}: $it", it.startsWith("https://")) }
+        }
     }
 
     @Test

@@ -10,6 +10,8 @@ import com.islamnotify.athkar.domain.CustomDhikrDraft
 import com.islamnotify.athkar.domain.model.translationOf
 import com.islamnotify.athkar.domain.model.AthkarList
 import com.islamnotify.athkar.domain.model.ListItem
+import com.islamnotify.athkar.domain.model.ListKind
+import com.islamnotify.athkar.domain.model.Moment
 import com.islamnotify.common.Screen
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,7 +33,9 @@ data class CatalogEntry(
     val translation: String?,
     val count: Int,
     /** Text and translation without diacritics, for search. */
-    val searchText: String
+    val searchText: String,
+    /** When to say it, if its note says so (e.g. «عند الرجوع من السفر»). */
+    val moment: Moment? = null
 )
 
 data class EditUiState(
@@ -74,7 +78,16 @@ class AthkarEditViewModel @Inject constructor(
                         text = text,
                         translation = translation,
                         count = item.count,
-                        searchText = normalizeForSearch(listOfNotNull(text, translation).joinToString(" "))
+                        // An occasion's title is searchable too: «السفر» finds the travel duas.
+                        searchText = normalizeForSearch(
+                            listOfNotNull(
+                                text, translation, item.occasion?.ar, item.occasion?.en,
+                                builtIn.nameAr.takeIf { builtIn.kind == ListKind.OCCASION },
+                                builtIn.nameEn.takeIf { builtIn.kind == ListKind.OCCASION },
+                                builtIn.group?.nameAr, builtIn.group?.nameEn
+                            ).joinToString(" ")
+                        ),
+                        moment = item.occasion
                     )
                 }
             }

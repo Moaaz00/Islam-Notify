@@ -52,6 +52,7 @@ import com.islamnotify.athkar.presentation.ContentText
 import com.islamnotify.athkar.domain.CustomDhikrDraft
 import com.islamnotify.athkar.domain.model.ListItem
 import com.islamnotify.athkar.presentation.isArabicUi
+import com.islamnotify.athkar.presentation.localized
 import com.islamnotify.athkar.presentation.uiLocale
 import com.islamnotify.main.presentation.MainFont
 
@@ -149,16 +150,28 @@ private fun CatalogRow(entry: CatalogEntry, added: Boolean, onClick: () -> Unit)
                 .padding(horizontal = 24.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = entry.text,
-                style = ContentText,
-                fontFamily = MainFont,
-                fontSize = 14.sp,
-                color = if (added) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                entry.moment?.let { moment ->
+                    Text(
+                        text = localized(moment.ar, moment.en).orEmpty(),
+                        fontFamily = MainFont,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = entry.text,
+                    style = ContentText,
+                    fontFamily = MainFont,
+                    fontSize = 14.sp,
+                    color = if (added) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Spacer(Modifier.width(12.dp))
             if (added) {
                 Icon(

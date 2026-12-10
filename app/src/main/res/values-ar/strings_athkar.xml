@@ -109,4 +109,17 @@
     <string name="athkar_channel_description">تذكير أذكار الصباح والمساء</string>
     <string name="athkar_notification_morning">حان وقت أذكار الصباح</string>
     <string name="athkar_notification_evening">حان وقت أذكار المساء</string>
+    <!-- «أذكار أخرى»: أذكار المناسبات -->
+    <string name="athkar_other">أذكار أخرى</string>
+    <string name="athkar_other_sub">الطعام · السفر · المسجد · الصلاة…</string>
+    <string name="athkar_finished_occasion">تمّ</string>
+    <string name="athkar_finished_occasion_back">رجوع</string>
+    <string name="athkar_virtue_default_dhikr">ذكر طيب</string>
+    <string name="athkar_virtue_default_dua">دعاء طيب</string>
+    <string name="athkar_hadith_english">بالإنجليزية</string>
+    <string name="athkar_hadith_similar">لفظ مقارب</string>
+    <string name="athkar_hadith_other_source">مصدر آخر</string>
+    <string name="athkar_hadith_machine">ترجمة آلية</string>
+    <string name="athkar_translation_from">مصدر الترجمة</string>
+    <string name="athkar_open_link">فتح %1$s</string>
 </resources>

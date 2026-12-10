@@ -4,6 +4,9 @@ import com.islamnotify.athkar.domain.model.AthkarContent
 import com.islamnotify.athkar.domain.model.BuiltInItem
 import com.islamnotify.athkar.domain.model.BuiltInList
 import com.islamnotify.athkar.domain.model.ListItem
+import com.islamnotify.athkar.domain.model.ListKind
+import com.islamnotify.athkar.domain.model.Moment
+import com.islamnotify.athkar.domain.model.VirtueDefault
 import com.islamnotify.athkar.domain.model.translationOf
 
 /** Turns stored items into [ListItem]s by merging in the shipped content. */
@@ -56,6 +59,8 @@ internal object ItemMerger {
             source?.levels.orEmpty().isNotEmpty() -> null
             else -> source?.let { Triple(it.virtue, it.virtueEn, it.reference) }
         }
+        // The English reference names the same hadith as the Arabic one only when that is the item's own.
+        val referenceEn = source?.referenceEn?.takeIf { plain?.third != null && plain.third == source.reference }
         return ListItem(
             id = entity.id,
             position = entity.position,
@@ -70,7 +75,14 @@ internal object ItemMerger {
             reference = plain?.third,
             hadiths = dhikr.hadiths,
             levels = levels,
-            prayers = source?.prayers.orEmpty()
+            prayers = source?.prayers.orEmpty(),
+            referenceEn = referenceEn,
+            virtueDefault = source?.virtueDefault ?: VirtueDefault.DHIKR,
+            occasion = source?.occasion,
+            sourceOccasion = entity.sourceListKey?.let(content::list)
+                ?.takeIf { it.kind == ListKind.OCCASION }?.let { Moment(it.nameAr, it.nameEn) },
+            sourceListKey = entity.sourceListKey,
+            translationFrom = dhikr.translationFrom
         )
     }
 

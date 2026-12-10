@@ -11,7 +11,12 @@ import com.islamnotify.athkar.domain.model.BuiltInList
 import com.islamnotify.athkar.domain.model.BuiltInSection
 import com.islamnotify.athkar.domain.model.Dhikr
 import com.islamnotify.athkar.domain.model.Hadith
+import com.islamnotify.athkar.domain.model.ListGroup
+import com.islamnotify.athkar.domain.model.ListKind
+import com.islamnotify.athkar.domain.model.Moment
 import com.islamnotify.athkar.domain.model.RewardLevel
+import com.islamnotify.athkar.domain.model.TranslationSource
+import com.islamnotify.athkar.domain.model.VirtueDefault
 
 /**
  * Parses `assets/athkar/athkar.json`. Optional fields that are missing or blank become null/empty.
@@ -42,7 +47,11 @@ object AthkarContentParser {
                 text = text,
                 translation = obj.string("translation"),
                 hadiths = obj.array("hadiths").mapNotNull { it.asObjectOrNull()?.toHadith() }
-                    .filterNot { it.isEmpty }
+                    .filterNot { it.isEmpty },
+                translationFrom = obj.array("translationFrom").mapNotNull { element ->
+                    val source = element.asObjectOrNull() ?: return@mapNotNull null
+                    source.string("name")?.let { TranslationSource(it, source.string("link")) }
+                }
             )
         }
 
@@ -69,12 +78,19 @@ object AthkarContentParser {
                     else -> item
                 }
             }
+            val kind = if (obj.string("kind") == "occasion") ListKind.OCCASION else ListKind.DAILY
+            val group = obj.get("group")?.asObjectOrNull()?.let { g ->
+                g.string("key")?.let { ListGroup(it, g.string("nameAr") ?: it, g.string("nameEn") ?: it) }
+            }
+            if (kind == ListKind.OCCASION && group == null) problems += "$key is an occasion list without a group"
             BuiltInList(
                 key = key,
                 nameAr = obj.string("nameAr") ?: key,
                 nameEn = obj.string("nameEn") ?: key,
                 sections = sections,
-                items = items
+                items = items,
+                kind = kind,
+                group = group
             )
         }
         return Result(AthkarContent(athkar, lists), problems)
@@ -84,7 +100,12 @@ object AthkarContentParser {
         text = string("text"),
         narrator = string("narrator"),
         source = string("source"),
-        grade = string("grade")
+        grade = string("grade"),
+        sourceEn = string("sourceEn"),
+        link = string("link"),
+        similarWording = bool("similar"),
+        otherSource = bool("otherSource"),
+        machineTranslation = bool("machine")
     )
 
     private fun JsonObject.toSection(): BuiltInSection? {
@@ -112,6 +133,9 @@ object AthkarContentParser {
             virtue = string("virtue"),
             virtueEn = string("virtueEn"),
             reference = string("reference"),
+            referenceEn = string("referenceEn"),
+            virtueDefault = if (string("virtueDefault") == "dua") VirtueDefault.DUA else VirtueDefault.DHIKR,
+            occasion = get("occasion")?.asObjectOrNull()?.let { o -> o.string("ar")?.let { Moment(it, o.string("en")) } },
             // A single level carries no "smaller count first" step: treat it as an ordinary dhikr.
             levels = if (levels.size >= 2) levels else emptyList()
         ).let { item ->
@@ -128,6 +152,9 @@ object AthkarContentParser {
 
     private fun JsonObject.string(name: String): String? =
         get(name)?.takeIf { it.isJsonPrimitive }?.asString?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun JsonObject.bool(name: String): Boolean =
+        get(name)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean ?: false
 
     private fun JsonObject.int(name: String): Int? =
         get(name)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt

@@ -1,0 +1,455 @@
+{
+ "_comment": "Things the vault notes can't say. Read by import_athkar.py. List and occasion keys are stored in users' databases: never rename one.",
+ "daily": {
+  "أذكار الصباح": {
+   "key": "morning",
+   "nameAr": "أذكار الصباح",
+   "nameEn": "Morning athkar"
+  },
+  "أذكار المساء": {
+   "key": "evening",
+   "nameAr": "أذكار المساء",
+   "nameEn": "Evening athkar"
+  },
+  "أذكار بعد الصلاة": {
+   "key": "after_prayer",
+   "nameAr": "أذكار بعد الصلاة",
+   "nameEn": "After-prayer athkar"
+  },
+  "أذكار النوم": {
+   "key": "sleep",
+   "nameAr": "أذكار النوم",
+   "nameEn": "Sleep athkar"
+  },
+  "أذكار الإستيقاظ": {
+   "key": "waking",
+   "nameAr": "أذكار الاستيقاظ",
+   "nameEn": "Waking-up athkar"
+  }
+ },
+ "dailyOrder": [
+  "morning",
+  "evening",
+  "after_prayer",
+  "sleep",
+  "waking"
+ ],
+ "sections": {
+  "الإستغفار": {
+   "key": "istighfar",
+   "nameAr": "الإستغفار",
+   "nameEn": "Seeking forgiveness"
+  },
+  "الأدعية": {
+   "key": "duas",
+   "nameAr": "الأدعية",
+   "nameEn": "Supplications"
+  },
+  "التسبيح": {
+   "key": "tasbih",
+   "nameAr": "التسبيح",
+   "nameEn": "Glorification"
+  },
+  "أذكار أخري": {
+   "key": "other",
+   "nameAr": "أذكار أخرى",
+   "nameEn": "Other athkar"
+  }
+ },
+ "listLabels": {
+  "أذكار الصباح": [
+   "morning"
+  ],
+  "أذكار المساء": [
+   "evening"
+  ],
+  "أذكار الصباح و المساء": [
+   "morning",
+   "evening"
+  ],
+  "أذكار النوم": [
+   "sleep"
+  ],
+  "أذكار الإستيقاظ": [
+   "waking"
+  ],
+  "أذكار الاستيقاظ": [
+   "waking"
+  ],
+  "أذكار بعد الصلاة": [
+   "after_prayer"
+  ],
+  "بعد الصلاة": [
+   "after_prayer"
+  ],
+  "النوم": [
+   "sleep"
+  ]
+ },
+ "groups": {
+  "أذكار داخل الصلاة": {
+   "key": "prayer",
+   "nameAr": "أذكار داخل الصلاة",
+   "nameEn": "Inside the prayer"
+  },
+  "أذكار الوضوء": {
+   "key": "wudu",
+   "nameAr": "أذكار الوضوء",
+   "nameEn": "Wudu"
+  },
+  "أذكار المسجد": {
+   "key": "mosque",
+   "nameAr": "أذكار المسجد",
+   "nameEn": "Mosque"
+  },
+  "أذكار الأذان": {
+   "key": "adhan",
+   "nameAr": "أذكار الأذان",
+   "nameEn": "Adhan"
+  },
+  "أذكار المنزل": {
+   "key": "home",
+   "nameAr": "أذكار المنزل",
+   "nameEn": "Home"
+  },
+  "أذكار الخلاء": {
+   "key": "toilet",
+   "nameAr": "أذكار الخلاء",
+   "nameEn": "Toilet"
+  },
+  "أذكار الطعام": {
+   "key": "food",
+   "nameAr": "أذكار الطعام",
+   "nameEn": "Food"
+  },
+  "أذكار متفرقة": {
+   "key": "misc",
+   "nameAr": "أذكار متفرقة",
+   "nameEn": "Other occasions"
+  },
+  "تسابيح": {
+   "key": "tasabih",
+   "nameAr": "تسابيح",
+   "nameEn": "Tasbih"
+  }
+ },
+ "occasions": {
+  "أدعية الإستفتاح": {
+   "key": "opening",
+   "nameEn": "Opening supplications"
+  },
+  "أدعية الركوع": {
+   "key": "ruku",
+   "nameEn": "In bowing (ruku)"
+  },
+  "أدعية الرفع من الركوع": {
+   "key": "rising",
+   "nameEn": "Rising from bowing"
+  },
+  "أدعية السجود": {
+   "key": "sujud",
+   "nameEn": "In prostration (sujud)"
+  },
+  "أدعية الجلوس بين السجدتين": {
+   "key": "between_sajdas",
+   "nameEn": "Sitting between the prostrations"
+  },
+  "أدعية سجود التلاوة": {
+   "key": "tilawa",
+   "nameEn": "Prostration of recitation"
+  },
+  "التشهد الأول": {
+   "key": "tashahhud_first",
+   "nameEn": "First tashahhud"
+  },
+  "التشهد الأخير": {
+   "key": "tashahhud_last",
+   "nameEn": "Last tashahhud"
+  },
+  "أدعية بعد التشهد الأخير": {
+   "key": "after_tashahhud",
+   "nameEn": "After the last tashahhud"
+  },
+  "قبل الوضوء": {
+   "key": "before",
+   "nameEn": "Before wudu"
+  },
+  "بعد الوضوء": {
+   "key": "after",
+   "nameEn": "After wudu"
+  },
+  "دعاء الذهاب إلي المسجد": {
+   "key": "going",
+   "nameEn": "Going to the mosque"
+  },
+  "دعاء الدخول إلي المسجد": {
+   "key": "entering",
+   "nameEn": "Entering the mosque"
+  },
+  "دعاء الخروج من المسجد": {
+   "key": "leaving",
+   "nameEn": "Leaving the mosque"
+  },
+  "أدعية بعد الأذان": {
+   "key": "after",
+   "nameEn": "After the adhan"
+  },
+  "دعاء دخول المنزل": {
+   "key": "entering",
+   "nameEn": "Entering the home"
+  },
+  "دعاء الخروج من المنزل": {
+   "key": "leaving",
+   "nameEn": "Leaving the home"
+  },
+  "عند دخول الخلاء": {
+   "key": "entering",
+   "nameEn": "Entering the toilet"
+  },
+  "عند الخروج من الخلاء": {
+   "key": "leaving",
+   "nameEn": "Leaving the toilet"
+  },
+  "قبل الأكل": {
+   "key": "before_eating",
+   "nameEn": "Before eating"
+  },
+  "بعد الأكل": {
+   "key": "after_eating",
+   "nameEn": "After eating"
+  },
+  "دعاء الضيف لمضيفه": {
+   "key": "guest",
+   "nameEn": "The guest's dua for the host"
+  },
+  "دعاء السفر": {
+   "key": "travel",
+   "nameEn": "Travel"
+  },
+  "دعاء الإستخارة": {
+   "key": "istikhara",
+   "nameEn": "Istikhara"
+  },
+  "دعاء لبس الثوب": {
+   "key": "clothes",
+   "nameEn": "Putting on clothes"
+  },
+  "كفارة المجلس": {
+   "key": "end_of_sitting",
+   "nameEn": "End of a sitting"
+  },
+  "أذكار بعد قراءة القرآن": {
+   "key": "after_quran",
+   "nameEn": "After reading the Quran"
+  },
+  "دعاء الهم والحزن": {
+   "key": "worry",
+   "nameEn": "Worry and grief"
+  },
+  "دعاء قضاء الدين": {
+   "key": "debt",
+   "nameEn": "Paying off debt"
+  },
+  "دعاء الرعد": {
+   "key": "thunder",
+   "nameEn": "Thunder"
+  },
+  "دعاء المطر": {
+   "key": "rain",
+   "nameEn": "Rain"
+  },
+  "دعاء زيارة القبور": {
+   "key": "graves",
+   "nameEn": "Visiting graves"
+  },
+  "دعاء الركوب": {
+   "key": "riding",
+   "nameEn": "Riding"
+  },
+  "تسابيح": {
+   "key": "all",
+   "nameEn": "Tasbih"
+  }
+ },
+ "moments": {
+  "عند الذهاب للسفر": "Setting out on a journey",
+  "عند الرجوع من السفر": "Returning from a journey",
+  "يبدأ برجله اليمنى, ويقول": "He starts with his right foot and says",
+  "يبدأ برجله اليسرى, ويقول": "He starts with his left foot and says"
+ },
+ "notes": {
+  "سبحان الله و الحمدلله و الله أكبر": {
+   "_why": "The note holds three (four after prayer) separate counters.",
+   "split": {
+    "sleep": [
+     {
+      "id": "subhanallah",
+      "title": "سبحان الله",
+      "text": "سُبحانَ اللهِ",
+      "translation": "Glory is to Allah",
+      "count": 33
+     },
+     {
+      "id": "alhamdulillah",
+      "title": "الحمد لله",
+      "text": "الحَمدُ للَّهِ",
+      "translation": "praise is to Allah",
+      "count": 33
+     },
+     {
+      "id": "allahu_akbar",
+      "title": "الله أكبر",
+      "text": "اللهُ أكبَرُ",
+      "translation": "Allah is the Most Great",
+      "count": 34
+     }
+    ],
+    "after_prayer": [
+     {
+      "id": "subhanallah",
+      "title": "سبحان الله",
+      "text": "سُبحانَ اللهِ",
+      "translation": "Glory is to Allah",
+      "count": 33
+     },
+     {
+      "id": "alhamdulillah",
+      "title": "الحمد لله",
+      "text": "الحَمدُ للَّهِ",
+      "translation": "praise is to Allah",
+      "count": 33
+     },
+     {
+      "id": "allahu_akbar",
+      "title": "الله أكبر",
+      "text": "اللهُ أكبَرُ",
+      "translation": "Allah is the Most Great",
+      "count": 33
+     },
+     {
+      "id": "tamam_al_miah",
+      "title": "تمام المائة: لا إله إلا الله وحده لا شريك له",
+      "text": "لا إلَهَ إلَّا اللهُ وحدَه لا شَريكَ له، له المُلكُ وله الحَمدُ وهو على كُلِّ شيءٍ قديرٌ",
+      "translation": "None has the right to be worshiped but Allah alone, He has no partner, His is the dominion and His is the praise and He is Able to do all things.",
+      "count": 1
+     }
+    ]
+   },
+   "virtue": {
+    "sleep": "ثواب الحمد و التكبير و التسبيح العام",
+    "after_prayer": "ألا أُحَدِّثُكُم إن أخَذتُم أدرَكتُم مَن سَبَقَكُم، ولم يُدرِكْكُم أحَدٌ بَعدَكُم، وكُنتُم خَيرَ مَن أنتُم بينَ ظَهرانَيه إلَّا مَن عَمِلَ مِثلَه؟",
+    "after_prayer:tamam_al_miah": "غُفِرَت خَطاياه وإن كانَت مِثلَ زَبَدِ البَحرِ"
+   },
+   "reference": {
+    "after_prayer": "صحيح البخاري 843",
+    "after_prayer:tamam_al_miah": "صحيح مسلم 597",
+    "sleep": "صحيح البخاري 5362"
+   }
+  },
+  "اللهم أنت السلام ومنك السلام...": {
+   "_why": "أستغفر الله ×3 and اللهم أنت السلام ×1 are two counters.",
+   "split": {
+    "*": [
+     {
+      "id": "astaghfirullah",
+      "title": "أستغفر الله",
+      "text": "أستَغفِرُ اللَّهَ",
+      "translation": "I beg forgiveness from Allah",
+      "count": 3
+     },
+     {
+      "id": "allahumma_anta_as_salam",
+      "title": "اللهم أنت السلام ومنك السلام",
+      "text": "اللَّهُمَّ أنتَ السَّلامُ ومِنكَ السَّلامُ، تَبارَكتَ ذا الجَلالِ والإكرامِ.",
+      "translation": "O Allah! Thou art Peace, and peace comes from Thee; Blessed art Thou, O Possessor of Glory and Honour.",
+      "count": 1
+     }
+    ]
+   }
+  },
+  "لا إله إلا الله وحده لا شريك له...": {
+   "_why": "Reward levels (your Incremental reward note) and the after-prayer version said only after Fajr and Maghrib.",
+   "levels": {
+    "morning": [
+     {
+      "count": 10,
+      "virtue": "من قال لا إله إلا الله وحده لا شريك له له الملك وله الحمد وهو على كل شيء قدير عشر مرار كان كمن أعتق أربعة أنفس من ولد إسماعيل",
+      "reference": "صحيح مسلم 2693",
+      "added": true
+     },
+     {
+      "count": 100,
+      "virtue": "من قال لا إله إلا الله وحده لا شريك له له الملك وله الحمد وهو على كل شيء قدير في يوم مائة مرة كانت له عدل عشر رقاب، وكتبت له مائة حسنة، ومحيت عنه مائة سيئة، وكانت له حرزاً من الشيطان يومه ذلك حتى يمسي، ولم يأت أحد بأفضل مما جاء به إلا أحد عمل أكثر من ذلك.",
+      "reference": "الصحيحين"
+     }
+    ],
+    "evening": [
+     {
+      "count": 10,
+      "virtue": "من قال لا إله إلا الله وحده لا شريك له له الملك وله الحمد وهو على كل شيء قدير عشر مرار كان كمن أعتق أربعة أنفس من ولد إسماعيل",
+      "reference": "صحيح مسلم 2693",
+      "added": true
+     },
+     {
+      "count": 100,
+      "virtue": "من قال لا إله إلا الله وحده لا شريك له له الملك وله الحمد وهو على كل شيء قدير في يوم مائة مرة كانت له عدل عشر رقاب، وكتبت له مائة حسنة، ومحيت عنه مائة سيئة، وكانت له حرزاً من الشيطان يومه ذلك حتى يمسي، ولم يأت أحد بأفضل مما جاء به إلا أحد عمل أكثر من ذلك.",
+      "reference": "الصحيحين"
+     }
+    ]
+   },
+   "count": {
+    "after_prayer": 10
+   },
+   "prayers": {
+    "after_prayer": [
+     "fajr",
+     "maghrib"
+    ]
+   }
+  },
+  "سورة الإخلاص و المعوذتين": {
+   "_why": "The count line gives 3 per surah morning, evening and sleep, 1 after each prayer. Each list cites its own hadith; «تكفيك من كل شيء» belongs to the morning/evening one.",
+   "count": {
+    "morning": 3,
+    "evening": 3,
+    "sleep": 3,
+    "after_prayer": 1
+   },
+   "reference": {
+    "after_prayer": "صحيح أبي داود 1523",
+    "sleep": "صحيح البخاري 5017"
+   },
+   "virtue": {
+    "after_prayer": "",
+    "sleep": ""
+   }
+  },
+  "آية الكرسي": {
+   "_why": "Each list cites the hadith its virtue comes from.",
+   "reference": {
+    "sleep": "صحيح البخاري 2311"
+   }
+  },
+  "سبحان الله وبحمده": {
+   "_why": "The MOC's تسابيح links this note a second time, aliased «سبحان الله وبحمده, سبحان الله العظيم», a wording the note only mentions in its virtue.",
+   "aliases": {
+    "سبحان الله وبحمده, سبحان الله العظيم": {
+     "id": "subhanallah_wabihamdihi_subhanallah_al_azim",
+     "title": "سبحان الله وبحمده، سبحان الله العظيم",
+     "text": "سُبحانَ اللهِ وبحَمدِه, سُبحانَ اللهِ العَظيمِ",
+     "count": 1,
+     "reference": "صحيح البخاري 6406"
+    }
+   }
+  }
+ },
+ "needsReview": {
+  "سبحان الله عدد ما خلق, سبحان الله ملء ما خلق...": "Whole text written by Claude: no website translates this exact wording.",
+  "دعاء دخول المسجد": "The opening instruction was written by Claude.",
+  "دعاء الخروج من المسجد": "The opening instruction was written by Claude; \"accursed\" was removed.",
+  "اللَّهُمَّ رَبَّ هَذِهِ الدَّعْوَةِ التَّامَّةِ، وَالصَّلَاةِ الْقَائِمَةِ...": "The instruction and the salawat sentence were written by Claude.",
+  "أصبحنا علي فطرة الإسلام...": "Machine translation (hadithunlocked.com); \"morning\" changed to \"evening\" by Claude.",
+  "دعاء الإستخارة": "One word fixed by Claude (the site's \"It\" changed to \"that\").",
+  "سبحانَك اللهمَّ وبحمدِك لا إلهَ إلا أنتَ أستغفرُك وأتوبُ إليك": "Machine translation (hadithunlocked.com); NEEDS-YOU.md says it is accurate."
+ }
+}
