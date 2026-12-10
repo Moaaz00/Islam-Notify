@@ -21,8 +21,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Remembers whether the user refused location access, to tell a block from a dismissal
- * (see PermissionAskRules).
+ * Remembers whether the user refused location access or notifications, to tell a block from a
+ * dismissal (see PermissionAskRules).
  *
  * Kept out of Auto Backup (in noBackupFilesDir): Android doesn't restore permissions, so a
  * restored "refused" would show a new phone as blocked before it was ever asked.
@@ -39,22 +39,31 @@ class PermissionHistoryStore @Inject constructor(
         produceFile = { File(context.noBackupFilesDir, "permission_history.preferences_pb") }
     )
 
-    suspend fun location(): PermissionHistory {
-        val refused = read(dataStore)[LOCATION_REFUSED]
+    suspend fun location(): PermissionHistory = history(LOCATION_REFUSED, LEGACY_LOCATION_REQUESTED)
+
+    suspend fun notifications(): PermissionHistory = history(NOTIFICATIONS_REFUSED, LEGACY_NOTIFICATION_REQUESTED)
+
+    /** Saves [history]; nothing to save while it is still unknown. */
+    suspend fun saveLocation(history: PermissionHistory) = save(LOCATION_REFUSED, history)
+
+    /** Saves [history]; nothing to save while it is still unknown. */
+    suspend fun saveNotifications(history: PermissionHistory) = save(NOTIFICATIONS_REFUSED, history)
+
+    private suspend fun history(refusedKey: Preferences.Key<Boolean>, legacyKey: Preferences.Key<Boolean>): PermissionHistory {
+        val refused = read(dataStore)[refusedKey]
         return when {
             refused == true -> PermissionHistory.REFUSED
             refused == false -> PermissionHistory.NEVER_REFUSED
             // Asked by an older version, which only kept "asked", not the answer.
-            read(introPrefs)[LEGACY_LOCATION_REQUESTED] == true -> PermissionHistory.UNKNOWN
+            read(introPrefs)[legacyKey] == true -> PermissionHistory.UNKNOWN
             else -> PermissionHistory.NEVER_REFUSED
         }
     }
 
-    /** Saves [history]; nothing to save while it is still unknown. */
-    suspend fun saveLocation(history: PermissionHistory) {
+    private suspend fun save(refusedKey: Preferences.Key<Boolean>, history: PermissionHistory) {
         if (history == PermissionHistory.UNKNOWN) return
         try {
-            dataStore.edit { it[LOCATION_REFUSED] = history == PermissionHistory.REFUSED }
+            dataStore.edit { it[refusedKey] = history == PermissionHistory.REFUSED }
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
@@ -73,8 +82,12 @@ class PermissionHistoryStore @Inject constructor(
 
     private companion object {
         val LOCATION_REFUSED = booleanPreferencesKey("location_permission_refused")
+        val NOTIFICATIONS_REFUSED = booleanPreferencesKey("notification_permission_refused")
 
-        /** Written by the old intro when it asked for location (IntroDataStore.Keys.LOCATION_REQUESTED). */
+        /** Written by the old intro when it asked for location, in [IntroModule.IntroPrefs]. */
         val LEGACY_LOCATION_REQUESTED = booleanPreferencesKey("LOCATION_REQUESTED")
+
+        /** Written by the old intro when it asked for notifications, in [IntroModule.IntroPrefs]. */
+        val LEGACY_NOTIFICATION_REQUESTED = booleanPreferencesKey("NOTIFICATION_REQUESTED")
     }
 }

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="intro_get_started">لنبدأ</string>
+    <string name="intro_next">التالي</string>
+    <string name="intro_start">ابدأ</string>
+    <string name="intro_page_of">الصفحة %1$d من %2$d</string>
+    <string name="intro_switch_language">تغيير لغة التطبيق إلى %1$s</string>
+
+    <string name="intro_welcome_title">أهلًا بك في Islam Notify</string>
+    <string name="intro_welcome_text">مواقيت الصلاة والأذان والأذكار لمدينتك.</string>
+
+    <string name="intro_features_title">ماذا يقدّم التطبيق</string>
+    <string name="intro_feature_notification_title">إشعار مواقيت الصلاة</string>
+    <string name="intro_feature_notification_text">الصلاة القادمة ومواقيت اليوم، دائمًا في شريط الإشعارات.</string>
+    <string name="intro_feature_azan_title">الأذان والإقامة</string>
+    <string name="intro_feature_azan_text">اختر المؤذن، أو استخدم ملفًا صوتيًا من هاتفك.</string>
+    <string name="intro_feature_alarms_title">المنبّهات</string>
+    <string name="intro_feature_alarms_text">اضبط منبّهًا قبل أي صلاة أو بعدها.</string>
+    <string name="intro_feature_athkar_title">الأذكار</string>
+    <string name="intro_feature_athkar_text">أذكار الصباح والمساء مع عدّاد.</string>
+    <string name="intro_feature_calendar_title">التقويم الهجري</string>
+    <string name="intro_feature_calendar_text">التاريخ الهجري والمناسبات الإسلامية.</string>
+
+    <string name="intro_location_title">حدّد موقعك</string>
+    <string name="intro_location_text">تُحسب مواقيت الصلاة حسب مدينتك.</string>
+    <string name="intro_location_note">يُستخدم موقعك لحساب مواقيت الصلاة فقط.</string>
+    <string name="intro_location_automatic_title">استخدم موقعي</string>
+    <string name="intro_location_automatic_text">تتحدّث المواقيت تلقائيًا عند السفر.</string>
+    <string name="intro_location_recommended">مُستحسن</string>
+    <string name="intro_location_city_title">اختر مدينة</string>
+    <string name="intro_location_city_text">ابحث عن مدينتك، دون الحاجة إلى إذن الموقع.</string>
+    <string name="intro_location_automatic_method">تلقائي · %1$s</string>
+
+    <string name="intro_notifications_title">فعّل الإشعارات</string>
+    <string name="intro_notifications_text">ليصلك الأذان والتذكيرات وإشعار مواقيت الصلاة.</string>
+    <string name="intro_notifications_allow">السماح بالإشعارات</string>
+    <string name="intro_notifications_note">يمكنك تغيير ذلك لاحقًا من الإعدادات.</string>
+    <string name="intro_notifications_on">الإشعارات مفعّلة</string>
+    <string name="intro_notifications_off">الإشعارات متوقفة. يمكنك تفعيلها لاحقًا من الإعدادات.</string>
+    <string name="intro_notification_preview">معاينة إشعار مواقيت الصلاة</string>
+
+    <string name="intro_ready_title">كل شيء جاهز</string>
+    <string name="intro_ready_location_automatic">الموقع: %1$s (تلقائي)</string>
+    <string name="intro_ready_location_chosen_city">الموقع: %1$s (مدينة مختارة)</string>
+    <string name="intro_ready_notifications_on">الإشعارات: مفعّلة</string>
+    <string name="intro_ready_notifications_off">الإشعارات: متوقفة</string>
+    <string name="intro_ready_notifications_off_hint">يمكنك تفعيلها في أي وقت من الإعدادات</string>
+    <string name="intro_ready_azan">الأذان: %1$s</string>
+    <string name="intro_ready_azan_hint">غيّر الأصوات من الإعدادات</string>
+    <string name="intro_ready_tip">اضغط على أيقونة الصوت بجانب أي صلاة للتبديل بين الأذان وصوت قصير والصامت.</string>
+</resources>

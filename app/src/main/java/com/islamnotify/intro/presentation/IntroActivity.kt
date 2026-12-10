@@ -1,180 +1,83 @@
 package com.islamnotify.intro.presentation
 
-import android.Manifest
-import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.PowerManager
-import android.provider.Settings
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.runtime.collectAsState
+import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.core.content.ContextCompat
-import com.islamnotify.main.domain.PermissionDialogs
+import androidx.compose.ui.graphics.luminance
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.islamnotify.common.Screen
+import com.islamnotify.common.presentation.SystemBarsEffect
+import com.islamnotify.common.presentation.SystemBarsSpec
+import com.islamnotify.location.presentation.locationGraph
+import com.islamnotify.location.presentation.navigateFromResumed
 import com.islamnotify.main.presentation.MainActivity
 import com.islamnotify.ui.theme.IslamNotifyTheme
+import com.islamnotify.ui.theme.isDark
 import dagger.hilt.android.AndroidEntryPoint
 
+/**
+ * The intro, shown until its Start button is tapped (MainActivity checks `showIntro`). An
+ * AppCompatActivity, so the language chip's change applies at once (AppCompat recreates it).
+ */
 @AndroidEntryPoint
-class IntroActivity : ComponentActivity() {
+class IntroActivity : AppCompatActivity() {
 
     private val viewModel: IntroViewModel by viewModels()
 
-    private val locationPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { permissions ->
-        val granted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-                permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        viewModel.onPermissionResult(PermissionDialogs.LOCATION, granted)
-    }
-
-    private val notificationPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        viewModel.onPermissionResult(PermissionDialogs.NOTIFICATION, granted)
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Bar icons are styled only by SystemBarsEffect, from the app's theme (see MainActivity).
+        WindowCompat.enableEdgeToEdge(window)
 
         val initialTheme = viewModel.initialTheme()
 
         setContent {
-            val uiState by viewModel.uiState.collectAsState()
-
             IslamNotifyTheme(themeType = initialTheme) {
-                IntroScreen(
-                    uiState = uiState,
-                    showNotificationRow = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
-                    isPermanentlyDeclined = ::isPermanentlyDeclined,
-                    onPageChange = viewModel::setPage,
-                    onGrantLocation = ::requestLocation,
-                    onGrantNotification = ::requestNotification,
-                    onGrantBattery = viewModel::showBatterySheet,
-                    onOpenBatterySettings = {
-                        viewModel.dismissBatterySheet()
-                        openAppDetailsSettings()
-                    },
-                    onDismissBatterySheet = viewModel::dismissBatterySheet,
-                    onShowSkipWarning = viewModel::showSkipWarning,
-                    onDismissSkipWarning = viewModel::dismissSkipWarning,
-                    onFinish = { viewModel.completeIntro(::goToMainActivity) }
+                val navController = rememberNavController()
+                val entry by navController.currentBackStackEntryAsState()
+                // The pages end in the coloured bar; the city search ends in its surface.
+                val onPages = entry?.destination?.hasRoute<Screen.Intro>() != false
+                val colors = MaterialTheme.colorScheme
+                SystemBarsEffect(
+                    SystemBarsSpec.of(
+                        sdkInt = Build.VERSION.SDK_INT,
+                        coloredHeader = false,
+                        darkTheme = colors.isDark,
+                        lightBottom = (if (onPages) colors.primary else colors.surface).luminance() > 0.5f
+                    )
                 )
+
+                // Opened by whichever activity is on screen when Start's save ends (it may have
+                // been recreated meanwhile).
+                val done by viewModel.done.collectAsStateWithLifecycle()
+                LaunchedEffect(done) { if (done) openApp() }
+
+                NavHost(navController = navController, startDestination = Screen.Intro) {
+                    composable<Screen.Intro> {
+                        IntroScreen(
+                            viewModel = viewModel,
+                            onChooseCity = { navController.navigateFromResumed(Screen.CitySearch) }
+                        )
+                    }
+                    locationGraph(navController)
+                }
             }
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        // Re-check live permission state, e.g. after the user returns from a settings screen.
-        viewModel.refreshPermissionStates(
-            location = hasLocationPermission(),
-            notification = hasNotificationPermission(),
-            battery = isIgnoringBatteryOptimizations()
-        )
-    }
-
-    // --- Permission requests ---
-
-    private fun requestLocation() {
-        if (isPermanentlyDeclined(PermissionDialogs.LOCATION)) {
-            openAppDetailsSettings()
-            return
-        }
-        locationPermissionLauncher.launch(
-            arrayOf(
-                Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.ACCESS_COARSE_LOCATION
-            )
-        )
-        viewModel.markRequested(PermissionDialogs.LOCATION)
-    }
-
-    private fun requestNotification() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-
-        if (isPermanentlyDeclined(PermissionDialogs.NOTIFICATION)) {
-            openNotificationSettings()
-            return
-        }
-        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        viewModel.markRequested(PermissionDialogs.NOTIFICATION)
-    }
-
-    /**
-     * A permission is "permanently declined" when it has been requested before but the system
-     * no longer offers a rationale dialog (the user chose "Don't ask again", or denied twice on
-     * Android 11+). In that state the only path left is the app settings screen.
-     */
-    private fun isPermanentlyDeclined(permission: PermissionDialogs): Boolean {
-        return when (permission) {
-            PermissionDialogs.LOCATION -> {
-                viewModel.uiState.value.locationRequested &&
-                        !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)
-            }
-
-            PermissionDialogs.NOTIFICATION -> {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
-                viewModel.uiState.value.notificationRequested &&
-                        !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
-            }
-
-            // Battery uses the settings screen directly, never the runtime-permission flow.
-            PermissionDialogs.BATTERY -> false
-        }
-    }
-
-    // --- Permission state checks ---
-
-    private fun hasLocationPermission(): Boolean {
-        val fine = ContextCompat.checkSelfPermission(
-            this, Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        val coarse = ContextCompat.checkSelfPermission(
-            this, Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        return fine || coarse
-    }
-
-    private fun hasNotificationPermission(): Boolean {
-        // Notifications are always allowed by default below Android 13.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
-        return ContextCompat.checkSelfPermission(
-            this, Manifest.permission.POST_NOTIFICATIONS
-        ) == PackageManager.PERMISSION_GRANTED
-    }
-
-    private fun isIgnoringBatteryOptimizations(): Boolean {
-        val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
-        return powerManager.isIgnoringBatteryOptimizations(packageName)
-    }
-
-    // --- Navigation to system screens ---
-
-    private fun openAppDetailsSettings() {
-        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-            data = Uri.fromParts("package", packageName, null)
-        }
-        startActivity(intent)
-    }
-
-
-    private fun openNotificationSettings() {
-        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-            putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-        }
-        startActivity(intent)
-    }
-
-    private fun goToMainActivity() {
+    private fun openApp() {
         startActivity(Intent(this, MainActivity::class.java))
         finish()
     }

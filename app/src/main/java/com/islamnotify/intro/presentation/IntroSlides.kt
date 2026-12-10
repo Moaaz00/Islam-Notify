@@ -1,53 +1,66 @@
 package com.islamnotify.intro.presentation
 
-import androidx.compose.foundation.background
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
-import androidx.compose.foundation.Image
+import androidx.core.os.LocaleListCompat
 import com.islamnotify.R
-import com.islamnotify.intro.presentation.components.PermissionItem
-import com.islamnotify.main.domain.PermissionDialogs
+import com.islamnotify.common.navigation.BottomTab
+import java.util.Locale
+
+/** Room left at the bottom of every page for the wave over it. */
+private val WAVE_HEIGHT = 140.dp
 
 /**
  * Loads the app launcher icon as a [Painter]. The launcher icon is an adaptive-icon XML, which
- * painterResource() cannot decode, so we rasterize it to a bitmap first.
+ * painterResource() cannot decode, so it is rasterized to a bitmap first.
  */
 @Composable
-fun rememberAppIconPainter(): Painter {
+private fun rememberAppIconPainter(): Painter {
     val context = LocalContext.current
     val imageBitmap = remember {
         val drawable = ContextCompat.getDrawable(context, R.mipmap.ic_launcher_round)!!
@@ -56,61 +69,43 @@ fun rememberAppIconPainter(): Painter {
     return BitmapPainter(imageBitmap)
 }
 
-/**
- * Plain informational slide (welcome / feature / ready).
- *
- * Content is vertically centered in the pager area, shifted up by [WAVE_HEIGHT_DP] so it stays
- * in the cream zone above the wave — matching the Java project's ConstraintLayout+marginBottom approach.
- */
-private val WAVE_HEIGHT_DP = 140.dp
+/** A page's scrolling column, clear of the wave at the bottom. */
+@Composable
+internal fun IntroPageColumn(
+    modifier: Modifier = Modifier,
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp),
+        horizontalAlignment = horizontalAlignment,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Spacer(Modifier.height(20.dp))
+        content()
+        Spacer(Modifier.height(WAVE_HEIGHT))
+    }
+}
 
 @Composable
-fun InfoSlide(
-    painter: Painter,
-    title: String,
-    body: String,
-    imageHeight: Dp = 130.dp,
-    modifier: Modifier = Modifier,
-    imageContentScale: ContentScale = ContentScale.Fit
-) {
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                // Trailing padding reserves the wave band so centering doesn't push content
-                // behind the wave — equivalent to marginBottom="70dp" in the Java layout.
-                .padding(bottom = WAVE_HEIGHT_DP)
-                .padding(horizontal = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Image(
-                painter = painter,
-                contentDescription = null,
-                contentScale = imageContentScale,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(imageHeight)
-                    .padding(horizontal = 40.dp)
-            )
-
-            Spacer(Modifier.height(60.dp))
-
+internal fun PageTitle(text: String, subtitle: String? = null) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { heading() }
+        )
+        if (subtitle != null) {
+            Spacer(Modifier.height(6.dp))
             Text(
-                text = title,
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(Modifier.height(16.dp))
-
-            Text(
-                text = body,
-                style = MaterialTheme.typography.bodyLarge,
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
@@ -118,135 +113,128 @@ fun InfoSlide(
     }
 }
 
-/**
- * The interactive permissions slide.
- *
- * All trailing action buttons (Grant / Open Settings) are measured dynamically so they share
- * the same minimum width — no hardcoded dp values.
- */
 @Composable
-fun PermissionsSlide(
-    uiState: IntroUiState,
-    showNotificationRow: Boolean,
-    isPermanentlyDeclined: (PermissionDialogs) -> Boolean,
-    onGrantLocation: () -> Unit,
-    onGrantNotification: () -> Unit,
-    onGrantBattery: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    var maxButtonPx by remember { mutableIntStateOf(0) }
-    val density = LocalDensity.current
-    val minButtonWidth: Dp = with(density) { maxButtonPx.toDp() }
-    val onMeasured: (Int) -> Unit = { w -> if (w > maxButtonPx) maxButtonPx = w }
+internal fun PageNote(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth()
+    )
+}
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Spacer(Modifier.height(48.dp))
-
-        Text(
-            text = stringResource(R.string.intro_permissions_title),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = stringResource(R.string.intro_permissions_subtitle),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 8.dp)
-        )
-
-        Spacer(Modifier.height(28.dp))
-
-        PermissionItem(
-            iconRes = R.drawable.ic_location_pin_filled,
-            title = stringResource(R.string.intro_perm_location_title),
-            subtitle = stringResource(R.string.intro_perm_location_subtitle),
-            tagText = "*",
-            //tagText = stringResource(R.string.intro_perm_required),
-            isRequired = true,
-            isGranted = uiState.locationGranted,
-            isPermanentlyDeclined = isPermanentlyDeclined(PermissionDialogs.LOCATION),
-            grantLabel = stringResource(R.string.intro_perm_grant),
-            openSettingsLabel = stringResource(R.string.intro_perm_open_settings),
-            minTrailingWidth = minButtonWidth,
-            onTrailingMeasured = onMeasured,
-            onAction = onGrantLocation
-        )
-
-        if (showNotificationRow) {
-            Spacer(Modifier.height(14.dp))
-            PermissionItem(
-                iconRes = R.drawable.ic_notification_filled,
-                title = stringResource(R.string.intro_perm_notification_title),
-                subtitle = stringResource(R.string.intro_perm_notification_subtitle),
-                tagText = "",
-//                tagText = stringResource(R.string.intro_perm_optional),
-                isRequired = false,
-                isGranted = uiState.notificationGranted,
-                isPermanentlyDeclined = isPermanentlyDeclined(PermissionDialogs.NOTIFICATION),
-                grantLabel = stringResource(R.string.intro_perm_grant),
-                openSettingsLabel = stringResource(R.string.intro_perm_open_settings),
-                minTrailingWidth = minButtonWidth,
-                onTrailingMeasured = onMeasured,
-                onAction = onGrantNotification
+/** 1 · Welcome, with the language chip. */
+@Composable
+internal fun WelcomePage() {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                // Centred in the page while it fits, scrolling when it doesn't (large text).
+                .heightIn(min = maxHeight)
+                .padding(horizontal = 32.dp)
+                .padding(top = 64.dp, bottom = WAVE_HEIGHT),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Image(
+                painter = rememberAppIconPainter(),
+                contentDescription = null,
+                modifier = Modifier.size(120.dp)
+            )
+            Spacer(Modifier.height(40.dp))
+            PageTitle(
+                text = stringResource(R.string.intro_welcome_title),
+                subtitle = stringResource(R.string.intro_welcome_text)
             )
         }
-
-        Spacer(Modifier.height(14.dp))
-        PermissionItem(
-            iconRes = R.drawable.ic_intro_battery,
-            title = stringResource(R.string.intro_perm_battery_title),
-            subtitle = stringResource(R.string.intro_perm_battery_subtitle),
-            tagText = "",
-//            tagText = stringResource(R.string.intro_perm_optional),
-            isRequired = false,
-            isGranted = uiState.batteryGranted,
-            isPermanentlyDeclined = false,
-            grantLabel = stringResource(R.string.intro_perm_grant),
-            openSettingsLabel = stringResource(R.string.intro_perm_open_settings),
-            minTrailingWidth = minButtonWidth,
-            onTrailingMeasured = onMeasured,
-            onAction = onGrantBattery
+        LanguageChip(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 8.dp, end = 16.dp)
         )
-
-        // Reserve space so content never slides behind the wave band.
-        Spacer(Modifier.height(160.dp))
     }
 }
 
 /**
- * Row of circular page indicator dots rendered on the green bottom bar.
- * Selected dot is fully opaque (onPrimary), unselected is 30 % — matching the Java project's
- * tab_indicator_selected / tab_indicator_unselected drawables (#FFF8E1 vs #4CFFF8E1).
+ * Switches the app between English and Arabic at once (the activity is recreated on this page).
+ * The chip names the other language in that language.
  */
 @Composable
-fun PageIndicator(
-    pageCount: Int,
-    currentPage: Int,
-    modifier: Modifier = Modifier
-) {
-    val onPrimary = MaterialTheme.colorScheme.onPrimary
+private fun LanguageChip(modifier: Modifier = Modifier) {
+    val current = LocalConfiguration.current.locales[0]
+    val target = if (current.language == ARABIC.language) Locale.ENGLISH else ARABIC
+    val name = target.getDisplayLanguage(target).replaceFirstChar { it.titlecase(target) }
+    val description = stringResource(R.string.intro_switch_language, name)
+    AssistChip(
+        onClick = { AppCompatDelegate.setApplicationLocales(LocaleListCompat.create(target)) },
+        // Marked with its language, so TalkBack reads it in that language's voice.
+        label = { Text(AnnotatedString(name, SpanStyle(localeList = LocaleList(target.toLanguageTag())))) },
+        modifier = modifier.semantics { contentDescription = description }
+    )
+}
+
+private val ARABIC: Locale = Locale.forLanguageTag("ar")
+
+private data class Feature(@param:DrawableRes val icon: Int, @param:StringRes val title: Int, @param:StringRes val text: Int)
+
+/** 2 · What's in the app: only the features whose tab this build shows. */
+@Composable
+internal fun FeaturesPage() {
+    val context = LocalContext.current
+    val features = remember {
+        val tabs = BottomTab.visible(context)
+        buildList {
+            add(Feature(R.drawable.ic_notification_filled, R.string.intro_feature_notification_title, R.string.intro_feature_notification_text))
+            add(Feature(R.drawable.ic_sounds_loud, R.string.intro_feature_azan_title, R.string.intro_feature_azan_text))
+            if (BottomTab.ALARMS in tabs) {
+                add(Feature(R.drawable.ic_drawer_clock, R.string.intro_feature_alarms_title, R.string.intro_feature_alarms_text))
+            }
+            if (BottomTab.ATHKAR in tabs) {
+                add(Feature(R.drawable.ic_athkar_tab, R.string.intro_feature_athkar_title, R.string.intro_feature_athkar_text))
+            }
+            if (BottomTab.CALENDAR in tabs) {
+                add(Feature(R.drawable.ic_drawer_calendar, R.string.intro_feature_calendar_title, R.string.intro_feature_calendar_text))
+            }
+        }
+    }
+    IntroPageColumn {
+        PageTitle(stringResource(R.string.intro_features_title))
+        features.forEach { FeatureRow(it) }
+    }
+}
+
+@Composable
+private fun FeatureRow(feature: Feature) {
     Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) { },
         verticalAlignment = Alignment.CenterVertically
     ) {
-        repeat(pageCount) { index ->
-            val color = if (index == currentPage) onPrimary else onPrimary.copy(alpha = 0.3f)
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(color)
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.size(44.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(painterResource(feature.icon), contentDescription = null, modifier = Modifier.size(22.dp))
+            }
+        }
+        Spacer(Modifier.size(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(feature.title),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = stringResource(feature.text),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

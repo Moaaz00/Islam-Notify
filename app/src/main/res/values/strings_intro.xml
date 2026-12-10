@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Intro (first start). Drafts, waiting for the user's review. -->
+    <string name="intro_get_started">Get started</string>
+    <string name="intro_next">Next</string>
+    <string name="intro_start">Start</string>
+    <string name="intro_page_of">Page %1$d of %2$d</string>
+    <!-- %1$s: the other language's name, in that language (English, العربية). -->
+    <string name="intro_switch_language">Switch the app to %1$s</string>
+
+    <!-- 1 · Welcome -->
+    <string name="intro_welcome_title">Welcome to Islam Notify</string>
+    <string name="intro_welcome_text">Prayer times, Azan and Athkar for your city.</string>
+
+    <!-- 2 · What's in the app -->
+    <string name="intro_features_title">What\'s in the app</string>
+    <string name="intro_feature_notification_title">Prayer times notification</string>
+    <string name="intro_feature_notification_text">The next prayer and today\'s times, always in your notification bar.</string>
+    <string name="intro_feature_azan_title">Azan &amp; Iqama</string>
+    <string name="intro_feature_azan_text">Choose a reciter, or use your own audio file.</string>
+    <string name="intro_feature_alarms_title">Alarms</string>
+    <string name="intro_feature_alarms_text">Set an alarm before or after any prayer.</string>
+    <string name="intro_feature_athkar_title">Athkar</string>
+    <string name="intro_feature_athkar_text">Morning and evening Athkar, with a counter.</string>
+    <string name="intro_feature_calendar_title">Hijri calendar</string>
+    <string name="intro_feature_calendar_text">Hijri dates and Islamic occasions.</string>
+
+    <!-- 3 · Location -->
+    <string name="intro_location_title">Set your location</string>
+    <string name="intro_location_text">Prayer times are calculated for your city.</string>
+    <string name="intro_location_note">Your location is used only to calculate prayer times.</string>
+    <string name="intro_location_automatic_title">Use my location</string>
+    <string name="intro_location_automatic_text">Times update automatically when you travel.</string>
+    <string name="intro_location_recommended">Recommended</string>
+    <string name="intro_location_city_title">Choose a city</string>
+    <string name="intro_location_city_text">Search for your city. No location access needed.</string>
+    <!-- %1$s: the calculation method. -->
+    <string name="intro_location_automatic_method">Automatic · %1$s</string>
+
+    <!-- 4 · Notifications (Android 13+) -->
+    <string name="intro_notifications_title">Turn on notifications</string>
+    <string name="intro_notifications_text">For the Azan, reminders and the prayer times notification.</string>
+    <string name="intro_notifications_allow">Allow notifications</string>
+    <string name="intro_notifications_note">You can change this later in Settings.</string>
+    <string name="intro_notifications_on">Notifications are on</string>
+    <string name="intro_notifications_off">Notifications are off. You can turn them on later in Settings.</string>
+    <string name="intro_notification_preview">Preview of the prayer times notification</string>
+
+    <!-- 5 · Ready -->
+    <string name="intro_ready_title">You\'re all set</string>
+    <!-- %1$s: the city. -->
+    <string name="intro_ready_location_automatic">Location: %1$s (automatic)</string>
+    <string name="intro_ready_location_chosen_city">Location: %1$s (chosen city)</string>
+    <string name="intro_ready_notifications_on">Notifications: on</string>
+    <string name="intro_ready_notifications_off">Notifications: off</string>
+    <string name="intro_ready_notifications_off_hint">Turn them on any time in Settings</string>
+    <!-- %1$s: the Azan sound's name. -->
+    <string name="intro_ready_azan">Azan: %1$s</string>
+    <string name="intro_ready_azan_hint">Change sounds in Settings</string>
+    <string name="intro_ready_tip">Tap the sound icon next to a prayer to switch between the Azan, a short sound and silent.</string>
+</resources>
