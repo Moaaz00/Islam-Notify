@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -40,6 +41,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -149,9 +152,16 @@ fun LocationSettingsContent(
             if (status != null) LocationStatusLine(status, onFix = controller::useMyLocation)
             if (status == null || status == LocationStatus.FINDING) {
                 // Stays (disabled) while finding, so focus isn't lost from under the user.
+                val enabled = status == null
                 OutlinedButton(
                     onClick = controller::useMyLocation,
-                    enabled = status == null,
+                    enabled = enabled,
+                    border = if (enabled) {
+                        BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                    } else {
+                        ButtonDefaults.outlinedButtonBorder(enabled = false)
+                    },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = accentTextColor()),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
@@ -164,6 +174,18 @@ fun LocationSettingsContent(
             }
         }
     }
+}
+
+/**
+ * Text in the theme's accent, like "Change", so a button reads as enabled. The light themes' primary
+ * is about 3.9:1 on the background, under the 4.5:1 text needs; there the darker primary tint is used.
+ */
+@Composable
+private fun accentTextColor(): Color {
+    val colors = MaterialTheme.colorScheme
+    val readable = LocationSheetRules.contrastRatio(colors.primary.luminance(), colors.background.luminance()) >=
+        LocationSheetRules.MIN_TEXT_CONTRAST
+    return if (readable) colors.primary else colors.onPrimaryContainer
 }
 
 @Composable

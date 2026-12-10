@@ -67,4 +67,21 @@ object LocationSheetRules {
     }
 
     private const val MINUTE_MS = 60_000L
+
+    /** A read mark after [previous]: [now], or one more when the clock has not moved on. */
+    fun nextReadMark(now: Long, previous: Long): Long = maxOf(now, previous + 1)
+
+    /**
+     * Whether the sheet can open: its content is loaded and comes from a read made when the sheet
+     * opened ([openedMark]) or later. The sheet takes its height from its first layout.
+     */
+    fun sheetReady(loaded: Boolean, readMark: Long, openedMark: Long): Boolean =
+        loaded && readMark >= openedMark
+
+    /** The least contrast normal-size text needs (WCAG AA). */
+    const val MIN_TEXT_CONTRAST = 4.5f
+
+    /** The WCAG contrast ratio of two colours, from their relative luminances (0 to 1). */
+    fun contrastRatio(luminanceA: Float, luminanceB: Float): Float =
+        (maxOf(luminanceA, luminanceB) + 0.05f) / (minOf(luminanceA, luminanceB) + 0.05f)
 }

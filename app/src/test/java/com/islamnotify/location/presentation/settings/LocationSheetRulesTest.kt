@@ -82,4 +82,34 @@ class LocationSheetRulesTest {
         val unknown = NamedPlace("Cairo", null, 30.04, 31.24, null)
         assertEquals(unknown, placePreview(unknown).toNamedPlace())
     }
+
+    @Test
+    fun `read marks always move on, even when the clock has not`() {
+        assertEquals(500L, LocationSheetRules.nextReadMark(now = 500L, previous = 100L))
+        assertEquals(101L, LocationSheetRules.nextReadMark(now = 100L, previous = 100L))
+        assertEquals(101L, LocationSheetRules.nextReadMark(now = 90L, previous = 100L))
+    }
+
+    @Test
+    fun `the sheet waits for a state read when it opened`() {
+        // The state kept from the last opening (the place or mode may have changed since).
+        assertEquals(false, LocationSheetRules.sheetReady(loaded = true, readMark = 100L, openedMark = 200L))
+        // Nothing read yet.
+        assertEquals(false, LocationSheetRules.sheetReady(loaded = false, readMark = 0L, openedMark = 200L))
+        // The read this opening asked for, or a later one (after a rotation, or a new process).
+        assertEquals(true, LocationSheetRules.sheetReady(loaded = true, readMark = 200L, openedMark = 200L))
+        assertEquals(true, LocationSheetRules.sheetReady(loaded = true, readMark = 300L, openedMark = 200L))
+    }
+
+    @Test
+    fun `contrast ratio follows WCAG`() {
+        assertEquals(21f, LocationSheetRules.contrastRatio(1f, 0f), 0.001f)
+        assertEquals(21f, LocationSheetRules.contrastRatio(0f, 1f), 0.001f)
+        assertEquals(1f, LocationSheetRules.contrastRatio(0.4f, 0.4f), 0.001f)
+        // The light themes' green primary (#657D5D, luminance 0.1822) on the cream background
+        // (#EFEDE4, 0.8452): about 3.85, under the 4.5 text needs.
+        val ratio = LocationSheetRules.contrastRatio(0.1822f, 0.8452f)
+        assertEquals(3.85f, ratio, 0.01f)
+        assertEquals(true, ratio < LocationSheetRules.MIN_TEXT_CONTRAST)
+    }
 }

@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -31,7 +32,11 @@ import com.islamnotify.location.domain.model.NamedPlace
  * nor reappears on the way back.
  *
  * The sheet opens only once its content is loaded: it takes its height from its first layout, and
- * content arriving during the open animation was left below the screen edge, under the navigation bar.
+ * content arriving during the open animation was left below the screen edge, under the navigation bar
+ * (or left a gap when it got shorter). [viewModel] outlives the sheet and keeps its last state, so on
+ * each opening the sheet asks it to read again ([LocationSettingsViewModel.reload]) and waits for a
+ * state from that read: opened again right after the place or mode changed, it never measures the old
+ * content. The mark is saved, so after a rotation the sheet shows the state it already has at once.
  * Content taller than the screen (large font, small phone, landscape) scrolls, and ends above the
  * navigation bar.
  */
@@ -43,8 +48,9 @@ fun LocationSheet(
     onRecentPlace: ((NamedPlace) -> Unit)? = null,
     viewModel: LocationSettingsViewModel = hiltViewModel()
 ) {
+    val openedMark = rememberSaveable { viewModel.reload() }
     val state by viewModel.state.collectAsStateWithLifecycle()
-    if (!state.loaded) return
+    if (!LocationSheetRules.sheetReady(state.loaded, state.readMark, openedMark)) return
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
