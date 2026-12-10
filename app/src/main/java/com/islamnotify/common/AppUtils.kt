@@ -35,7 +35,10 @@ object AppUtils {
 
     const val NOTIFICATION_PROGRESS_ALARM_ACTION = "NOTIFICATION_PROGRESS_ALARM_ACTION"
 
-    const val PRAYER_NOTIFICATION_CHANNEL_ID = "PRAYER_NOTIFICATION_CHANNEL_ID"
+    // The always-on prayer times notification. New id: the first one showed a badge on the app
+    // icon, and a channel's settings can't be changed by the app afterwards.
+    const val PRAYER_NOTIFICATION_CHANNEL_ID = "PRAYER_STATUS_CHANNEL"
+    const val OLD_PRAYER_NOTIFICATION_CHANNEL_ID = "PRAYER_NOTIFICATION_CHANNEL_ID"
     const val EVENTS_NOTIFICATION_CHANNEL_ID = "EVENTS_NOTIFICATION_CHANNEL_ID"
     const val SOUNDS_NOTIFICATION_CHANNEL_ID = "SOUNDS_NOTIFICATION_CHANNEL_ID"
     const val OTHERS_NOTIFICATION_CHANNEL_ID = "OTHERS_NOTIFICATION_CHANNEL_ID"
