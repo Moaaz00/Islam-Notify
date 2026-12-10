@@ -17,9 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -44,10 +41,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -60,7 +55,6 @@ import com.islamnotify.R
 import com.islamnotify.location.domain.model.LocationMode
 import com.islamnotify.location.domain.model.NamedPlace
 import com.islamnotify.location.domain.model.SavedLocation
-import com.islamnotify.location.presentation.access.LocationAccessController
 import com.islamnotify.location.presentation.access.rememberLocationAccessController
 import com.islamnotify.location.presentation.label
 import com.islamnotify.location.presentation.labelRes
@@ -135,7 +129,7 @@ fun LocationSettingsContent(
                     ?: stringResource(LocationMode.CHOSEN_CITY.labelRes()),
                 action = stringResource(R.string.location_change) to onChooseCity
             )
-            if (status != null) StatusLine(status, controller)
+            if (status != null) LocationStatusLine(status, onFix = controller::useMyLocation)
             if (onRecentPlace != null && state.recent.isNotEmpty()) {
                 RecentPlaces(state.recent, onRecentPlace)
             }
@@ -149,7 +143,7 @@ fun LocationSettingsContent(
             )
             // One status call: TalkBack keeps its place and announces "Finding…" turning into
             // the result.
-            if (status != null) StatusLine(status, controller)
+            if (status != null) LocationStatusLine(status, onFix = controller::useMyLocation)
             if (status == null || status == LocationStatus.FINDING) {
                 // Stays (disabled) while finding, so focus isn't lost from under the user.
                 OutlinedButton(
@@ -244,53 +238,6 @@ private fun PlaceCard(
     }
 }
 
-/** The problem with its fix, or the progress while finding. Every fix is "Use my location". */
-@Composable
-private fun StatusLine(status: LocationStatus, controller: LocationAccessController) {
-    val finding = status == LocationStatus.FINDING
-    Surface(
-        color = if (finding) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.errorContainer,
-        contentColor = if (finding) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onErrorContainer,
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .heightIn(min = 48.dp)
-                .padding(start = 12.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (finding) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                )
-            } else {
-                Icon(Icons.Filled.Warning, contentDescription = null, modifier = Modifier.size(18.dp))
-            }
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = stringResource(status.textRes()),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(vertical = 12.dp)
-                    .semantics { liveRegion = LiveRegionMode.Polite }
-            )
-            status.actionRes()?.let { action ->
-                TextButton(onClick = controller::useMyLocation) {
-                    Text(
-                        text = stringResource(action),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onErrorContainer
-                    )
-                }
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RecentPlaces(recent: List<NamedPlace>, onRecentPlace: (NamedPlace) -> Unit) {
@@ -326,22 +273,6 @@ private fun Note(text: String) {
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
-}
-
-private fun LocationStatus.textRes(): Int = when (this) {
-    LocationStatus.FINDING -> R.string.location_status_finding
-    LocationStatus.OFF -> R.string.location_status_off
-    LocationStatus.NOT_ALLOWED -> R.string.location_status_not_allowed
-    LocationStatus.BLOCKED -> R.string.location_status_blocked
-    LocationStatus.NOT_FOUND -> R.string.location_status_not_found
-}
-
-private fun LocationStatus.actionRes(): Int? = when (this) {
-    LocationStatus.FINDING -> null
-    LocationStatus.OFF -> R.string.location_action_turn_on
-    LocationStatus.NOT_ALLOWED -> R.string.location_action_allow
-    LocationStatus.BLOCKED -> R.string.location_action_settings
-    LocationStatus.NOT_FOUND -> R.string.location_action_retry
 }
 
 /** "Updated 5 min ago · approximate", or "Not updated since Tuesday". */
