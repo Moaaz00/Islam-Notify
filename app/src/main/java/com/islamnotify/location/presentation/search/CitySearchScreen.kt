@@ -247,7 +247,7 @@ private fun IdleContent(state: CitySearchUiState, onRecent: (NamedPlace) -> Unit
             }
             items(state.recent) { place ->
                 CityRow(
-                    title = placeLabel(context, place.name, place.countryCode),
+                    title = placeLabel(context, place.name, place.countryCode, languageTag = place.languageTag),
                     subtitle = null,
                     onClick = { onRecent(place) }
                 )
@@ -412,7 +412,9 @@ private fun CityPreviewPanel(
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = placeLabel(context, place.name, place.countryCode, selection.fallbackCountryName),
+                            text = placeLabel(
+                                context, place.name, place.countryCode, selection.fallbackCountryName, place.languageTag
+                            ),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.semantics { heading() }
