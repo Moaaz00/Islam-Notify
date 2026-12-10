@@ -12,5 +12,10 @@ data class SavedLocation(
      * the city was chosen. Reading the saved place, or a failed attempt, never changes it.
      */
     val updatedAt: Long,
-    val mode: LocationMode
+    val mode: LocationMode,
+    /**
+     * BCP-47 tag of the language [name] is written in. Null when unknown (saved by older versions).
+     * After the app's language changes, the name stays in the old language until it is looked up again.
+     */
+    val nameLanguageTag: String? = null
 )
