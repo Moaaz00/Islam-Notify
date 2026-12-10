@@ -43,6 +43,10 @@ object Screen {
     /** The location page (Settings › Location and the status cards): the same content as the home sheet. */
     @Keep @Serializable data object LocationSettings
 
+    // ===== Intro ===== (IntroActivity's own NavHost, with locationGraph for "Choose a city")
+    /** The intro's pages. */
+    @Keep @Serializable data object Intro
+
     // ===== Athkar ===== (destinations in com.islamnotify.athkar.presentation.athkarGraph)
     @Keep @Serializable data object Athkar
     @Keep @Serializable data class AthkarList(val listId: Long)
