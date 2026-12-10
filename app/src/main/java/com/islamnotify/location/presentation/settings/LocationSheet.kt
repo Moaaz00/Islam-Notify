@@ -12,11 +12,14 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.islamnotify.R
 import com.islamnotify.location.domain.model.NamedPlace
 
@@ -26,14 +29,22 @@ import com.islamnotify.location.domain.model.NamedPlace
  * Screen.PlacePreview for an earlier place (location.presentation.placePreview). Both leave the
  * home screen: close the sheet first (the caller's flag), so it neither vanishes mid-animation
  * nor reappears on the way back.
+ *
+ * The sheet opens only once its content is loaded: it takes its height from its first layout, and
+ * content arriving during the open animation was left below the screen edge, under the navigation bar.
+ * Content taller than the screen (large font, small phone, landscape) scrolls, and ends above the
+ * navigation bar.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LocationSheet(
     onDismiss: () -> Unit,
     onChooseCity: () -> Unit,
-    onRecentPlace: ((NamedPlace) -> Unit)? = null
+    onRecentPlace: ((NamedPlace) -> Unit)? = null,
+    viewModel: LocationSettingsViewModel = hiltViewModel()
 ) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    if (!state.loaded) return
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -54,7 +65,7 @@ fun LocationSheet(
                     .padding(bottom = 12.dp)
                     .semantics { heading() }
             )
-            LocationSettingsContent(onChooseCity = onChooseCity, onRecentPlace = onRecentPlace)
+            LocationSettingsContent(onChooseCity = onChooseCity, onRecentPlace = onRecentPlace, viewModel = viewModel)
         }
     }
 }
