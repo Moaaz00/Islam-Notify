@@ -100,4 +100,16 @@ class LocationSheetRulesTest {
         assertEquals(true, LocationSheetRules.sheetReady(loaded = true, readMark = 200L, openedMark = 200L))
         assertEquals(true, LocationSheetRules.sheetReady(loaded = true, readMark = 300L, openedMark = 200L))
     }
+
+    @Test
+    fun `contrast ratio follows WCAG`() {
+        assertEquals(21f, LocationSheetRules.contrastRatio(1f, 0f), 0.001f)
+        assertEquals(21f, LocationSheetRules.contrastRatio(0f, 1f), 0.001f)
+        assertEquals(1f, LocationSheetRules.contrastRatio(0.4f, 0.4f), 0.001f)
+        // The light themes' green primary (#657D5D, luminance 0.1822) on the cream background
+        // (#EFEDE4, 0.8452): about 3.85, under the 4.5 text needs.
+        val ratio = LocationSheetRules.contrastRatio(0.1822f, 0.8452f)
+        assertEquals(3.85f, ratio, 0.01f)
+        assertEquals(true, ratio < LocationSheetRules.MIN_TEXT_CONTRAST)
+    }
 }

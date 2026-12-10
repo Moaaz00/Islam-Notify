@@ -77,4 +77,11 @@ object LocationSheetRules {
      */
     fun sheetReady(loaded: Boolean, readMark: Long, openedMark: Long): Boolean =
         loaded && readMark >= openedMark
+
+    /** The least contrast normal-size text needs (WCAG AA). */
+    const val MIN_TEXT_CONTRAST = 4.5f
+
+    /** The WCAG contrast ratio of two colours, from their relative luminances (0 to 1). */
+    fun contrastRatio(luminanceA: Float, luminanceB: Float): Float =
+        (maxOf(luminanceA, luminanceB) + 0.05f) / (minOf(luminanceA, luminanceB) + 0.05f)
 }
