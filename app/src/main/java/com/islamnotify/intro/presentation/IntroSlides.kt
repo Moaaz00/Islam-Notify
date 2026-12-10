@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -132,6 +133,9 @@ internal fun PageNote(text: String) {
 @Composable
 internal fun WelcomePage() {
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wave = LocalIntroWaveHeight.current
+        // Smaller on short pages (landscape, large text), so the title shows without scrolling.
+        val spacing = IntroRules.welcomeSpacing(maxHeight.value, wave.value, LocalDensity.current.fontScale)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -139,16 +143,16 @@ internal fun WelcomePage() {
                 // Centred in the page while it fits, scrolling when it doesn't (large text).
                 .heightIn(min = maxHeight)
                 .padding(horizontal = 32.dp)
-                .padding(top = 64.dp, bottom = LocalIntroWaveHeight.current),
+                .padding(top = spacing.topDp.dp, bottom = wave),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             Image(
                 painter = rememberAppIconPainter(),
                 contentDescription = null,
-                modifier = Modifier.size(120.dp)
+                modifier = Modifier.size(spacing.iconDp.dp)
             )
-            Spacer(Modifier.height(40.dp))
+            Spacer(Modifier.height(spacing.gapDp.dp))
             PageTitle(
                 text = stringResource(R.string.intro_welcome_title),
                 subtitle = stringResource(R.string.intro_welcome_text)

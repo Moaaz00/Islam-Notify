@@ -6,6 +6,7 @@ import com.islamnotify.intro.presentation.IntroPage
 import com.islamnotify.intro.presentation.IntroRules
 import com.islamnotify.intro.presentation.LocationWay
 import com.islamnotify.intro.presentation.NotificationAnswer
+import com.islamnotify.intro.presentation.WelcomeSpacing
 import com.islamnotify.location.domain.model.LocationMode
 import com.islamnotify.location.presentation.access.LocationAccessState
 import com.islamnotify.location.presentation.settings.LocationStatus
@@ -154,5 +155,34 @@ class IntroRulesTest {
                 assertTrue("$width × $height: $wave", wave >= 0f && wave <= height * 0.25f + 0.01f)
             }
         }
+    }
+
+    @Test
+    fun `the welcome page keeps its spacing where it fits`() {
+        // Upright phones: 393 × 625 dp of page with a 133 dp wave, and 360 × 440 dp with a 110 dp wave.
+        assertEquals(WelcomeSpacing.NORMAL, IntroRules.welcomeSpacing(pageHeightDp = 625f, waveDp = 133f, fontScale = 1f))
+        assertEquals(WelcomeSpacing.NORMAL, IntroRules.welcomeSpacing(pageHeightDp = 440f, waveDp = 110f, fontScale = 1f))
+    }
+
+    @Test
+    fun `on a short page the welcome title shows without scrolling`() {
+        // Landscape: about 240 dp of page with a 60 dp wave.
+        val landscape = IntroRules.welcomeSpacing(pageHeightDp = 240f, waveDp = 60f, fontScale = 1f)
+        assertEquals(WelcomeSpacing(topDp = 16f, iconDp = 76f, gapDp = 16f), landscape)
+        assertTrue(landscape.topDp + landscape.iconDp + landscape.gapDp + 72f + 60f <= 240f)
+    }
+
+    @Test
+    fun `the welcome icon never shrinks below 48 dp`() {
+        assertEquals(48f, IntroRules.welcomeSpacing(pageHeightDp = 200f, waveDp = 50f, fontScale = 2f).iconDp, 0.01f)
+    }
+
+    @Test
+    fun `large text on a small phone keeps the full icon with less space around it`() {
+        // 360 × 640 dp at font scale 2.0: about 420 dp of page, a 105 dp wave, a 144 dp title.
+        assertEquals(
+            WelcomeSpacing(topDp = 16f, iconDp = 120f, gapDp = 16f),
+            IntroRules.welcomeSpacing(pageHeightDp = 420f, waveDp = 105f, fontScale = 2f)
+        )
     }
 }

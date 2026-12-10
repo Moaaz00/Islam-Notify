@@ -2,6 +2,8 @@ package com.islamnotify.intro.presentation
 
 import android.app.Notification
 import android.content.Context
+import android.content.res.Configuration
+import android.os.Build
 import android.view.ContextThemeWrapper
 import android.view.View
 import android.view.ViewGroup
@@ -23,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
@@ -93,8 +96,11 @@ class NotificationPreviewSource @Inject constructor(
 
 /**
  * [notification] drawn the way the notification shade draws it: Android's header (icon, app name,
- * date and city) above the expanded view. The views take their text colours from a light or dark
- * platform theme that matches the app's theme, on a matching surface.
+ * date and city) above the expanded view, light or dark like the app's theme.
+ *
+ * The views' notification text colours follow the night mode of the configuration they are inflated
+ * in (API 29+), not the theme, so they get a configuration that matches the app's theme. Below API 29
+ * they are always dark on light, as in the shade then, so the card stays light there.
  */
 @Composable
 fun PrayerNotificationPreview(
@@ -103,18 +109,15 @@ fun PrayerNotificationPreview(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val dark = MaterialTheme.colorScheme.isDark
+    val dark = MaterialTheme.colorScheme.isDark && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
     val description = stringResource(R.string.intro_notification_preview)
     val subText = notification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
     // Inflated once per notification and theme, not on every recomposition (that would restart
     // the countdown).
-    val expanded: Result<View>? = remember(notification, dark) {
+    val themed = remember(context, dark) { previewContext(context, dark) }
+    val expanded: Result<View>? = remember(notification, themed) {
         @Suppress("DEPRECATION") // The custom expanded view the renderer set; there is no other getter.
         notification.bigContentView?.let { views ->
-            val themed = ContextThemeWrapper(
-                context,
-                if (dark) android.R.style.Theme_Material else android.R.style.Theme_Material_Light
-            )
             try {
                 Result.success(views.apply(themed, FrameLayout(themed)))
             } catch (e: RuntimeException) {
@@ -123,10 +126,15 @@ fun PrayerNotificationPreview(
         }
     }
     LaunchedEffect(expanded) { expanded?.exceptionOrNull()?.let(onFailed) }
+    // The app's own surface when the card matches its theme; the platform theme's when a dark app
+    // theme gets the light card (below API 29).
+    val matchesApp = dark == MaterialTheme.colorScheme.isDark
+    val cardColor = if (matchesApp) MaterialTheme.colorScheme.surface else Color(themed.themeColor(android.R.attr.colorBackground))
+    val headerColor = if (matchesApp) MaterialTheme.colorScheme.onSurfaceVariant else Color(themed.themeColor(android.R.attr.textColorSecondary))
 
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = cardColor,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
         // One item for TalkBack: a picture of the notification.
         modifier = modifier
@@ -147,7 +155,7 @@ fun PrayerNotificationPreview(
                 Text(
                     text = listOfNotNull(stringResource(R.string.app_name), subText).joinToString(HEADER_SEPARATOR),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = headerColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -168,6 +176,27 @@ fun PrayerNotificationPreview(
                 )
             }
         }
+    }
+}
+
+/** [context] in a light or [dark] platform theme, with the night mode to match. */
+private fun previewContext(context: Context, dark: Boolean): Context {
+    val configuration = Configuration(context.resources.configuration).apply {
+        uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+            (if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO)
+    }
+    return ContextThemeWrapper(
+        context.createConfigurationContext(configuration),
+        if (dark) android.R.style.Theme_Material else android.R.style.Theme_Material_Light
+    )
+}
+
+private fun Context.themeColor(attr: Int): Int {
+    val values = obtainStyledAttributes(intArrayOf(attr))
+    try {
+        return values.getColor(0, 0)
+    } finally {
+        values.recycle()
     }
 }
 
