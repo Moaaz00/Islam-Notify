@@ -19,6 +19,7 @@ import com.islamnotify.main.domain.MainPreferencesRepository
 import com.islamnotify.notification.domain.NotificationWork
 import com.islamnotify.prayer_times.domain.PrayerDataUseCase
 import com.islamnotify.prayer_times.domain.model.PrayerConfig
+import com.islamnotify.sounds.domain.SoundSwitches
 import com.islamnotify.sounds.domain.SoundsWork
 import com.islamnotify.ui.theme.AppThemeTypes
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -55,6 +56,7 @@ class SettingsViewModel @Inject constructor(
     val eventsWork: EventsWork,
     val preferencesRepository: MainPreferencesRepository,
     val soundsWork: SoundsWork,
+    private val soundSwitches: SoundSwitches,
     val calendarRepository: CalendarRepository,
     private val crashReporter: CrashReporter
 ) : ViewModel() {
@@ -293,23 +295,12 @@ class SettingsViewModel @Inject constructor(
 
     fun onToggleAzanSound(enabled: Boolean) {
         _uiState.update { it.copy(isAzanSoundEnabled = enabled) }
-        viewModelScope.launch {
-            soundsWork.saveConfig {
-                it.copy(isAzanEnabled = enabled)
-            }
-            // Plans the azans now on (an azan already set while off is skipped when it goes off).
-            soundsWork.startScheduling()
-        }
+        viewModelScope.launch { soundSwitches.setAzan(enabled) }
     }
 
     fun onToggleIqamaSound(enabled: Boolean) {
         _uiState.update { it.copy(isIqamaSoundEnabled = enabled) }
-        viewModelScope.launch {
-            soundsWork.saveConfig {
-                it.copy(isIqamaEnabled = enabled)
-            }
-            soundsWork.startScheduling()
-        }
+        viewModelScope.launch { soundSwitches.setIqama(enabled) }
     }
 
     /** Read when each sound starts, so nothing needs planning again. */
