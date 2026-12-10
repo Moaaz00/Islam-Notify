@@ -21,7 +21,7 @@ class AlarmSettingsStoreTest {
         assertEquals(AlarmSettings(), settings)
         assertEquals(AlarmSound.Default, settings.soundFor(AlarmKind.PRAYER))
         assertEquals(3, settings.maxSnoozes)
-        assertEquals(10, settings.snoozeMinutes)
+        assertEquals(5, settings.snoozeMinutes) // 9c6d7b1 made 5 minutes the default
     }
 
     @Test
