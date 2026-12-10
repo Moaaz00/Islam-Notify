@@ -1,19 +1,24 @@
 package com.islamnotify.main.presentation
 
+import android.content.Context
 import android.util.Log
 import androidx.compose.runtime.mutableStateListOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.batoulapps.adhan2.CalculationMethod
+import com.islamnotify.R
 import com.islamnotify.calendar.domain.CalendarRepository
 import com.islamnotify.calendar.domain.DateConfig
 import com.islamnotify.common.AppUtils
+import com.islamnotify.common.AppUtils.getLocalizedContext
+import com.islamnotify.common.data.LocationIdentity
 import com.islamnotify.common.domain.CrashReporter
 import com.islamnotify.events.domain.EventsWork
 import com.islamnotify.events.util.EventsUtils
+import com.islamnotify.location.domain.LocationRepository
+import com.islamnotify.location.domain.model.SavedLocation
 import com.islamnotify.main.domain.MainPreferencesConfig
 import com.islamnotify.main.domain.MainPreferencesRepository
-import com.islamnotify.main.domain.PermissionDialogs
 import com.islamnotify.notification.domain.NotificationWorkState
 import com.islamnotify.notification.domain.NotificationFailureCauses
 import com.islamnotify.notification.domain.NotificationWork
@@ -27,7 +32,9 @@ import com.islamnotify.sounds.domain.SoundStates
 import com.islamnotify.sounds.domain.SoundsConfig
 import com.islamnotify.sounds.domain.SoundsWork
 import com.islamnotify.sounds.utils.SoundsUtils
+import com.islamnotify.warnings.domain.StatusMonitor
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -44,12 +51,17 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import java.time.LocalDate
+import java.time.ZonedDateTime
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
 @HiltViewModel
 class MainViewModel @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val locationRepository: LocationRepository,
+    private val statusMonitor: StatusMonitor,
     private val prayerDataUseCase: PrayerDataUseCase,
     private val notificationWork: NotificationWork,
     private val mainPreferencesRepository: MainPreferencesRepository,
@@ -89,8 +101,40 @@ class MainViewModel @Inject constructor(
 
     private var countDownJob: Job? = null
 
+    /** The running load of prayer times: the one at start, or a retry. */
+    private var loadJob: Job? = null
+
     private val _hijriDate = MutableStateFlow(String())
     val hijriDate = _hijriDate.asStateFlow()
+
+    /** The civil day [hijriDate] was built for; null until it is built. */
+    @Volatile
+    private var hijriDateDay: LocalDate? = null
+
+    private val languageChangeTracker = LanguageChangeTracker()
+
+    /**
+     * The saved place, for the location chip. Read once up front, like the cached prayer times in
+     * [loadInitialData], so the chip doesn't appear a frame late.
+     */
+    val savedLocation: StateFlow<SavedLocation?> = locationRepository.observeSavedLocation()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = runBlocking { locationRepository.observeSavedLocation().first() }
+        )
+
+    /** True while a position is being found (for "Locating…" before any place is saved). */
+    val isLocating: StateFlow<Boolean> = locationRepository.isLocating
+
+    /** True while automatic mode hasn't been able to update the place lately ("· not updated"). */
+    val isLocationNotUpdated: StateFlow<Boolean> = statusMonitor.locationNotUpdating
+        .map { it != null }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = false
+        )
 
 
     private val _isRefreshing = MutableStateFlow(false)
@@ -134,11 +178,10 @@ class MainViewModel @Inject constructor(
     init {
         populateData()
         observeNextPrayerChanges()
+        reloadWhenPlaceChanges()
 
         viewModelScope.launch(Dispatchers.IO) {
-            val hijriData = calendarRepository.getHijriDate()
-            _hijriDate.value =
-                "${hijriData.dayOfWeek}, ${hijriData.formatedDayOfMonth} ${hijriData.monthName} ${hijriData.formatedYear}"
+            refreshHijriDate()
 
             if (notificationWork.isEnabled().first()) {
                 startNotificationWork()
@@ -176,9 +219,7 @@ class MainViewModel @Inject constructor(
 
             fetchPrayerData()
 
-            val hijriData = calendarRepository.getHijriDate()
-            _hijriDate.value =
-                "${hijriData.dayOfWeek}, ${hijriData.formatedDayOfMonth} ${hijriData.monthName} ${hijriData.formatedYear}"
+            refreshHijriDate()
 
             // Only reschedule when notifications are already on; startNotificationWork()
             // would otherwise re-enable the (disabled) notification toggle.
@@ -189,6 +230,104 @@ class MainViewModel @Inject constructor(
             delay(700)
             _isRefreshing.value = false
         }
+    }
+
+    /**
+     * Called each time the home screen is shown, with the language it is shown in. This view model
+     * outlives the activity being recreated for a new app language, so on a change the Hijri date
+     * line and the notification (which the system keeps showing as last drawn) are rebuilt in it.
+     */
+    fun onLanguageShown(languageTag: String) {
+        if (!languageChangeTracker.onShown(languageTag)) return
+        viewModelScope.launch {
+            refreshHijriDate()
+            // Only when notifications are on; startNotificationWork() would turn them on.
+            if (notificationWork.isEnabled().first()) {
+                startNotificationWork()
+            }
+        }
+    }
+
+    /**
+     * Keeps the Hijri date line current while the home screen is shown: rebuilds it at once (the
+     * day or the Hijri adjustment in Settings may have changed while the screen was away), then
+     * again when the day changes, checked at midnight and at least once a minute (see
+     * [DayChangeCheck]). Runs until cancelled.
+     */
+    suspend fun keepHijriDateCurrent() {
+        refreshHijriDate()
+        while (true) {
+            delay(DayChangeCheck.millisUntilNextCheck(ZonedDateTime.now()))
+            if (hijriDateDay != LocalDate.now()) {
+                refreshHijriDate()
+            }
+        }
+    }
+
+    /**
+     * Looks for a position and prayer times again, from the header shown while there are none.
+     * The header shows "Finding your location…" meanwhile. Ignored while a load is running.
+     */
+    fun retry() {
+        if (loadJob?.isActive == true) return
+        loadJob = viewModelScope.launch {
+            _uiState.value = LocationPrayerState.Loading
+            fetchPrayerData()
+            // Only when notifications are on; startNotificationWork() would turn them on.
+            if (notificationWork.isEnabled().first()) {
+                startNotificationWork()
+            }
+        }
+    }
+
+    /**
+     * Called when the home screen comes back. While it shows that there are no times, tries again
+     * if that could help now (see [HomeHeaderStates.retryOnResume]).
+     */
+    fun onScreenResumed() {
+        statusMonitor.refresh()
+        if (HomeHeaderStates.retryOnResume(_uiState.value, locationRepository.accessProblem())) {
+            retry()
+        }
+    }
+
+    /**
+     * Loads prayer times again when the saved place changes (see [PlaceChange]): a city chosen in
+     * city search, a position found by "Use my location", a move saved by the background work.
+     * Without times the header shows "Finding" meanwhile; otherwise the old times stay until the
+     * new ones are ready.
+     */
+    private fun reloadWhenPlaceChanges() {
+        viewModelScope.launch {
+            var previous = savedLocation.value?.let(LocationIdentity::of)
+            savedLocation.collect { saved ->
+                val current = saved?.let(LocationIdentity::of)
+                if (PlaceChange.needsReload(previous, current, loadRunning = loadJob?.isActive == true)) {
+                    // A load still running was for the old place: its result must not win.
+                    loadJob?.cancel()
+                    if (HomeHeaderStates.hasTimes(_uiState.value)) {
+                        loadJob = viewModelScope.launch { fetchPrayerData() }
+                    } else {
+                        retry()
+                    }
+                }
+                previous = current
+            }
+        }
+    }
+
+    /** Builds the Hijri date line for today, in the app's language. */
+    private suspend fun refreshHijriDate() {
+        val today = LocalDate.now()
+        val hijriData = calendarRepository.getHijriDate()
+        _hijriDate.value = context.getLocalizedContext().getString(
+            R.string.home_hijri_date_line,
+            hijriData.dayOfWeek,
+            hijriData.formatedDayOfMonth,
+            hijriData.monthName,
+            hijriData.formatedYear
+        )
+        hijriDateDay = today
     }
 
     private val _soundMessage = MutableStateFlow<SoundMessage?>(null)
@@ -247,7 +386,7 @@ class MainViewModel @Inject constructor(
     }
 
     private fun populateData() {
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             loadInitialData()
             Log.d("FetchPrayerTimes", "called from refreshData()")
             fetchPrayerData()

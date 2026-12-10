@@ -11,4 +11,68 @@
     <string name="location_latitude_south">%1$s° S</string>
     <string name="location_longitude_east">%1$s° E</string>
     <string name="location_longitude_west">%1$s° W</string>
+
+    <!-- City search (Screen.CitySearch). -->
+    <string name="city_search_title">Choose a city</string>
+    <string name="city_search_back">Back</string>
+    <string name="city_search_field">City or town</string>
+    <string name="city_search_clear">Clear</string>
+    <string name="city_search_hint">Type the name of your city or town, in English or Arabic.</string>
+    <string name="city_search_recent">Recent</string>
+    <string name="city_search_searching">Searching…</string>
+    <string name="city_search_no_results">No city or town found. Check the spelling, or try a nearby larger city.</string>
+    <string name="city_search_offline">No internet connection. City search needs it.</string>
+    <string name="city_search_failed">Couldn\'t search right now.</string>
+    <string name="city_search_not_supported">City search isn\'t available on this phone.</string>
+    <string name="city_search_retry">Retry</string>
+    <!-- Under a result: "Virginia, United States": %1$s = region, %2$s = country. -->
+    <string name="city_search_area">%1$s, %2$s</string>
+
+    <!-- City preview, before saving the city. -->
+    <!-- %1$s = calculation method name. -->
+    <string name="city_preview_method">Calculation: %1$s</string>
+    <string name="city_preview_today">Today</string>
+    <string name="city_preview_loading">Working out today\'s times…</string>
+    <string name="city_preview_saving">Saving…</string>
+    <string name="city_preview_unavailable">Couldn\'t show today\'s times for this city.</string>
+    <string name="city_preview_use">Use this city</string>
+    <string name="city_preview_search_again">Search again</string>
+    <string name="city_preview_save_failed">Couldn\'t save this city. Try again.</string>
+
+    <!-- Location sheet (home chip) and page (Screen.LocationSettings). -->
+    <string name="location_title">Location</string>
+    <string name="location_back">Back</string>
+    <string name="location_none">No location set yet</string>
+    <string name="location_updated_just_now">Updated just now</string>
+    <plurals name="location_updated_minutes">
+        <item quantity="one">Updated %d min ago</item>
+        <item quantity="other">Updated %d min ago</item>
+    </plurals>
+    <plurals name="location_updated_hours">
+        <item quantity="one">Updated %d hour ago</item>
+        <item quantity="other">Updated %d hours ago</item>
+    </plurals>
+    <plurals name="location_updated_days">
+        <item quantity="one">Updated %d day ago</item>
+        <item quantity="other">Updated %d days ago</item>
+    </plurals>
+    <!-- "Updated 5 min ago · approximate": the app has approximate location access only. -->
+    <string name="location_updated_approximate">%1$s · approximate</string>
+    <string name="location_update_now">Update now</string>
+    <string name="location_automatic_note">Updated each time you open the app. In the background the app keeps using the last place.</string>
+    <string name="location_or_choose_city">Or choose a city: no permission needed.</string>
+    <string name="location_status_finding">Finding your location…</string>
+    <string name="location_status_off">Location is turned off on this phone.</string>
+    <string name="location_status_not_allowed">Location access isn\'t allowed for this app.</string>
+    <string name="location_status_blocked">Location access is blocked for this app.</string>
+    <string name="location_status_not_found">Couldn\'t find your location. Check your connection, or choose a city.</string>
+    <string name="location_action_turn_on">Turn on</string>
+    <string name="location_action_allow">Allow</string>
+    <string name="location_action_settings">Settings</string>
+    <string name="location_action_retry">Retry</string>
+    <!-- %1$s = calculation method name. -->
+    <string name="location_chosen_city_method">Chosen city · %1$s</string>
+    <string name="location_change">Change</string>
+    <!-- %1$s = the chosen city. -->
+    <string name="location_chosen_city_note">Times stay on %1$s wherever you are. Location access isn\'t used.</string>
 </resources>

@@ -1,141 +1,124 @@
 package com.islamnotify.intro.presentation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.islamnotify.R
-import com.islamnotify.intro.presentation.components.BatteryGuideSheet
-import com.islamnotify.main.domain.PermissionDialogs
+import com.islamnotify.location.presentation.access.rememberLocationAccessController
 import kotlinx.coroutines.launch
 
-private const val PAGE_WELCOME = 0
-private const val PAGE_FEATURE = 1
-private const val PAGE_PERMISSIONS = 2
-private const val PAGE_READY = 3
-private const val PAGE_COUNT = 4
-
+/**
+ * The intro's pages. Swipe or Next moves on; swipe back or Android's Back goes one page back, and
+ * Back on the first page closes the app (the intro shows again next time). Past the location page
+ * there is nothing to swipe to until a place is saved, and Next stays off there.
+ */
 @Composable
 fun IntroScreen(
-    uiState: IntroUiState,
-    showNotificationRow: Boolean,
-    isPermanentlyDeclined: (PermissionDialogs) -> Boolean,
-    onPageChange: (Int) -> Unit,
-    onGrantLocation: () -> Unit,
-    onGrantNotification: () -> Unit,
-    onGrantBattery: () -> Unit,
-    onOpenBatterySettings: () -> Unit,
-    onDismissBatterySheet: () -> Unit,
-    onShowSkipWarning: () -> Unit,
-    onDismissSkipWarning: () -> Unit,
-    onFinish: () -> Unit
+    viewModel: IntroViewModel,
+    onChooseCity: () -> Unit
 ) {
-    val pagerState = rememberPagerState(pageCount = { PAGE_COUNT })
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val background = MaterialTheme.colorScheme.background
+    if (!state.loaded) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(background)
+        )
+        return
+    }
+    // Here rather than on the location page, so finding goes on while that page is swiped away.
+    val locationController = rememberLocationAccessController()
+
+    val pages = state.pages
+    val reachable = IntroRules.reachablePages(pages, placeSaved = state.place != null)
+    val pagerState = rememberPagerState(pageCount = { reachable })
     val scope = rememberCoroutineScope()
+    val current = pagerState.currentPage
+    val page = pages[current]
 
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.currentPage }.collect { onPageChange(it) }
+    fun goTo(index: Int) {
+        scope.launch { pagerState.animateScrollToPage(index) }
     }
 
-    val currentPage = pagerState.currentPage
-    val isLastPage = currentPage == PAGE_READY
+    BackHandler(enabled = current > 0) { goTo(current - 1) }
 
-    fun goToPage(page: Int) {
-        scope.launch { pagerState.animateScrollToPage(page) }
-    }
-
-    fun onNextClicked() {
-        when (currentPage) {
-            PAGE_PERMISSIONS -> {
-                val optionalDone =
-                    (!showNotificationRow || uiState.notificationGranted) && uiState.batteryGranted
-                if (optionalDone) goToPage(PAGE_PERMISSIONS + 1) else onShowSkipWarning()
-            }
-
-            PAGE_READY -> onFinish()
-            else -> goToPage(currentPage + 1)
-        }
-    }
-
-    // Location is mandatory: lock the Next button on the permissions page until granted.
-    val nextEnabled = currentPage != PAGE_PERMISSIONS || uiState.locationGranted
-
-    val primaryColor = MaterialTheme.colorScheme.primary
-
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background
-    ) { innerPadding ->
+    val primary = MaterialTheme.colorScheme.primary
+    Scaffold(containerColor = background) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = innerPadding.calculateTopPadding())
         ) {
-            // Pager area: cream background with wave overlays at the bottom.
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
             ) {
-                HorizontalPager(
-                    state = pagerState,
-                    userScrollEnabled = false,
-                    modifier = Modifier.fillMaxSize()
-                ) { page ->
-                    when (page) {
-                        PAGE_WELCOME -> InfoSlide(
-                            painter = rememberAppIconPainter(),
-                            title = stringResource(R.string.intro_welcome_title),
-                            body = stringResource(R.string.intro_welcome_body)
-                        )
-
-                        PAGE_FEATURE -> InfoSlide(
-                            painter = painterResource(R.drawable.resized_figma_expanded_notification),
-                            title = stringResource(R.string.intro_feature_title),
-                            body = stringResource(R.string.intro_feature_body),
-                            imageHeight = 220.dp
-                        )
-
-                        PAGE_PERMISSIONS -> PermissionsSlide(
-                            uiState = uiState,
-                            showNotificationRow = showNotificationRow,
-                            isPermanentlyDeclined = isPermanentlyDeclined,
-                            onGrantLocation = onGrantLocation,
-                            onGrantNotification = onGrantNotification,
-                            onGrantBattery = onGrantBattery
-                        )
-
-                        PAGE_READY -> InfoSlide(
-                            painter = rememberAppIconPainter(),
-                            title = stringResource(R.string.intro_ready_title),
-                            body = stringResource(R.string.intro_ready_body)
-                        )
+                // Flattened in landscape and on short pages; every page leaves the same room below its content.
+                val wave = IntroRules.waveHeight(maxWidth.value, maxHeight.value).dp
+                CompositionLocalProvider(LocalIntroWaveHeight provides wave) {
+                    HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { index ->
+                        when (pages[index]) {
+                            IntroPage.WELCOME -> WelcomePage()
+                            IntroPage.FEATURES -> FeaturesPage()
+                            IntroPage.LOCATION -> LocationPage(
+                                state = state,
+                                controller = locationController,
+                                onUseMyLocation = {
+                                    viewModel.onUseMyLocation()
+                                    locationController.useMyLocation()
+                                },
+                                onChooseCity = onChooseCity
+                            )
+                            IntroPage.NOTIFICATIONS -> NotificationsPage(
+                                state = state,
+                                preview = viewModel::notificationPreview,
+                                onPreviewFailed = viewModel::onNotificationPreviewFailed,
+                                onResult = viewModel::onNotificationResult,
+                                onCheck = viewModel::onNotificationCheck
+                            )
+                            IntroPage.READY -> ReadyPage(state)
+                        }
                     }
                 }
 
@@ -143,57 +126,59 @@ fun IntroScreen(
                 Image(
                     painter = painterResource(R.drawable.ic_wave_background),
                     contentDescription = null,
-                    contentScale = ContentScale.FillWidth,
+                    contentScale = ContentScale.FillBounds,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(wave * WAVE_BACKGROUND_SHARE)
                         .align(Alignment.BottomCenter)
                 )
-
-                // Primary-colored wave — creates the wavy transition into the green bottom bar.
+                // Primary-coloured wave: the wavy edge of the bottom bar.
                 Image(
                     painter = painterResource(R.drawable.ic_wave_foreground),
                     contentDescription = null,
-                    contentScale = ContentScale.FillWidth,
-                    colorFilter = ColorFilter.tint(primaryColor),
+                    contentScale = ContentScale.FillBounds,
+                    colorFilter = ColorFilter.tint(primary),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(wave)
                         .align(Alignment.BottomCenter)
                 )
             }
 
-            // Green bottom section: page indicators + full-width Next / Finish button.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(primaryColor)
+                    .background(primary)
                     .padding(bottom = innerPadding.calculateBottomPadding())
-                    .padding(vertical = 30.dp),
+                    .padding(vertical = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                PageIndicator(pageCount = PAGE_COUNT, currentPage = currentPage)
-
-                Spacer(Modifier.height(30.dp))
-
+                PageDots(count = pages.size, current = current)
+                Spacer(Modifier.height(24.dp))
+                val button = IntroRules.button(page)
                 Button(
-                    onClick = { onNextClicked() },
-                    enabled = nextEnabled,
+                    onClick = { if (button == IntroButton.START) viewModel.finish() else goTo(current + 1) },
+                    enabled = IntroRules.buttonEnabled(pages, current, reachable),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .padding(horizontal = 20.dp),
                     shape = RoundedCornerShape(15.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                        contentColor = primaryColor,
-                        disabledContainerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.4f),
-                        disabledContentColor = primaryColor.copy(alpha = 0.5f)
+                        containerColor = background,
+                        contentColor = primary,
+                        disabledContainerColor = background.copy(alpha = 0.4f),
+                        disabledContentColor = primary.copy(alpha = 0.5f)
                     )
                 ) {
                     Text(
-                        text = if (isLastPage) {
-                            stringResource(R.string.intro_finish)
-                        } else {
-                            stringResource(R.string.intro_next)
-                        },
+                        text = stringResource(
+                            when (button) {
+                                IntroButton.GET_STARTED -> R.string.intro_get_started
+                                IntroButton.START -> R.string.intro_start
+                                IntroButton.NEXT -> R.string.intro_next
+                            }
+                        ),
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Bold
                     )
@@ -201,52 +186,32 @@ fun IntroScreen(
             }
         }
     }
-
-    if (uiState.showSkipWarning) {
-        SkipWarningDialog(
-            onConfirm = {
-                onDismissSkipWarning()
-                goToPage(PAGE_PERMISSIONS + 1)
-            },
-            onDismiss = onDismissSkipWarning
-        )
-    }
-
-    if (uiState.showBatterySheet) {
-        BatteryGuideSheet(
-            onOpenSettings = onOpenBatterySettings,
-            onDismiss = onDismissBatterySheet
-        )
-    }
 }
 
+/** The ripple's height next to the main wave's (the drawables are 120 and 140 high). */
+private const val WAVE_BACKGROUND_SHARE = 120f / 140f
+
+/** One dot per page of the intro (also the ones not reachable yet); the current one is solid. */
 @Composable
-private fun SkipWarningDialog(
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.intro_skip_warning_title)) },
-        text = { Text(text = stringResource(R.string.intro_skip_warning_message)) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(
-                    text = stringResource(R.string.intro_skip_confirm),
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
+private fun PageDots(count: Int, current: Int) {
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val description = stringResource(R.string.intro_page_of, current + 1, count)
+    Row(
+        // A live region, so TalkBack says the new page after Next or a swipe.
+        modifier = Modifier.clearAndSetSemantics {
+            contentDescription = description
+            liveRegion = LiveRegionMode.Polite
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(
-                    text = stringResource(R.string.intro_skip_cancel),
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        },
-        containerColor = MaterialTheme.colorScheme.surface,
-        titleContentColor = MaterialTheme.colorScheme.onSurface,
-        textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-    )
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        repeat(count) { index ->
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(if (index == current) onPrimary else onPrimary.copy(alpha = 0.3f))
+            )
+        }
+    }
 }

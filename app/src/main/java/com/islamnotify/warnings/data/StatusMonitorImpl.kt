@@ -14,6 +14,7 @@ import com.islamnotify.sounds.domain.SoundsWork
 import com.islamnotify.warnings.domain.AlertFeatures
 import com.islamnotify.warnings.domain.DeviceStatus
 import com.islamnotify.warnings.domain.FeatureState
+import com.islamnotify.warnings.domain.MeasuredDelays
 import com.islamnotify.warnings.domain.StatusInputs
 import com.islamnotify.warnings.domain.StatusMonitor
 import com.islamnotify.warnings.domain.StatusProblem
@@ -55,7 +56,8 @@ class StatusMonitorImpl @Inject constructor(
     eventsWork: EventsWork,
     athkarDataStore: AthkarDataStore,
     alarmRepository: AlarmRepository,
-    locationRepository: LocationRepository
+    locationRepository: LocationRepository,
+    episodeReader: DeliveryEpisodeReader
 ) : StatusMonitor {
 
     private val scope = CoroutineScope(
@@ -99,9 +101,14 @@ class StatusMonitorImpl @Inject constructor(
         LocationState(saved, accessProblem = locationRepository.accessProblem() != null)
     }.distinctUntilChanged()
 
+    /** Checked again after every log write and on every refresh (a missed alert shows by time). */
+    private val measured: Flow<MeasuredDelays?> = combine(episodeReader.changes, refreshes) { _, _ -> }
+        .map { episodeReader.episode(Build.VERSION.SDK_INT) }
+        .distinctUntilChanged()
+
     @OptIn(ExperimentalCoroutinesApi::class)
     private val report: Flow<StatusReport> = combine(
-        device, features, location, hideStore.hidden, ::Snapshot
+        device, features, location, measured, hideStore.hidden, ::Snapshot
     ).transformLatest { snapshot ->
         while (true) {
             val report = StatusRules.evaluate(snapshot.inputs(System.currentTimeMillis()))
@@ -166,6 +173,7 @@ class StatusMonitorImpl @Inject constructor(
         val device: DeviceStatus,
         val features: FeatureState,
         val location: LocationState,
+        val measured: MeasuredDelays?,
         val hidden: Map<String, Long>
     ) {
         fun inputs(now: Long) = StatusInputs(
@@ -175,8 +183,7 @@ class StatusMonitorImpl @Inject constructor(
             features = features,
             location = location.saved,
             locationAccessProblem = location.accessProblem,
-            // Battery episodes come from the delivery log.
-            measuredDelays = null,
+            measuredDelays = measured,
             homeHidden = hidden
         )
     }

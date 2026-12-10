@@ -77,6 +77,7 @@ class LocationDataStoreTest {
         }
         assertEquals(StoredPlace("Cairo", "EG", 30.0, 31.0, null), store.getStoredPlace())
         assertEquals("Cairo", store.getLocation().first()!!.locationName)
+        assertNull(store.getSavedLocation().first()!!.nameLanguageTag)
     }
 
     /** The prayer-schedule watcher (alarms branch) relies on the first save emitting. */
@@ -105,6 +106,7 @@ class LocationDataStoreTest {
         assertEquals("Alexandria", saved.name)
         assertEquals("EG", saved.countryCode)
         assertEquals(5L, saved.updatedAt)
+        assertEquals("en", saved.nameLanguageTag)
 
         store.saveLocation(30.0, 31.0, StoredPlace("Cairo", "EG", 30.0, 31.0, "en"), 6L)
         assertEquals(LocationMode.AUTOMATIC, store.getSavedLocation().first()!!.mode)

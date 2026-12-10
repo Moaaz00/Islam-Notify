@@ -10,10 +10,12 @@ import androidx.datastore.preferences.core.emptyPreferences
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationServices
 import com.islamnotify.location.data.AndroidPlaceInfoSource
+import com.islamnotify.location.data.AndroidPlaceSearchSource
 import com.islamnotify.location.data.DeviceLocationSource
 import com.islamnotify.location.data.FusedDeviceLocationSource
 import com.islamnotify.location.data.LocationDataStore
 import com.islamnotify.location.data.PlaceInfoSource
+import com.islamnotify.location.data.PlaceSearchSource
 import com.islamnotify.location.data.LocationRepositoryImpl
 import com.islamnotify.location.domain.LocationRepository
 import dagger.Binds
@@ -76,5 +78,9 @@ abstract class LocationGateWayModules {
     @Binds
     @Singleton
     abstract fun bindPlaceInfoSource(source: AndroidPlaceInfoSource): PlaceInfoSource
+
+    @Binds
+    @Singleton
+    abstract fun bindPlaceSearchSource(source: AndroidPlaceSearchSource): PlaceSearchSource
 
 }

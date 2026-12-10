@@ -13,6 +13,7 @@ import com.islamnotify.notification.data.NotificationWorkHandler
 import com.islamnotify.notification.data.NotificationWorkImpl
 import com.islamnotify.notification.domain.NotificationWork
 import com.islamnotify.prayer_times.domain.PrayerDataUseCase
+import com.islamnotify.warnings.domain.DeliveryLog
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -46,8 +47,8 @@ object NotificationModules {
 
     @Provides
     @Singleton
-    fun provideNotificationWorkHandler(@ApplicationContext context: Context, prayerDataUseCase: PrayerDataUseCase, alarmManager: AlarmManager, calendarRepository: CalendarRepository, crashReporter: CrashReporter): NotificationWorkHandler {
-        return NotificationWorkHandler(context, prayerDataUseCase, alarmManager, calendarRepository, crashReporter)
+    fun provideNotificationWorkHandler(@ApplicationContext context: Context, prayerDataUseCase: PrayerDataUseCase, alarmManager: AlarmManager, calendarRepository: CalendarRepository, crashReporter: CrashReporter, deliveryLog: DeliveryLog): NotificationWorkHandler {
+        return NotificationWorkHandler(context, prayerDataUseCase, alarmManager, calendarRepository, crashReporter, deliveryLog)
     }
 
 

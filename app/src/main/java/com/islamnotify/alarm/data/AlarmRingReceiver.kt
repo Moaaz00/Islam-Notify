@@ -6,6 +6,8 @@ import android.content.Intent
 import android.util.Log
 import com.islamnotify.alarm.domain.AlarmScheduler
 import com.islamnotify.common.domain.CrashReporter
+import com.islamnotify.warnings.domain.DeliveryKey
+import com.islamnotify.warnings.domain.DeliveryLog
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +22,7 @@ class AlarmRingReceiver : BroadcastReceiver() {
     @Inject lateinit var session: AlarmRingingSession
     @Inject lateinit var scheduler: AlarmScheduler
     @Inject lateinit var crashReporter: CrashReporter
+    @Inject lateinit var deliveryLog: DeliveryLog
 
     override fun onReceive(context: Context, intent: Intent) {
         val alarmId = intent.getLongExtra(EXTRA_ALARM_ID, -1L)
@@ -29,6 +32,7 @@ class AlarmRingReceiver : BroadcastReceiver() {
                 Log.d(TAG, "ring: alarm $alarmId")
                 // Mark first, so a concurrent reschedule doesn't treat this ring as missed.
                 session.markIncoming(alarmId)
+                deliveryLog.firedInBackground(DeliveryKey.alarm(alarmId)) // the ringing service keeps the process alive
                 try {
                     // Allowed from the background: an alarm-clock alarm just fired for this app.
                     AlarmRingingService.start(context, alarmId)

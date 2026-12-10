@@ -156,6 +156,8 @@ private fun SheetText(text: String) {
         text = text,
         fontFamily = MainFont,
         fontSize = 13.sp,
+        // Without this the text takes bodyLarge's 24 sp line height, which spreads wrapped lines apart.
+        lineHeight = MaterialTheme.typography.bodyMedium.lineHeight,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(bottom = 12.dp)
     )
