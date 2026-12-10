@@ -67,4 +67,14 @@ object LocationSheetRules {
     }
 
     private const val MINUTE_MS = 60_000L
+
+    /** A read mark after [previous]: [now], or one more when the clock has not moved on. */
+    fun nextReadMark(now: Long, previous: Long): Long = maxOf(now, previous + 1)
+
+    /**
+     * Whether the sheet can open: its content is loaded and comes from a read made when the sheet
+     * opened ([openedMark]) or later. The sheet takes its height from its first layout.
+     */
+    fun sheetReady(loaded: Boolean, readMark: Long, openedMark: Long): Boolean =
+        loaded && readMark >= openedMark
 }

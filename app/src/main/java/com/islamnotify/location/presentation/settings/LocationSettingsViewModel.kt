@@ -31,7 +31,9 @@ data class LocationSettingsUiState(
     val method: CalculationMethod? = null,
     val recent: List<NamedPlace> = emptyList(),
     /** Read when the screen opens or comes back: access removed, location switched off. */
-    val accessProblem: LocationFailureCause? = null
+    val accessProblem: LocationFailureCause? = null,
+    /** The [LocationSettingsViewModel.reload] mark of the read this state comes from. */
+    val readMark: Long = 0L
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -68,14 +70,42 @@ class LocationSettingsViewModel @Inject constructor(
             emit(emptyList())
         }
 
-    val state: StateFlow<LocationSettingsUiState> =
+    /**
+     * Each value starts the reads again, so every state carries the mark of the read it came from.
+     * The marks are System.nanoTime() values: the clock runs on across processes, so a mark saved
+     * before the process was killed is older than every read of the new process.
+     */
+    private val reads = MutableStateFlow(System.nanoTime())
+
+    val state: StateFlow<LocationSettingsUiState> = reads.flatMapLatest { mark ->
         combine(saved, method, recent, accessProblem) { saved, method, recent, problem ->
-            LocationSettingsUiState(loaded = true, saved = saved, method = method, recent = recent, accessProblem = problem)
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), LocationSettingsUiState())
+            LocationSettingsUiState(
+                loaded = true,
+                saved = saved,
+                method = method,
+                recent = recent,
+                accessProblem = problem,
+                readMark = mark
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), LocationSettingsUiState())
 
     /** The screen was opened or shown again. */
     fun refresh() {
         accessProblem.value = locationRepository.accessProblem()
+    }
+
+    /**
+     * Reads everything shown again, and returns the read's mark: a state with that mark or a newer
+     * one shows the saved place as it is now. [state] keeps its last value while no one watches
+     * (and this ViewModel outlives the sheet), so a sheet opened again would otherwise first get
+     * what it showed last time.
+     */
+    fun reload(): Long {
+        refresh()
+        val mark = LocationSheetRules.nextReadMark(System.nanoTime(), reads.value)
+        reads.value = mark
+        return mark
     }
 
     private companion object {
