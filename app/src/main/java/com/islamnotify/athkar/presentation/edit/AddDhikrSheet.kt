@@ -88,7 +88,8 @@ internal fun AddDhikrSheet(
             if (tab == 0) {
                 ExistingTab(
                     catalog = catalog,
-                    inList = itemsInList.mapNotNull { it.dhikrId }.toSet(),
+                    // By dhikr and wording: the same dhikr in another list's wording is still addable.
+                    inList = itemsInList.mapNotNull { item -> item.dhikrId?.let { it to item.text } }.toSet(),
                     onPick = { onAddExisting(it, null) }
                 )
             } else {
@@ -99,7 +100,7 @@ internal fun AddDhikrSheet(
 }
 
 @Composable
-private fun ExistingTab(catalog: List<CatalogEntry>, inList: Set<String>, onPick: (CatalogEntry) -> Unit) {
+private fun ExistingTab(catalog: List<CatalogEntry>, inList: Set<Pair<String, String>>, onPick: (CatalogEntry) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val arabic = isArabicUi()
     val normalized = remember(query) { AthkarEditViewModel.normalizeForSearch(query.trim()) }
@@ -132,7 +133,7 @@ private fun ExistingTab(catalog: List<CatalogEntry>, inList: Set<String>, onPick
             }
             // A list may hold the same dhikr twice, so the position is part of the key.
             item(key = "dhikr:$index:" + entry.sourceListKey + "/" + entry.dhikrId) {
-                CatalogRow(entry = entry, added = entry.dhikrId in inList, onClick = { onPick(entry) })
+                CatalogRow(entry = entry, added = (entry.dhikrId to entry.text) in inList, onClick = { onPick(entry) })
             }
         }
         item { Spacer(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) }

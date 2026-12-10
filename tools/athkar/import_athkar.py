@@ -41,10 +41,14 @@ COUNT_IN_BULLET = re.compile(r"\s*\(([^()]*(?:مرة|مرات|مرتين)[^()]*)
 # ---------------------------------------------------------------- text helpers
 
 def clean(text):
-    """Removes invisible characters only; the wording stays exactly as written."""
+    """Removes invisible characters and link markup only; the wording stays exactly as written."""
     if text is None:
         return None
-    text = INVISIBLE.sub("", text).replace(" ", " ")
+    text = INVISIBLE.sub("", text).replace("\u00A0", " ")
+    # Obsidian and markdown links keep only what the reader sees: [[a|b]] -> b, [x](url) -> x.
+    text = re.sub(r"\[\[([^\]|]+)\]\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"\[([^\]]+)\]\(https?://[^)]*\)", r"\1", text)
+    text = re.sub(r"\[\[(?:[^\]|]+\|)?([^\]]+)\]\]", r"\1", text)
     text = re.sub(r"[ \t]+(?=[ً-ْٰ])", "", text)  # "أَنْت َ" -> "أَنْتَ"
     text = re.sub(r"[ \t]{2,}", " ", text)
     return "\n".join(line.strip() for line in text.split("\n")).strip()

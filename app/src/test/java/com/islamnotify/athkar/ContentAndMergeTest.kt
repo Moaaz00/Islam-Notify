@@ -4,6 +4,7 @@ import com.islamnotify.athkar.data.AthkarContentParser
 import com.islamnotify.athkar.data.ItemEntity
 import com.islamnotify.athkar.data.ItemMerger
 import com.islamnotify.athkar.domain.model.AthkarPrayer
+import com.islamnotify.athkar.domain.model.VirtueDefault
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -60,6 +61,15 @@ class ContentAndMergeTest {
         assertNull(plain.sectionKey) // unknown section → none
         assertEquals("سبحان الله", content.athkar["plain"]!!.title) // no title → text
         assertEquals(1, content.athkar["tahlil"]!!.hadiths.size)     // empty hadith dropped
+    }
+
+    @Test
+    fun belowEveryLevelThereIsNoDefaultVirtue() {
+        // Target 5 is under the 10 → 100 levels: it earns none of them, so no «ذكر طيب» either.
+        val below = ItemMerger.merge(entity("morning", "tahlil", 5), content)!!
+        assertNull(below.virtue)
+        assertNull(below.virtueDefault)
+        assertEquals(VirtueDefault.DHIKR, ItemMerger.merge(entity("morning", "plain", 1), content)!!.virtueDefault)
     }
 
     @Test

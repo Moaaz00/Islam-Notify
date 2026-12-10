@@ -532,8 +532,14 @@ private fun PageCorners(
     onTextScale: (Float) -> Unit
 ) {
     val hasHadith = item.hadiths.any { !it.isEmpty }
-    // The English UI names the English collection when the research found one.
-    val english = if (isArabicUi()) null else item.referenceEn ?: item.hadiths.firstNotNullOfOrNull { it.sourceEn }
+    // The English UI names the English collection when the research found one for the same
+    // hadith; another narration's English source only stands in when there is no reference.
+    val english = when {
+        isArabicUi() -> null
+        item.referenceEn != null -> item.referenceEn
+        item.reference == null -> item.hadiths.firstNotNullOfOrNull { it.sourceEn }
+        else -> null
+    }
     val reference = countState.nextLevel?.reference
         ?: countState.reachedLevel?.reference
         ?: english

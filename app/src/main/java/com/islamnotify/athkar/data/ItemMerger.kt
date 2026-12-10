@@ -77,7 +77,9 @@ internal object ItemMerger {
             levels = levels,
             prayers = source?.prayers.orEmpty(),
             referenceEn = referenceEn,
-            virtueDefault = source?.virtueDefault ?: VirtueDefault.DHIKR,
+            // Below every reward level the dhikr earns none of them: no default virtue either.
+            virtueDefault = if (levels.isEmpty() && source?.levels.orEmpty().isNotEmpty() && fitting.isEmpty()) null
+            else source?.virtueDefault ?: VirtueDefault.DHIKR,
             occasion = source?.occasion,
             sourceOccasion = entity.sourceListKey?.let(content::list)
                 ?.takeIf { it.kind == ListKind.OCCASION }?.let { Moment(it.nameAr, it.nameEn) },
