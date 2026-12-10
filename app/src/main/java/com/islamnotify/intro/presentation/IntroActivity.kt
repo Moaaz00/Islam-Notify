@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -19,6 +20,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -56,15 +59,26 @@ class IntroActivity : AppCompatActivity() {
             IslamNotifyTheme(themeType = initialTheme) {
                 val navController = rememberNavController()
                 val entry by navController.currentBackStackEntryAsState()
-                // The pages end in the coloured bar; the city search ends in its surface.
+                // The pages end in the coloured bar; the city search ends in its surface. A
+                // navigation bar at the side (landscape) is over the plain margin kept free for it.
                 val onPages = entry?.destination?.hasRoute<Screen.Intro>() != false
                 val colors = MaterialTheme.colorScheme
+                val density = LocalDensity.current
+                val layoutDirection = LocalLayoutDirection.current
+                val navigationBars = WindowInsets.navigationBars
+                val sideBar = navigationBars.getLeft(density, layoutDirection) > 0 ||
+                    navigationBars.getRight(density, layoutDirection) > 0
+                val behindBar = when {
+                    sideBar -> colors.background
+                    onPages -> colors.primary
+                    else -> colors.surface
+                }
                 SystemBarsEffect(
                     SystemBarsSpec.of(
                         sdkInt = Build.VERSION.SDK_INT,
                         coloredHeader = false,
                         darkTheme = colors.isDark,
-                        lightBottom = (if (onPages) colors.primary else colors.surface).luminance() > 0.5f
+                        lightBottom = behindBar.luminance() > 0.5f
                     )
                 )
 
