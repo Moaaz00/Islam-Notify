@@ -165,7 +165,7 @@ internal fun WelcomePage() {
 @Composable
 private fun LanguageChip(modifier: Modifier = Modifier) {
     val current = LocalConfiguration.current.locales[0]
-    val target = if (current.language == ARABIC.language) Locale.ENGLISH else ARABIC
+    val target = Locale.forLanguageTag(IntroRules.otherLanguage(current.language))
     val name = target.getDisplayLanguage(target).replaceFirstChar { it.titlecase(target) }
     val description = stringResource(R.string.intro_switch_language, name)
     AssistChip(
@@ -175,8 +175,6 @@ private fun LanguageChip(modifier: Modifier = Modifier) {
         modifier = modifier.semantics { contentDescription = description }
     )
 }
-
-private val ARABIC: Locale = Locale.forLanguageTag("ar")
 
 private data class Feature(@param:DrawableRes val icon: Int, @param:StringRes val title: Int, @param:StringRes val text: Int)
 

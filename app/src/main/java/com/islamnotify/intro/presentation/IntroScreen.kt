@@ -147,10 +147,10 @@ fun IntroScreen(
             ) {
                 PageDots(count = pages.size, current = current)
                 Spacer(Modifier.height(24.dp))
-                val isLast = page == IntroPage.READY
+                val button = IntroRules.button(page)
                 Button(
-                    onClick = { if (isLast) viewModel.finish() else goTo(current + 1) },
-                    enabled = isLast || current < reachable - 1,
+                    onClick = { if (button == IntroButton.START) viewModel.finish() else goTo(current + 1) },
+                    enabled = IntroRules.buttonEnabled(pages, current, reachable),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
@@ -165,10 +165,10 @@ fun IntroScreen(
                 ) {
                     Text(
                         text = stringResource(
-                            when (page) {
-                                IntroPage.WELCOME -> R.string.intro_get_started
-                                IntroPage.READY -> R.string.intro_start
-                                else -> R.string.intro_next
+                            when (button) {
+                                IntroButton.GET_STARTED -> R.string.intro_get_started
+                                IntroButton.START -> R.string.intro_start
+                                IntroButton.NEXT -> R.string.intro_next
                             }
                         ),
                         style = MaterialTheme.typography.bodyLarge,

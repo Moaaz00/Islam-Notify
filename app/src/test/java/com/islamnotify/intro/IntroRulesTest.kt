@@ -1,6 +1,7 @@
 package com.islamnotify.intro
 
 import com.islamnotify.common.domain.PermissionOutcome
+import com.islamnotify.intro.presentation.IntroButton
 import com.islamnotify.intro.presentation.IntroPage
 import com.islamnotify.intro.presentation.IntroRules
 import com.islamnotify.intro.presentation.LocationWay
@@ -38,6 +39,36 @@ class IntroRulesTest {
         val shortPages = IntroRules.pages(sdkInt = 30, notificationsAllowed = true)
         assertEquals(3, IntroRules.reachablePages(shortPages, placeSaved = false))
         assertEquals(4, IntroRules.reachablePages(shortPages, placeSaved = true))
+    }
+
+    @Test
+    fun `the button reads get started, next, then start`() {
+        assertEquals(IntroButton.GET_STARTED, IntroRules.button(IntroPage.WELCOME))
+        assertEquals(IntroButton.NEXT, IntroRules.button(IntroPage.FEATURES))
+        assertEquals(IntroButton.NEXT, IntroRules.button(IntroPage.LOCATION))
+        assertEquals(IntroButton.NEXT, IntroRules.button(IntroPage.NOTIFICATIONS))
+        assertEquals(IntroButton.START, IntroRules.button(IntroPage.READY))
+    }
+
+    @Test
+    fun `next is off on the location page until a place is saved`() {
+        val pages = IntroRules.pages(sdkInt = 34, notificationsAllowed = false)
+        val location = pages.indexOf(IntroPage.LOCATION)
+        val before = IntroRules.reachablePages(pages, placeSaved = false)
+        assertTrue(IntroRules.buttonEnabled(pages, 0, before))
+        assertTrue(IntroRules.buttonEnabled(pages, 1, before))
+        assertFalse(IntroRules.buttonEnabled(pages, location, before))
+        val after = IntroRules.reachablePages(pages, placeSaved = true)
+        assertTrue(IntroRules.buttonEnabled(pages, location, after))
+        assertTrue(IntroRules.buttonEnabled(pages, pages.indexOf(IntroPage.NOTIFICATIONS), after))
+        assertTrue(IntroRules.buttonEnabled(pages, pages.lastIndex, after))
+    }
+
+    @Test
+    fun `the language chip switches between arabic and english`() {
+        assertEquals("en", IntroRules.otherLanguage("ar"))
+        assertEquals("ar", IntroRules.otherLanguage("en"))
+        assertEquals("ar", IntroRules.otherLanguage("fr"))
     }
 
     @Test

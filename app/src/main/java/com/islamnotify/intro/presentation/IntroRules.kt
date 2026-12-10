@@ -11,6 +11,9 @@ enum class IntroPage { WELCOME, FEATURES, LOCATION, NOTIFICATIONS, READY }
 /** The two ways to set the place on the location page. */
 enum class LocationWay { AUTOMATIC, CITY }
 
+/** The bottom bar's button. */
+enum class IntroButton { GET_STARTED, NEXT, START }
+
 /** The notification question as its page shows it. */
 enum class NotificationAnswer { NOT_ASKED, ON, OFF }
 
@@ -34,6 +37,23 @@ object IntroRules {
      */
     fun reachablePages(pages: List<IntroPage>, placeSaved: Boolean): Int =
         if (placeSaved) pages.size else pages.indexOf(IntroPage.LOCATION) + 1
+
+    /** The bottom bar's button on [page]: Get started on the first page, Start on the last. */
+    fun button(page: IntroPage): IntroButton = when (page) {
+        IntroPage.WELCOME -> IntroButton.GET_STARTED
+        IntroPage.READY -> IntroButton.START
+        else -> IntroButton.NEXT
+    }
+
+    /** Whether the button works on page [index]: Start always, otherwise only toward a reachable page. */
+    fun buttonEnabled(pages: List<IntroPage>, index: Int, reachable: Int): Boolean =
+        pages[index] == IntroPage.READY || index < reachable - 1
+
+    /** The language the welcome page's chip switches to: English from Arabic, Arabic from any other. */
+    fun otherLanguage(currentLanguage: String): String = if (currentLanguage == ARABIC) ENGLISH else ARABIC
+
+    private const val ARABIC = "ar"
+    private const val ENGLISH = "en"
 
     /**
      * Whether "Use my location", tapped at [automaticTappedAt] in this intro, is still the user's
