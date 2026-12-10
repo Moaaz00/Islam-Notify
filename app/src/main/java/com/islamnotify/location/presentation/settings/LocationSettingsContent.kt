@@ -9,9 +9,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -165,12 +168,19 @@ fun LocationSettingsContent(
 
 @Composable
 private fun ModeSwitch(chosenCity: Boolean, onAutomatic: () -> Unit, onChooseCity: () -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+    // As tall as the taller label (one may wrap with large text), so both halves line up.
+    SingleChoiceSegmentedButtonRow(
+        Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+    ) {
         SegmentedButton(
             selected = !chosenCity,
             onClick = onAutomatic,
             shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-            modifier = Modifier.heightIn(min = 48.dp)
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .fillMaxHeight()
         ) {
             Text(stringResource(R.string.location_mode_automatic))
         }
@@ -178,7 +188,9 @@ private fun ModeSwitch(chosenCity: Boolean, onAutomatic: () -> Unit, onChooseCit
             selected = chosenCity,
             onClick = onChooseCity,
             shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-            modifier = Modifier.heightIn(min = 48.dp)
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .fillMaxHeight()
         ) {
             Text(stringResource(R.string.city_search_title))
         }
