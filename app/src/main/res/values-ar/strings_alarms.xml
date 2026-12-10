@@ -146,7 +146,7 @@
     <string name="alarm_repeat_once_hint">لم يُختر يوم: يرنّ مرة واحدة</string>
     <string name="alarm_section_more">الصوت والغفوة والاسم</string>
     <string name="alarm_sound">الصوت</string>
-    <string name="alarm_sound_default">الافتراضي</string>
+    <string name="alarm_sound_default">نغمة منبّه الهاتف</string>
     <string name="alarm_sound_phone">صوت من الهاتف</string>
     <string name="alarm_vibrate">اهتزاز</string>
     <string name="alarm_gentle_start">بداية هادئة</string>
@@ -188,4 +188,11 @@
     <string name="alarm_minutes_more">دقائق أكثر</string>
     <string name="alarm_one_minute_step">التغيير بدقيقة واحدة</string>
     <string name="alarm_days_description">يتكرر أيام %1$s</string>
+
+    <string name="settings_alarms_header_title">إعدادات المنبّهات</string>
+    <string name="settings_alarms_note">إعدادات عامة لكل منبّهاتك. يُستخدم الصوت وعدد مرات الغفوة لكل منبّه جديد، ويمكنك تغييرهما في أي منبّه. أما مدة الغفوة فتنطبق على كل المنبّهات.</string>
+    <string name="settings_alarm_prayer_sound_title">صوت منبّهات الصلاة</string>
+    <string name="settings_alarm_fixed_sound_title">صوت المنبّهات بوقت ثابت</string>
+    <string name="settings_alarm_snooze_length_title">مدة الغفوة</string>
+    <string name="settings_alarm_snooze_length_subtitle">%1$s · ويمكنك تغييرها أثناء رنين المنبّه</string>
 </resources>

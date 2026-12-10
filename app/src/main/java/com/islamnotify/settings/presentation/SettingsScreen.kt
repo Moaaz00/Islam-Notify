@@ -46,7 +46,9 @@ val Manrope = FontFamily(Font(R.font.readex))
 @Composable
 fun MasterSettingsScreen(
     settingsUiState: State<SettingsUiState>,
-    onEvent: (SettingsEvent) -> Unit
+    onEvent: (SettingsEvent) -> Unit,
+    /** Settings → Alarm settings (has its own view model, see AlarmSettingsSection). */
+    alarmSettings: @Composable () -> Unit = {}
 ) {
     val context = LocalContext.current
 
@@ -201,6 +203,8 @@ fun MasterSettingsScreen(
                     )
                 }
             }
+
+            item { alarmSettings() }
 
             item {
                 SettingsSection(title = stringResource(R.string.settings_notification_header_title)) {

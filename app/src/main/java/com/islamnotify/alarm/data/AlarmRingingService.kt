@@ -67,6 +67,7 @@ class AlarmRingingService : Service() {
     /** The same scheduler, for the before-unlock operations (no Room then). */
     @Inject lateinit var lockedScheduler: AndroidAlarmScheduler
     @Inject lateinit var lockedStore: LockedBootStore
+    @Inject lateinit var alarmSettings: AlarmSettingsStore
 
     /** Before the first unlock after a restart: no Room/DataStore, the device-protected copy instead. */
     private fun isLocked() = !UserManagerCompat.isUserUnlocked(this)
@@ -275,7 +276,7 @@ class AlarmRingingService : Service() {
         val primary = alarms.firstOrNull { it.kind == AlarmKind.PRAYER } ?: alarms.first()
         val info = RingInfo.compute(primary, primary.prayerDate(), now, source)
         val maxMinutes = alarms.minOf { maxSnoozeMinutes(it, now) }
-        val selected = SnoozePolicy.clamp(previous?.selectedSnoozeMinutes ?: primary.lastSnoozeMinutes, maxMinutes)
+        val selected = SnoozePolicy.clamp(previous?.selectedSnoozeMinutes ?: snoozeMinutes(), maxMinutes)
         session.publish(
             AlarmRingingSession.State(
                 alarms = alarms,
@@ -288,6 +289,9 @@ class AlarmRingingService : Service() {
             )
         )
     }
+
+    /** The snooze length of every alarm (Settings → Alarm settings); readable before unlock. */
+    private fun snoozeMinutes(): Int = alarmSettings.current().snoozeMinutes
 
     /** Allowance and prayer-end limit, measured from the ring's scheduled time. */
     private fun maxSnoozeMinutes(alarm: PrayerAlarm, now: ZonedDateTime): Int {
@@ -343,7 +347,7 @@ class AlarmRingingService : Service() {
                         Outcome.STOP -> finish(alarm, missed = false)
                         Outcome.TIME_LIMIT ->
                             if (max >= AlarmDefaults.SNOOZE_MIN_MINUTES) {
-                                snooze(alarm, SnoozePolicy.clamp(alarm.lastSnoozeMinutes, max), manual = false, now)
+                                snooze(alarm, SnoozePolicy.clamp(snoozeMinutes(), max), manual = false, now)
                             } else {
                                 finish(alarm, missed = true)
                             }
@@ -377,7 +381,7 @@ class AlarmRingingService : Service() {
         val max = SnoozePolicy.maxMinutes(alarm, now, null)
         val minutes = when (outcome) {
             Outcome.SNOOZE -> SnoozePolicy.clamp(state.selectedSnoozeMinutes, max)
-            Outcome.TIME_LIMIT -> SnoozePolicy.clamp(alarm.lastSnoozeMinutes, max)
+            Outcome.TIME_LIMIT -> SnoozePolicy.clamp(snoozeMinutes(), max)
             Outcome.STOP -> 0
         }
         if (minutes > 0) {

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.islamnotify.alarm.data.AlarmNotifications
 import com.islamnotify.alarm.data.AlarmPrayerTimes
+import com.islamnotify.alarm.data.AlarmSettingsStore
 import com.islamnotify.alarm.domain.AlarmDefaults
 import com.islamnotify.alarm.domain.AlarmKind
 import com.islamnotify.alarm.domain.AlarmPreset
@@ -20,14 +21,17 @@ import com.islamnotify.alarm.domain.freshStart
 import com.islamnotify.common.AppUtils.getLocalizedContext
 import com.islamnotify.common.Screen
 import com.islamnotify.prayer_times.domain.model.PrayerTypes
+import com.islamnotify.sounds.data.UserSoundLibrary
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -46,7 +50,8 @@ class AlarmEditViewModel @Inject constructor(
     private val scheduler: AlarmScheduler,
     private val prayerTimes: AlarmPrayerTimes,
     private val savedEvents: AlarmSavedEvents,
-    private val notifications: AlarmNotifications
+    private val notifications: AlarmNotifications,
+    private val alarmSettings: AlarmSettingsStore
 ) : ViewModel() {
 
     data class State(
@@ -84,9 +89,9 @@ class AlarmEditViewModel @Inject constructor(
             source = prayerTimes.currentSource() ?: PrayerDaySource { null }
             val today = source.dayOf(LocalDate.now())?.times.orEmpty()
             val draft = if (route.id != 0L) {
-                repository.get(route.id) ?: newDraft()
+                repository.get(route.id) ?: withSettings(newDraft())
             } else {
-                newDraft()
+                withSettings(newDraft())
             }
             initialDraft = draft
             _state.value = State(
@@ -122,6 +127,21 @@ class AlarmEditViewModel @Inject constructor(
         } else {
             PrayerAlarm(kind = AlarmKind.PRAYER, prayer = PrayerTypes.FAJR, offsetMinutes = -10)
         }
+    }
+
+    /**
+     * A new alarm starts with the global sound for its kind and snooze limit (Settings → Alarm
+     * settings). An added sound deleted since then falls back to the phone's alarm tone.
+     */
+    private suspend fun withSettings(draft: PrayerAlarm): PrayerAlarm {
+        val settings = alarmSettings.current()
+        val sound = settings.soundFor(draft.kind).let { sound ->
+            val missing = sound is AlarmSound.UserFile && withContext(Dispatchers.IO) {
+                UserSoundLibrary.file(appContext, sound.fileName) == null
+            }
+            if (missing) AlarmSound.Default else sound
+        }
+        return draft.copy(sound = sound, maxSnoozes = settings.maxSnoozes)
     }
 
     // ------------------------------------------------------------------ edits

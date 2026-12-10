@@ -36,6 +36,9 @@ object PrayerSounds {
         }
         return when (val sound = AlarmSound.decode(stored)) {
             AlarmSound.Default -> defaultSound(context, type)
+            // A recording this build doesn't have: show and play the default, not a wrong name.
+            is AlarmSound.AppRecording ->
+                if (rawUri(context, sound.entryName) != null) sound else defaultSound(context, type)
             else -> sound
         }
     }

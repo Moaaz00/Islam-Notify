@@ -121,7 +121,7 @@
     <string name="alarm_repeat_once_hint">No day picked: rings once</string>
     <string name="alarm_section_more">Sound, snooze &amp; name</string>
     <string name="alarm_sound">Sound</string>
-    <string name="alarm_sound_default">Default</string>
+    <string name="alarm_sound_default">Phone\'s alarm tone</string>
     <string name="alarm_sound_phone">Phone sound</string>
     <string name="alarm_vibrate">Vibrate</string>
     <string name="alarm_gentle_start">Gentle start</string>
@@ -163,4 +163,11 @@
     <string name="alarm_minutes_more">More minutes</string>
     <string name="alarm_one_minute_step">Change by 1 minute</string>
     <string name="alarm_days_description">Repeats on %1$s</string>
+
+    <string name="settings_alarms_header_title">Alarm Settings</string>
+    <string name="settings_alarms_note">Global settings for all your alarms. The sounds and snoozes allowed are used for every new alarm; you can still change them on each alarm. The snooze length applies to all alarms.</string>
+    <string name="settings_alarm_prayer_sound_title">Prayer alarm sound</string>
+    <string name="settings_alarm_fixed_sound_title">Fixed-time alarm sound</string>
+    <string name="settings_alarm_snooze_length_title">Snooze length</string>
+    <string name="settings_alarm_snooze_length_subtitle">%1$s · you can still change it while an alarm rings</string>
 </resources>
