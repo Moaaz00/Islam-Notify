@@ -19,9 +19,9 @@ import kotlin.math.abs
  * "Cairo, Egypt"; the coordinates while no name is known. The name is direction-isolated, so a
  * Latin name inside Arabic text (or the reverse) keeps its punctuation and digits in place.
  *
- * While the name is still in another language (the app's language changed and the place has not
- * been looked up again yet), the country line is written in the name's language, never mixed: see
- * [PlaceLabelLanguage.foreignNameLocale].
+ * A name in another script than the screen's (the app's language changed and the place has not been
+ * looked up again yet) gets its country line in the name's own language, never mixed: see
+ * [PlaceLabelLanguage.lineLocale]. Names saved without a language tag keep the screen's language.
  *
  * Pass a context in the app's language (an activity's, or AppUtils.getLocalizedContext()).
  */
@@ -33,29 +33,42 @@ fun SavedLocation.label(context: Context, withCountry: Boolean): String {
     if (!withCountry) return bidi.unicodeWrap(placeName)
 
     val countryInUi = countryDisplayName(countryCode, locale) ?: return bidi.unicodeWrap(placeName)
-    val nameLocale = PlaceLabelLanguage.foreignNameLocale(locale, nameLanguageTag, placeName, countryInUi)
-    val country = if (nameLocale == null) countryInUi else countryDisplayName(countryCode, nameLocale) ?: countryInUi
-    if (nameLocale == null) {
-        return context.getString(R.string.location_place_with_country, bidi.unicodeWrap(placeName), country)
-    }
-    val nameConfiguration = Configuration(context.resources.configuration).apply { setLocale(nameLocale) }
-    val line = context.createConfigurationContext(nameConfiguration).getString(
-        R.string.location_place_with_country,
-        BidiFormatter.getInstance(nameLocale).unicodeWrap(placeName),
-        country
+    val lineLocale = PlaceLabelLanguage.lineLocale(
+        locale, placeName, countryInUi, nameLanguageTag, { countryDisplayName(countryCode, it) }, latinFallback = false
     )
-    return bidi.unicodeWrap(line)
+    val country = lineLocale?.let { countryDisplayName(countryCode, it) }
+    if (lineLocale == null || country == null) {
+        return context.getString(R.string.location_place_with_country, bidi.unicodeWrap(placeName), countryInUi)
+    }
+    return lineIn(context, lineLocale, R.string.location_place_with_country, placeName, country)
 }
 
 /**
  * "Alexandria, Egypt": a place from the city search or the recent list, in [context]'s language.
  * The country comes from [countryCode] like everywhere else, or [fallbackCountryName] without one.
+ * A name in another script than the screen's is written with its country in its own language
+ * ([languageTag]), or in English for a Latin-script name: see [PlaceLabelLanguage.lineLocale].
  */
-fun placeLabel(context: Context, name: String, countryCode: String?, fallbackCountryName: String? = null): String {
+fun placeLabel(
+    context: Context,
+    name: String,
+    countryCode: String?,
+    fallbackCountryName: String? = null,
+    languageTag: String? = null
+): String {
     val locale = context.resources.configuration.locales[0]
     val bidi = BidiFormatter.getInstance(locale)
-    val country = countryDisplayName(countryCode, locale) ?: fallbackCountryName?.takeIf { it.isNotBlank() }?.trim()
-    val placeName = bidi.unicodeWrap(name.trim())
+    val trimmed = name.trim()
+    val countryInUi = countryDisplayName(countryCode, locale)
+    val lineLocale = PlaceLabelLanguage.lineLocale(
+        locale, trimmed, countryInUi, languageTag, { countryDisplayName(countryCode, it) }, latinFallback = true
+    )
+    val lineCountry = lineLocale?.let { countryDisplayName(countryCode, it) }
+    if (lineLocale != null && lineCountry != null) {
+        return lineIn(context, lineLocale, R.string.location_place_with_country, trimmed, lineCountry)
+    }
+    val country = countryInUi ?: fallbackCountryName?.takeIf { it.isNotBlank() }?.trim()
+    val placeName = bidi.unicodeWrap(trimmed)
     return if (country == null) {
         placeName
     } else {
@@ -63,17 +76,49 @@ fun placeLabel(context: Context, name: String, countryCode: String?, fallbackCou
     }
 }
 
-/** The line under a search result ("Virginia, United States"), or null when there is nothing to add. */
+/**
+ * The line under a search result ("Virginia, United States"), or null when there is nothing to add.
+ * A region in another script than the screen's (the geocoder answers some in English whatever the
+ * search language) is written with its country in English, never mixed.
+ */
 fun CityCandidate.areaLabel(context: Context): String? {
     val locale = context.resources.configuration.locales[0]
     val bidi = BidiFormatter.getInstance(locale)
-    val country = countryDisplayName(countryCode, locale) ?: countryName
+    val countryInUi = countryDisplayName(countryCode, locale)
+    val lineLocale = adminArea?.takeIf { it.isNotBlank() }?.let { area ->
+        PlaceLabelLanguage.lineLocale(
+            locale, area, countryInUi, languageTag, { countryDisplayName(countryCode, it) }, latinFallback = true
+        )
+    }
+    if (lineLocale != null) {
+        val parts = CitySearchPolicy.areaParts(name, adminArea, countryDisplayName(countryCode, lineLocale))
+        if (parts.size == 2) return lineIn(context, lineLocale, R.string.city_search_area, parts[0], parts[1])
+    }
+    val country = countryInUi ?: countryName
     val parts = CitySearchPolicy.areaParts(name, adminArea, country).map { bidi.unicodeWrap(it) }
     return when (parts.size) {
         0 -> null
         1 -> parts[0]
         else -> context.getString(R.string.city_search_area, parts[0], parts[1])
     }
+}
+
+/**
+ * [format] ("%1$s, %2$s") with [first] and [second], written in [lineLocale] instead of
+ * [context]'s language, and direction-isolated as one unit in the screen's text.
+ */
+private fun lineIn(
+    context: Context,
+    lineLocale: Locale,
+    @StringRes format: Int,
+    first: String,
+    second: String
+): String {
+    val configuration = Configuration(context.resources.configuration).apply { setLocale(lineLocale) }
+    val lineBidi = BidiFormatter.getInstance(lineLocale)
+    val line = context.createConfigurationContext(configuration)
+        .getString(format, lineBidi.unicodeWrap(first), lineBidi.unicodeWrap(second))
+    return BidiFormatter.getInstance(context.resources.configuration.locales[0]).unicodeWrap(line)
 }
 
 /** "Automatic" / "Chosen city". */

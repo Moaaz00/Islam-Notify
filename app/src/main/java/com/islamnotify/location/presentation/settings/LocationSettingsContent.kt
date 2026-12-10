@@ -287,7 +287,7 @@ private fun RecentPlaces(recent: List<NamedPlace>, onRecentPlace: (NamedPlace) -
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             recent.forEach { place ->
                 // The chip shows the name; TalkBack also gets the country, to tell places apart.
-                val fullName = placeLabel(context, place.name, place.countryCode)
+                val fullName = placeLabel(context, place.name, place.countryCode, languageTag = place.languageTag)
                 SuggestionChip(
                     onClick = { onRecentPlace(place) },
                     label = { Text(BidiFormatter.getInstance(locale).unicodeWrap(place.name)) },
