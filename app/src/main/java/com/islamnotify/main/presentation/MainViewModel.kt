@@ -19,7 +19,6 @@ import com.islamnotify.location.domain.LocationRepository
 import com.islamnotify.location.domain.model.SavedLocation
 import com.islamnotify.main.domain.MainPreferencesConfig
 import com.islamnotify.main.domain.MainPreferencesRepository
-import com.islamnotify.main.domain.PermissionDialogs
 import com.islamnotify.notification.domain.NotificationWorkState
 import com.islamnotify.notification.domain.NotificationFailureCauses
 import com.islamnotify.notification.domain.NotificationWork
