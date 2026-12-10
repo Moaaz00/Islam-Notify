@@ -19,6 +19,7 @@ import androidx.compose.ui.text.style.TextDirection
 import com.islamnotify.R
 import com.islamnotify.athkar.domain.model.AthkarPrayer
 import com.islamnotify.athkar.domain.model.BuiltInListKeys
+import com.islamnotify.athkar.domain.model.ListItem
 import com.islamnotify.athkar.domain.model.ReminderMode
 import com.islamnotify.athkar.domain.model.ReminderSetting
 import java.time.LocalTime
@@ -47,6 +48,17 @@ internal fun uiLocale(): Locale = LocalConfiguration.current.locales[0]
 @Composable
 @ReadOnlyComposable
 internal fun localized(ar: String?, en: String?): String? = if (isArabicUi()) ar else en ?: ar
+
+/**
+ * When to say [item], for a list whose built-in key is [listKey]: the moment its note names
+ * («عند الرجوع من السفر»), or, read outside its occasion list, that occasion («بعد الأكل»).
+ */
+@Composable
+@ReadOnlyComposable
+internal fun occasionLabel(item: ListItem, listKey: String?): String? {
+    val moment = item.occasion ?: item.sourceOccasion.takeIf { item.sourceListKey != listKey }
+    return moment?.let { localized(it.ar, it.en) }
+}
 
 /** A number in the UI language's digits (Arabic-Indic in Arabic), like the rest of the app. */
 internal fun Int.localized(locale: Locale): String = String.format(locale, "%d", this)

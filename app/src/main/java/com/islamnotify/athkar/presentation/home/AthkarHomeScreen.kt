@@ -59,6 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.islamnotify.R
 import com.islamnotify.athkar.presentation.isArabicUi
 import com.islamnotify.athkar.presentation.listIcon
+import com.islamnotify.athkar.presentation.mirrorInRtl
 import com.islamnotify.athkar.presentation.reminderSummary
 import com.islamnotify.athkar.presentation.uiLocale
 import com.islamnotify.main.presentation.MainFont
@@ -67,6 +68,7 @@ import com.islamnotify.ui.theme.ExtendedTheme
 @Composable
 fun AthkarHomeScreen(
     onOpenList: (Long) -> Unit,
+    onOpenOccasions: () -> Unit,
     onListCreated: (Long) -> Unit,
     viewModel: AthkarHomeViewModel = hiltViewModel()
 ) {
@@ -101,6 +103,9 @@ fun AthkarHomeScreen(
                         ) {
                             items(state.builtIn, key = { it.list.id }) { row ->
                                 ListCard(row, state.hasPrayerTimes) { onOpenList(row.list.id) }
+                            }
+                            if (state.hasOccasions) {
+                                item(key = "occasions") { OtherAthkarCard(onClick = onOpenOccasions) }
                             }
                             if (state.custom.isNotEmpty()) {
                                 item(key = "caption") {
@@ -237,6 +242,58 @@ private fun ListCard(row: HomeListUi, hasPrayerTimes: Boolean, onClick: () -> Un
                     gapSize = 0.dp
                 )
             }
+        }
+    }
+}
+
+/** «أذكار أخرى»: opens the occasions screen, so it has a chevron instead of progress. */
+@Composable
+private fun OtherAthkarCard(onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_athkar_tab),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(24.dp)
+            )
+            Spacer(Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.athkar_other),
+                    fontFamily = MainFont,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = stringResource(R.string.athkar_other_sub),
+                    fontFamily = MainFont,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Icon(
+                painterResource(R.drawable.ic_settings_navigation_arrow),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp).mirrorInRtl()
+            )
         }
     }
 }

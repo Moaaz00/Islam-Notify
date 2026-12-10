@@ -28,4 +28,5 @@ object Screen {
     @Keep @Serializable data object Athkar
     @Keep @Serializable data class AthkarList(val listId: Long)
     @Keep @Serializable data class AthkarEdit(val listId: Long)
+    @Keep @Serializable data object AthkarOccasions
 }

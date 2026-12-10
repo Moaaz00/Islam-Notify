@@ -8,6 +8,7 @@ import com.islamnotify.athkar.domain.ProgressEntry
 import com.islamnotify.athkar.domain.model.AthkarContent
 import com.islamnotify.athkar.domain.model.AthkarList
 import com.islamnotify.athkar.domain.model.ListItem
+import com.islamnotify.athkar.domain.model.ListKind
 import com.islamnotify.common.domain.CrashReporter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -60,13 +61,13 @@ class AthkarRepositoryImpl @Inject constructor(
         val known = content.lists.map { it.key }.toSet()
         emitAll(dao.observeLists().map { rows ->
             // A built-in list the content no longer ships is hidden rather than shown nameless.
-            rows.filter { it.builtInKey == null || it.builtInKey in known }.map { it.toDomain() }
+            rows.filter { it.builtInKey == null || it.builtInKey in known }.map { it.toDomain(content) }
         })
     }.distinctUntilChanged()
 
     override suspend fun list(listId: Long): AthkarList? {
         ensureSeeded()
-        return dao.getList(listId)?.toDomain()
+        return dao.getList(listId)?.toDomain(contentLoader.get())
     }
 
     override fun observeItems(listId: Long): Flow<List<ListItem>> = flow {
@@ -105,6 +106,11 @@ class AthkarRepositoryImpl @Inject constructor(
     override suspend fun resetDay(listId: Long, date: LocalDate) {
         forgetUndo(listId)
         dao.deleteDay(listId, date.toString())
+    }
+
+    override suspend fun clearProgress(listId: Long) {
+        forgetUndo(listId)
+        dao.deleteProgressOfList(listId)
     }
 
     override suspend fun pruneProgress(keepFrom: LocalDate) =
@@ -252,7 +258,13 @@ class AthkarRepositoryImpl @Inject constructor(
         ordered.forEachIndexed { index, row -> dao.updatePlacement(row.id, listId, index, row.sectionKey) }
     }
 
-    private fun ListEntity.toDomain() = AthkarList(id, builtInKey, customName, position)
+    private fun ListEntity.toDomain(content: AthkarContent) = AthkarList(
+        id = id,
+        builtInKey = builtInKey,
+        customName = customName,
+        position = position,
+        isOccasion = builtInKey?.let { content.list(it)?.kind } == ListKind.OCCASION
+    )
 
     private fun String?.blankToNull(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
 

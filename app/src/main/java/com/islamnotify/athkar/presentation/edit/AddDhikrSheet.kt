@@ -52,6 +52,7 @@ import com.islamnotify.athkar.presentation.ContentText
 import com.islamnotify.athkar.domain.CustomDhikrDraft
 import com.islamnotify.athkar.domain.model.ListItem
 import com.islamnotify.athkar.presentation.isArabicUi
+import com.islamnotify.athkar.presentation.localized
 import com.islamnotify.athkar.presentation.uiLocale
 import com.islamnotify.main.presentation.MainFont
 
@@ -87,7 +88,8 @@ internal fun AddDhikrSheet(
             if (tab == 0) {
                 ExistingTab(
                     catalog = catalog,
-                    inList = itemsInList.mapNotNull { it.dhikrId }.toSet(),
+                    // By dhikr and wording: the same dhikr in another list's wording is still addable.
+                    inList = itemsInList.mapNotNull { item -> item.dhikrId?.let { it to item.text } }.toSet(),
                     onPick = { onAddExisting(it, null) }
                 )
             } else {
@@ -98,7 +100,7 @@ internal fun AddDhikrSheet(
 }
 
 @Composable
-private fun ExistingTab(catalog: List<CatalogEntry>, inList: Set<String>, onPick: (CatalogEntry) -> Unit) {
+private fun ExistingTab(catalog: List<CatalogEntry>, inList: Set<Pair<String, String>>, onPick: (CatalogEntry) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val arabic = isArabicUi()
     val normalized = remember(query) { AthkarEditViewModel.normalizeForSearch(query.trim()) }
@@ -131,7 +133,7 @@ private fun ExistingTab(catalog: List<CatalogEntry>, inList: Set<String>, onPick
             }
             // A list may hold the same dhikr twice, so the position is part of the key.
             item(key = "dhikr:$index:" + entry.sourceListKey + "/" + entry.dhikrId) {
-                CatalogRow(entry = entry, added = entry.dhikrId in inList, onClick = { onPick(entry) })
+                CatalogRow(entry = entry, added = (entry.dhikrId to entry.text) in inList, onClick = { onPick(entry) })
             }
         }
         item { Spacer(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) }
@@ -149,16 +151,28 @@ private fun CatalogRow(entry: CatalogEntry, added: Boolean, onClick: () -> Unit)
                 .padding(horizontal = 24.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = entry.text,
-                style = ContentText,
-                fontFamily = MainFont,
-                fontSize = 14.sp,
-                color = if (added) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                entry.moment?.let { moment ->
+                    Text(
+                        text = localized(moment.ar, moment.en).orEmpty(),
+                        fontFamily = MainFont,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = entry.text,
+                    style = ContentText,
+                    fontFamily = MainFont,
+                    fontSize = 14.sp,
+                    color = if (added) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Spacer(Modifier.width(12.dp))
             if (added) {
                 Icon(

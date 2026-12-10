@@ -11,7 +11,9 @@ data class AthkarList(
     val id: Long,
     val builtInKey: String?,
     val customName: String?,
-    val position: Int
+    val position: Int,
+    /** Occasion lists open from «أذكار أخرى», restart on each opening and are not on the tab. */
+    val isOccasion: Boolean = false
 ) {
     val isBuiltIn: Boolean get() = builtInKey != null
     val isPerPrayer: Boolean get() = builtInKey == BuiltInListKeys.AFTER_PRAYER
@@ -43,7 +45,17 @@ data class ListItem(
     /** Reward levels that fit inside [target], ascending. Empty = ordinary dhikr. */
     val levels: List<RewardLevel>,
     /** Empty = shown after every prayer (only meaningful in the after-prayer list). */
-    val prayers: Set<AthkarPrayer>
+    val prayers: Set<AthkarPrayer>,
+    /** [reference] as the English collection names it. */
+    val referenceEn: String? = null,
+    /** What to show without a virtue; null for the user's own athkar, which get none. */
+    val virtueDefault: VirtueDefault? = null,
+    /** When to say it, if its note says so (e.g. «عند الرجوع من السفر»). */
+    val occasion: Moment? = null,
+    /** The occasion list it comes from (e.g. «بعد الأكل»), shown when it is read in another list. */
+    val sourceOccasion: Moment? = null,
+    val sourceListKey: String? = null,
+    val translationFrom: List<TranslationSource> = emptyList()
 ) {
     val isCustom: Boolean get() = dhikrId == null
 

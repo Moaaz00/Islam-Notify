@@ -95,7 +95,12 @@ class AthkarReaderViewModel @Inject constructor(
         .map { lists -> lists.firstOrNull { it.id == listId } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    private val sessionKey = combine(session.filterNotNull(), selectedPrayer, list.filterNotNull()) { s, prayer, l ->
+    /** False until an occasion list's old counts are cleared, so they never show for a moment. */
+    private val ready = MutableStateFlow(false)
+
+    private val sessionKey = combine(
+        session.filterNotNull(), selectedPrayer, list.filterNotNull(), ready.filter { it }
+    ) { s, prayer, l, _ ->
         AthkarDay.sessionKey(s.date, if (l.isPerPrayer) prayer ?: AthkarPrayer.FAJR else null)
     }
 
@@ -104,6 +109,11 @@ class AthkarReaderViewModel @Inject constructor(
     private val initialPages = mutableMapOf<String, Int>()
 
     init {
+        // An occasion (after eating, travel…) is said again each time: it starts from zero.
+        viewModelScope.launch {
+            if (repository.list(listId)?.isOccasion == true) repository.clearProgress(listId)
+            ready.value = true
+        }
         refreshSession()
         // A reader left open across Fajr moves to the new athkar day by itself.
         viewModelScope.launch {

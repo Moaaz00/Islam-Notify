@@ -133,6 +133,7 @@ fun NavigationRoot(
         currentDestination.hasRoute<Screen.Calendar>() ||
         currentDestination.hasRoute<Screen.Athkar>() ||
         currentDestination.hasRoute<Screen.AthkarList>() ||
+        currentDestination.hasRoute<Screen.AthkarOccasions>() ||
         currentDestination.hasRoute<Screen.AthkarEdit>()
     val isLightAppTheme = MaterialTheme.colorScheme.background.luminance() > 0.5f
     val useDarkStatusIcons = !hasColoredHeader && isLightAppTheme

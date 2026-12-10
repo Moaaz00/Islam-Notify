@@ -51,6 +51,8 @@ data class HomeUiState(
     val hasPrayerTimes: Boolean = true,
     val builtIn: List<HomeListUi> = emptyList(),
     val custom: List<HomeListUi> = emptyList(),
+    /** The content has occasion lists: show the «أذكار أخرى» card. */
+    val hasOccasions: Boolean = false,
     val loaded: Boolean = false
 )
 
@@ -72,7 +74,8 @@ class AthkarHomeViewModel @Inject constructor(
     }
 
     private val listsWithItems: Flow<List<Pair<AthkarList, List<ListItem>>>> =
-        repository.observeLists().flatMapLatest { lists ->
+        // Occasion lists live behind the «أذكار أخرى» card, not on the tab.
+        repository.observeLists().map { lists -> lists.filterNot { it.isOccasion } }.flatMapLatest { lists ->
             if (lists.isEmpty()) flowOf(emptyList())
             else combine(lists.map { list -> repository.observeItems(list.id).map { list to it } }) { it.toList() }
         }
@@ -117,6 +120,7 @@ class AthkarHomeViewModel @Inject constructor(
             hasPrayerTimes = session.prayerTimes != null,
             builtIn = rows.filter { it.list.isBuiltIn },
             custom = rows.filterNot { it.list.isBuiltIn },
+            hasOccasions = content.occasionGroups.isNotEmpty(),
             loaded = true
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())

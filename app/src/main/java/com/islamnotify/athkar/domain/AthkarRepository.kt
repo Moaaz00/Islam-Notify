@@ -35,6 +35,9 @@ interface AthkarRepository {
     /** Clears every session of one list on [date] (all five prayers for the after-prayer list). */
     suspend fun resetDay(listId: Long, date: LocalDate)
 
+    /** Clears every count of one list (occasion lists restart each time they are opened). */
+    suspend fun clearProgress(listId: Long)
+
     /** Deletes progress of athkar days before [keepFrom]. */
     suspend fun pruneProgress(keepFrom: LocalDate)
 
