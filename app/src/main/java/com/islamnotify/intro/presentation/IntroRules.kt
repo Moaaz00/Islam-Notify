@@ -11,6 +11,13 @@ enum class IntroPage { WELCOME, FEATURES, LOCATION, NOTIFICATIONS, READY }
 /** The two ways to set the place on the location page. */
 enum class LocationWay { AUTOMATIC, CITY }
 
+/** The welcome page's space above the icon, the icon's size and the gap under it, in dp. */
+data class WelcomeSpacing(val topDp: Float, val iconDp: Float, val gapDp: Float) {
+    companion object {
+        val NORMAL = WelcomeSpacing(topDp = 64f, iconDp = 120f, gapDp = 40f)
+    }
+}
+
 /** The bottom bar's button. */
 enum class IntroButton { GET_STARTED, NEXT, START }
 
@@ -63,6 +70,26 @@ object IntroRules {
      */
     fun waveHeight(pageWidthDp: Float, pageHeightDp: Float): Float =
         minOf(pageWidthDp * WAVE_ASPECT, WAVE_MAX_DP, pageHeightDp * WAVE_MAX_SHARE).coerceAtLeast(0f)
+
+    /**
+     * The welcome page's room above the title, in dp: [WelcomeSpacing.NORMAL] when it fits on the
+     * page with the title and the wave, otherwise a smaller top and gap and an icon shrunk (down to
+     * 48 dp) so the title shows without scrolling (landscape, short screens, large text).
+     */
+    fun welcomeSpacing(pageHeightDp: Float, waveDp: Float, fontScale: Float): WelcomeSpacing {
+        val title = WELCOME_TITLE_DP * fontScale
+        val normal = WelcomeSpacing.NORMAL
+        if (pageHeightDp >= normal.topDp + normal.iconDp + normal.gapDp + title + waveDp) return normal
+        val icon = (pageHeightDp - waveDp - COMPACT_TOP_DP - COMPACT_GAP_DP - title)
+            .coerceIn(MIN_ICON_DP, normal.iconDp)
+        return WelcomeSpacing(topDp = COMPACT_TOP_DP, iconDp = icon, gapDp = COMPACT_GAP_DP)
+    }
+
+    /** The welcome title and its line under it at font scale 1.0, with a little air. */
+    private const val WELCOME_TITLE_DP = 72f
+    private const val COMPACT_TOP_DP = 16f
+    private const val COMPACT_GAP_DP = 16f
+    private const val MIN_ICON_DP = 48f
 
     /** The wave drawable's height over its width. */
     private const val WAVE_ASPECT = 140f / 412f
