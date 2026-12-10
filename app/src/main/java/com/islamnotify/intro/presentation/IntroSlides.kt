@@ -27,6 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -52,8 +53,11 @@ import com.islamnotify.R
 import com.islamnotify.common.navigation.BottomTab
 import java.util.Locale
 
-/** Room left at the bottom of every page for the wave over it. */
-private val WAVE_HEIGHT = 140.dp
+/**
+ * Room each page leaves at the bottom for the wave drawn over it: the wave's height, which
+ * [IntroScreen] sizes from the page (see [IntroRules.waveHeight]).
+ */
+internal val LocalIntroWaveHeight = staticCompositionLocalOf { 140.dp }
 
 /**
  * Loads the app launcher icon as a [Painter]. The launcher icon is an adaptive-icon XML, which
@@ -86,7 +90,7 @@ internal fun IntroPageColumn(
     ) {
         Spacer(Modifier.height(20.dp))
         content()
-        Spacer(Modifier.height(WAVE_HEIGHT))
+        Spacer(Modifier.height(LocalIntroWaveHeight.current))
     }
 }
 
@@ -135,7 +139,7 @@ internal fun WelcomePage() {
                 // Centred in the page while it fits, scrolling when it doesn't (large text).
                 .heightIn(min = maxHeight)
                 .padding(horizontal = 32.dp)
-                .padding(top = 64.dp, bottom = WAVE_HEIGHT),
+                .padding(top = 64.dp, bottom = LocalIntroWaveHeight.current),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {

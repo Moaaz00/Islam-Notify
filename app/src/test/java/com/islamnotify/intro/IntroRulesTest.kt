@@ -124,4 +124,35 @@ class IntroRulesTest {
         assertEquals(NotificationAnswer.NOT_ASKED, IntroRules.afterCheck(NotificationAnswer.NOT_ASKED, granted = false))
         assertEquals(NotificationAnswer.OFF, IntroRules.afterCheck(NotificationAnswer.OFF, granted = false))
     }
+
+    @Test
+    fun `the wave keeps its shape on a phone held upright`() {
+        // 1080 × 2340 px at 440 dpi: 393 dp wide, about 625 dp of page between the top bar and the button bar.
+        assertEquals(393f * 140f / 412f, IntroRules.waveHeight(pageWidthDp = 393f, pageHeightDp = 625f), 0.01f)
+    }
+
+    @Test
+    fun `the wave takes at most a quarter of a short page`() {
+        // Landscape on the same phone: 753 dp wide, about 240 dp of page (the old wave was 256 dp, the whole page).
+        assertEquals(60f, IntroRules.waveHeight(pageWidthDp = 753f, pageHeightDp = 240f), 0.01f)
+        // A 360 × 640 dp phone with the 3-button bar: about 440 dp of page, about 420 at font scale 2.0.
+        assertEquals(110f, IntroRules.waveHeight(pageWidthDp = 360f, pageHeightDp = 440f), 0.01f)
+        assertEquals(105f, IntroRules.waveHeight(pageWidthDp = 360f, pageHeightDp = 420f), 0.01f)
+    }
+
+    @Test
+    fun `the wave is never taller than 140 dp`() {
+        assertEquals(140f, IntroRules.waveHeight(pageWidthDp = 900f, pageHeightDp = 1000f), 0.01f)
+        assertEquals(140f, IntroRules.waveHeight(pageWidthDp = 1280f, pageHeightDp = 600f), 0.01f)
+    }
+
+    @Test
+    fun `at least three quarters of the page stay clear of the wave`() {
+        for (width in listOf(320f, 360f, 393f, 600f, 753f, 1280f)) {
+            for (height in listOf(0f, 180f, 240f, 420f, 625f, 1000f)) {
+                val wave = IntroRules.waveHeight(width, height)
+                assertTrue("$width × $height: $wave", wave >= 0f && wave <= height * 0.25f + 0.01f)
+            }
+        }
+    }
 }

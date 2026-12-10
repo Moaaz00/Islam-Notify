@@ -56,6 +56,20 @@ object IntroRules {
     private const val ENGLISH = "en"
 
     /**
+     * Height in dp of the wave drawn over the bottom of the pages, which each page also leaves free
+     * below its content so it can scroll clear of it. On a phone held upright the wave keeps its drawn
+     * shape (412 × 140, scaled to the width); in landscape, in wide windows and on short screens it is
+     * flattened to at most [WAVE_MAX_DP] and a quarter of the page, so most of the page stays visible.
+     */
+    fun waveHeight(pageWidthDp: Float, pageHeightDp: Float): Float =
+        minOf(pageWidthDp * WAVE_ASPECT, WAVE_MAX_DP, pageHeightDp * WAVE_MAX_SHARE).coerceAtLeast(0f)
+
+    /** The wave drawable's height over its width. */
+    private const val WAVE_ASPECT = 140f / 412f
+    private const val WAVE_MAX_DP = 140f
+    private const val WAVE_MAX_SHARE = 0.25f
+
+    /**
      * Whether "Use my location", tapped at [automaticTappedAt] in this intro, is still the user's
      * last choice: no city was chosen after it. Opening the city search alone changes nothing.
      */

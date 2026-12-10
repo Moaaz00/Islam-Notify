@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -87,32 +89,36 @@ fun IntroScreen(
                 .fillMaxSize()
                 .padding(top = innerPadding.calculateTopPadding())
         ) {
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
             ) {
-                HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { index ->
-                    when (pages[index]) {
-                        IntroPage.WELCOME -> WelcomePage()
-                        IntroPage.FEATURES -> FeaturesPage()
-                        IntroPage.LOCATION -> LocationPage(
-                            state = state,
-                            controller = locationController,
-                            onUseMyLocation = {
-                                viewModel.onUseMyLocation()
-                                locationController.useMyLocation()
-                            },
-                            onChooseCity = onChooseCity
-                        )
-                        IntroPage.NOTIFICATIONS -> NotificationsPage(
-                            state = state,
-                            preview = viewModel::notificationPreview,
-                            onPreviewFailed = viewModel::onNotificationPreviewFailed,
-                            onResult = viewModel::onNotificationResult,
-                            onCheck = viewModel::onNotificationCheck
-                        )
-                        IntroPage.READY -> ReadyPage(state)
+                // Flattened in landscape and on short pages; every page leaves the same room below its content.
+                val wave = IntroRules.waveHeight(maxWidth.value, maxHeight.value).dp
+                CompositionLocalProvider(LocalIntroWaveHeight provides wave) {
+                    HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { index ->
+                        when (pages[index]) {
+                            IntroPage.WELCOME -> WelcomePage()
+                            IntroPage.FEATURES -> FeaturesPage()
+                            IntroPage.LOCATION -> LocationPage(
+                                state = state,
+                                controller = locationController,
+                                onUseMyLocation = {
+                                    viewModel.onUseMyLocation()
+                                    locationController.useMyLocation()
+                                },
+                                onChooseCity = onChooseCity
+                            )
+                            IntroPage.NOTIFICATIONS -> NotificationsPage(
+                                state = state,
+                                preview = viewModel::notificationPreview,
+                                onPreviewFailed = viewModel::onNotificationPreviewFailed,
+                                onResult = viewModel::onNotificationResult,
+                                onCheck = viewModel::onNotificationCheck
+                            )
+                            IntroPage.READY -> ReadyPage(state)
+                        }
                     }
                 }
 
@@ -120,19 +126,21 @@ fun IntroScreen(
                 Image(
                     painter = painterResource(R.drawable.ic_wave_background),
                     contentDescription = null,
-                    contentScale = ContentScale.FillWidth,
+                    contentScale = ContentScale.FillBounds,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(wave * WAVE_BACKGROUND_SHARE)
                         .align(Alignment.BottomCenter)
                 )
                 // Primary-coloured wave: the wavy edge of the bottom bar.
                 Image(
                     painter = painterResource(R.drawable.ic_wave_foreground),
                     contentDescription = null,
-                    contentScale = ContentScale.FillWidth,
+                    contentScale = ContentScale.FillBounds,
                     colorFilter = ColorFilter.tint(primary),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(wave)
                         .align(Alignment.BottomCenter)
                 )
             }
@@ -179,6 +187,9 @@ fun IntroScreen(
         }
     }
 }
+
+/** The ripple's height next to the main wave's (the drawables are 120 and 140 high). */
+private const val WAVE_BACKGROUND_SHARE = 120f / 140f
 
 /** One dot per page of the intro (also the ones not reachable yet); the current one is solid. */
 @Composable
