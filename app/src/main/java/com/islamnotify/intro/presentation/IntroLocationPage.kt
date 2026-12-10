@@ -29,8 +29,10 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -75,6 +77,7 @@ internal fun LocationPage(
                 badge = stringResource(R.string.intro_location_recommended),
                 text = stringResource(R.string.intro_location_automatic_text),
                 selected = selected == LocationWay.AUTOMATIC,
+                againLabel = stringResource(R.string.location_action_retry),
                 onClick = onUseMyLocation
             )
             WayCard(
@@ -83,6 +86,7 @@ internal fun LocationPage(
                 badge = null,
                 text = stringResource(R.string.intro_location_city_text),
                 selected = selected == LocationWay.CITY,
+                againLabel = stringResource(R.string.location_change),
                 onClick = onChooseCity
             )
         }
@@ -100,6 +104,7 @@ private fun WayCard(
     badge: String?,
     text: String,
     selected: Boolean,
+    againLabel: String,
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -111,6 +116,11 @@ private fun WayCard(
         modifier = Modifier
             .fillMaxWidth()
             .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
+            // A selected radio button has no click for TalkBack, but a re-tap still works (tries to find the
+            // place again, or opens the search): the same as an action named for it.
+            .semantics {
+                if (selected) customActions = listOf(CustomAccessibilityAction(againLabel) { onClick(); true })
+            }
     ) {
         Row(
             modifier = Modifier

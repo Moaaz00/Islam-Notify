@@ -11,6 +11,9 @@ enum class IntroPage { WELCOME, FEATURES, LOCATION, NOTIFICATIONS, READY }
 /** The two ways to set the place on the location page. */
 enum class LocationWay { AUTOMATIC, CITY }
 
+/** The bottom bar's button. */
+enum class IntroButton { GET_STARTED, NEXT, START }
+
 /** The notification question as its page shows it. */
 enum class NotificationAnswer { NOT_ASKED, ON, OFF }
 
@@ -34,6 +37,37 @@ object IntroRules {
      */
     fun reachablePages(pages: List<IntroPage>, placeSaved: Boolean): Int =
         if (placeSaved) pages.size else pages.indexOf(IntroPage.LOCATION) + 1
+
+    /** The bottom bar's button on [page]: Get started on the first page, Start on the last. */
+    fun button(page: IntroPage): IntroButton = when (page) {
+        IntroPage.WELCOME -> IntroButton.GET_STARTED
+        IntroPage.READY -> IntroButton.START
+        else -> IntroButton.NEXT
+    }
+
+    /** Whether the button works on page [index]: Start always, otherwise only toward a reachable page. */
+    fun buttonEnabled(pages: List<IntroPage>, index: Int, reachable: Int): Boolean =
+        pages[index] == IntroPage.READY || index < reachable - 1
+
+    /** The language the welcome page's chip switches to: English from Arabic, Arabic from any other. */
+    fun otherLanguage(currentLanguage: String): String = if (currentLanguage == ARABIC) ENGLISH else ARABIC
+
+    private const val ARABIC = "ar"
+    private const val ENGLISH = "en"
+
+    /**
+     * Height in dp of the wave drawn over the bottom of the pages, which each page also leaves free
+     * below its content so it can scroll clear of it. On a phone held upright the wave keeps its drawn
+     * shape (412 × 140, scaled to the width); in landscape, in wide windows and on short screens it is
+     * flattened to at most [WAVE_MAX_DP] and a quarter of the page, so most of the page stays visible.
+     */
+    fun waveHeight(pageWidthDp: Float, pageHeightDp: Float): Float =
+        minOf(pageWidthDp * WAVE_ASPECT, WAVE_MAX_DP, pageHeightDp * WAVE_MAX_SHARE).coerceAtLeast(0f)
+
+    /** The wave drawable's height over its width. */
+    private const val WAVE_ASPECT = 140f / 412f
+    private const val WAVE_MAX_DP = 140f
+    private const val WAVE_MAX_SHARE = 0.25f
 
     /**
      * Whether "Use my location", tapped at [automaticTappedAt] in this intro, is still the user's
