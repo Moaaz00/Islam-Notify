@@ -4,19 +4,30 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -67,30 +78,81 @@ fun AppBottomBar(
     currentDestination: NavDestination?,
     onTabSelected: (BottomTab) -> Unit
 ) {
-    Column {
-        HorizontalDivider(
-            thickness = 1.dp,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
+    val labels = tabs.map { stringResource(it.label) }
+    BoxWithConstraints {
+        val density = LocalDensity.current
+        val layoutDirection = LocalLayoutDirection.current
+        val barInsets = NavigationBarDefaults.windowInsets
+        val sideInsets = with(density) {
+            (barInsets.getLeft(density, layoutDirection) + barInsets.getRight(density, layoutDirection)).toDp()
+        }
+        val labelSize = rememberTabLabelSize(
+            labels = labels,
+            style = MaterialTheme.typography.labelMedium.copy(fontFamily = MainFont),
+            tabWidth = (maxWidth - sideInsets) / tabs.size.coerceAtLeast(1) - TabLabelMargin
         )
-        NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-            tabs.forEach { tab ->
-                NavigationBarItem(
-                    selected = currentDestination.isOnTab(tab),
-                    onClick = { onTabSelected(tab) },
-                    icon = { Icon(painter = tab.painter(), contentDescription = null) },
-                    label = { Text(stringResource(tab.label), fontFamily = MainFont) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                        indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                        // onBackground, not onSurfaceVariant: 10.6:1 on the bar in light themes
-                        // (4.4:1 before), about 11.9:1 in dark ones.
-                        unselectedIconColor = MaterialTheme.colorScheme.onBackground,
-                        unselectedTextColor = MaterialTheme.colorScheme.onBackground
+        Column {
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
+            )
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                tabs.forEachIndexed { index, tab ->
+                    NavigationBarItem(
+                        selected = currentDestination.isOnTab(tab),
+                        onClick = { onTabSelected(tab) },
+                        icon = { Icon(painter = tab.painter(), contentDescription = null) },
+                        label = {
+                            Text(
+                                text = labels[index],
+                                fontFamily = MainFont,
+                                fontSize = labelSize,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                            // onBackground, not onSurfaceVariant: 10.6:1 on the bar in light themes
+                            // (4.4:1 before), about 11.9:1 in dark ones.
+                            unselectedIconColor = MaterialTheme.colorScheme.onBackground,
+                            unselectedTextColor = MaterialTheme.colorScheme.onBackground
+                        )
                     )
-                )
+                }
             }
         }
+    }
+}
+
+/** Room kept free beside a label inside its tab, so it never touches the next one. */
+private val TabLabelMargin = 8.dp
+
+/** The smallest label, as it looks at 100 % font size: smaller than this, a label is cut with "…". */
+private val MinTabLabelSize = 12.dp
+
+/**
+ * One size for every tab label: the theme's [style] size, or smaller when a large font size would
+ * make a label wider than [tabWidth] (e.g. "Calendar" at 200 % on a 360 dp phone). It shrinks in
+ * 0.5 sp steps but never below [MinTabLabelSize]; only then does a label end in "…".
+ */
+@Composable
+private fun rememberTabLabelSize(labels: List<String>, style: TextStyle, tabWidth: Dp): TextUnit {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    return remember(labels, style, tabWidth, density) {
+        val maxWidthPx = with(density) { tabWidth.toPx() }
+        val minSize = with(density) { MinTabLabelSize.toSp() }.value
+        fun allFit(size: Float) = labels.all { label ->
+            measurer.measure(label, style.copy(fontSize = size.sp), softWrap = false, maxLines = 1)
+                .size.width <= maxWidthPx
+        }
+        var size = style.fontSize.value
+        while (size - 0.5f >= minSize && !allFit(size)) size -= 0.5f
+        size.sp
     }
 }
 
