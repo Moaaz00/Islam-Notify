@@ -85,13 +85,15 @@ internal fun IntroPageColumn(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp),
-        horizontalAlignment = horizontalAlignment,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(
+                start = 24.dp,
+                end = 24.dp,
+                top = 28.dp,
+                bottom = LocalIntroWaveHeight.current + 16.dp
+            ),
+        horizontalAlignment = horizontalAlignment
     ) {
-        Spacer(Modifier.height(20.dp))
         content()
-        Spacer(Modifier.height(LocalIntroWaveHeight.current))
     }
 }
 
@@ -204,11 +206,15 @@ internal fun FeaturesPage() {
             if (BottomTab.CALENDAR in tabs) {
                 add(Feature(R.drawable.ic_drawer_calendar, R.string.intro_feature_calendar_title, R.string.intro_feature_calendar_text))
             }
+            add(Feature(R.drawable.ic_more_features, R.string.intro_feature_other_title, R.string.intro_feature_other_text))
         }
     }
     IntroPageColumn {
         PageTitle(stringResource(R.string.intro_features_title))
-        features.forEach { FeatureRow(it) }
+        Spacer(Modifier.height(24.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            features.forEach { FeatureRow(it) }
+        }
     }
 }
 

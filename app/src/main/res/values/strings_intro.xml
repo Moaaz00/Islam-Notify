@@ -10,7 +10,7 @@
 
     <!-- 1 · Welcome -->
     <string name="intro_welcome_title">Welcome to Islam Notify</string>
-    <string name="intro_welcome_text">Prayer times, Azan and Athkar for your city.</string>
+    <string name="intro_welcome_text">Prayer times, Azan, Athkar, prayer alarms, Hijri calendar, and much more.</string>
 
     <!-- 2 · What's in the app -->
     <string name="intro_features_title">What\'s in the app</string>
@@ -24,6 +24,8 @@
     <string name="intro_feature_athkar_text">Morning and evening Athkar, with a counter.</string>
     <string name="intro_feature_calendar_title">Hijri calendar</string>
     <string name="intro_feature_calendar_text">Hijri dates and Islamic occasions.</string>
+    <string name="intro_feature_other_title">Other features</string>
+    <string name="intro_feature_other_text">Color themes, dark mode, calculation methods, time adjustments, and Arabic or English.</string>
 
     <!-- 3 · Location -->
     <string name="intro_location_title">Set your location</string>

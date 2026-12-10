@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -79,8 +80,13 @@ internal fun NotificationsPage(
 
     IntroPageColumn {
         PageTitle(stringResource(R.string.intro_notifications_title))
-        notification?.let { PrayerNotificationPreview(it, onFailed = onPreviewFailed) }
+        Spacer(Modifier.height(24.dp))
+        notification?.let {
+            PrayerNotificationPreview(it, onFailed = onPreviewFailed)
+            Spacer(Modifier.height(16.dp))
+        }
         PageNote(stringResource(R.string.intro_notifications_text))
+        Spacer(Modifier.height(20.dp))
         when (state.notificationAnswer) {
             NotificationAnswer.NOT_ASKED -> {
                 Button(
@@ -97,6 +103,7 @@ internal fun NotificationsPage(
                 ) {
                     Text(stringResource(R.string.intro_notifications_allow))
                 }
+                Spacer(Modifier.height(10.dp))
                 PageNote(stringResource(R.string.intro_notifications_note))
             }
             NotificationAnswer.ON -> AnswerLine(on = true, text = stringResource(R.string.intro_notifications_on))

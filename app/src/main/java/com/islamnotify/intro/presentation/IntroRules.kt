@@ -85,8 +85,8 @@ object IntroRules {
         return WelcomeSpacing(topDp = COMPACT_TOP_DP, iconDp = icon, gapDp = COMPACT_GAP_DP)
     }
 
-    /** The welcome title and its line under it at font scale 1.0, with a little air. */
-    private const val WELCOME_TITLE_DP = 72f
+    /** The welcome title and its two-line subtitle at font scale 1.0, with a little air. */
+    private const val WELCOME_TITLE_DP = 92f
     private const val COMPACT_TOP_DP = 16f
     private const val COMPACT_GAP_DP = 16f
     private const val MIN_ICON_DP = 48f

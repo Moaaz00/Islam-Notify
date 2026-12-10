@@ -19,6 +19,44 @@ internal object CountdownFormat {
         return localizeDigits(latin, zeroDigit)
     }
 
+    /** One value + unit pair for the "2h 14m 38s" / "٢س ١٤د ٣٨ث" hero countdown. */
+    data class DurationPart(val digits: String, val symbol: String)
+
+    /**
+     * Breaks the remaining time into localized value+unit parts, omitting zero hours ("14m 38s"
+     * below one hour, "38s" in the last minute). Keeps "0m" when hours are shown ("2h 0m 38s").
+     */
+    fun hmsParts(
+        hours: Int,
+        minutes: Int,
+        seconds: Int,
+        hourSymbol: String,
+        minuteSymbol: String,
+        secondSymbol: String,
+        zeroDigit: Char = '0'
+    ): List<DurationPart> {
+        val h = hours.coerceAtLeast(0)
+        val m = minutes.coerceIn(0, 59)
+        val s = seconds.coerceIn(0, 59)
+        return buildList {
+            if (h > 0) add(DurationPart(localizeDigits(h.toString(), zeroDigit), hourSymbol))
+            if (h > 0 || m > 0) add(DurationPart(localizeDigits(m.toString(), zeroDigit), minuteSymbol))
+            add(DurationPart(localizeDigits(s.toString(), zeroDigit), secondSymbol))
+        }
+    }
+
+    /** Formats [hmsParts] as a single space-separated string ("2h 14m 38s", "14m 38s", "38s"). */
+    fun hms(
+        hours: Int,
+        minutes: Int,
+        seconds: Int,
+        hourSymbol: String,
+        minuteSymbol: String,
+        secondSymbol: String,
+        zeroDigit: Char = '0'
+    ): String = hmsParts(hours, minutes, seconds, hourSymbol, minuteSymbol, secondSymbol, zeroDigit)
+        .joinToString(" ") { "${it.digits}${it.symbol}" }
+
     enum class SpokenUnit { HOUR, MINUTE, SECOND }
 
     /**

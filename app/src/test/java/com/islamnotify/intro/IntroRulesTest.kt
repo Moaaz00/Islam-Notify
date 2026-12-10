@@ -166,10 +166,10 @@ class IntroRulesTest {
 
     @Test
     fun `on a short page the welcome title shows without scrolling`() {
-        // Landscape: about 240 dp of page with a 60 dp wave.
+        // Landscape: about 240 dp of page with a 60 dp wave and a 92 dp two-line title block.
         val landscape = IntroRules.welcomeSpacing(pageHeightDp = 240f, waveDp = 60f, fontScale = 1f)
-        assertEquals(WelcomeSpacing(topDp = 16f, iconDp = 76f, gapDp = 16f), landscape)
-        assertTrue(landscape.topDp + landscape.iconDp + landscape.gapDp + 72f + 60f <= 240f)
+        assertEquals(WelcomeSpacing(topDp = 16f, iconDp = 56f, gapDp = 16f), landscape)
+        assertTrue(landscape.topDp + landscape.iconDp + landscape.gapDp + 92f + 60f <= 240f)
     }
 
     @Test
@@ -178,10 +178,10 @@ class IntroRulesTest {
     }
 
     @Test
-    fun `large text on a small phone keeps the full icon with less space around it`() {
-        // 360 × 640 dp at font scale 2.0: about 420 dp of page, a 105 dp wave, a 144 dp title.
+    fun `large text on a small phone shrinks the welcome icon to fit above the wave`() {
+        // 360 × 640 dp at font scale 2.0: about 420 dp of page, a 105 dp wave, a 184 dp title block.
         assertEquals(
-            WelcomeSpacing(topDp = 16f, iconDp = 120f, gapDp = 16f),
+            WelcomeSpacing(topDp = 16f, iconDp = 99f, gapDp = 16f),
             IntroRules.welcomeSpacing(pageHeightDp = 420f, waveDp = 105f, fontScale = 2f)
         )
     }

@@ -7,7 +7,7 @@
     <string name="intro_switch_language">تغيير لغة التطبيق إلى %1$s</string>
 
     <string name="intro_welcome_title">أهلًا بك في Islam Notify</string>
-    <string name="intro_welcome_text">مواقيت الصلاة والأذان والأذكار لمدينتك.</string>
+    <string name="intro_welcome_text">مواقيت الصلاة، الأذان، الأذكار، المنبّهات، التقويم الهجري، والمزيد.</string>
 
     <string name="intro_features_title">ماذا يقدّم التطبيق</string>
     <string name="intro_feature_notification_title">إشعار مواقيت الصلاة</string>
@@ -20,6 +20,8 @@
     <string name="intro_feature_athkar_text">أذكار الصباح والمساء مع عدّاد.</string>
     <string name="intro_feature_calendar_title">التقويم الهجري</string>
     <string name="intro_feature_calendar_text">التاريخ الهجري والمناسبات الإسلامية.</string>
+    <string name="intro_feature_other_title">مزايا أخرى</string>
+    <string name="intro_feature_other_text">ألوان وثيمات متعددة، الوضع الداكن، طرق الحساب وتعديل المواقيت، والعربية والإنجليزية.</string>
 
     <string name="intro_location_title">حدّد موقعك</string>
     <string name="intro_location_text">تُحسب مواقيت الصلاة حسب مدينتك.</string>

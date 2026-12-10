@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -67,9 +68,10 @@ internal fun LocationPage(
             text = stringResource(R.string.intro_location_title),
             subtitle = stringResource(R.string.intro_location_text)
         )
+        Spacer(Modifier.height(24.dp))
         Column(
             modifier = Modifier.selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             WayCard(
                 icon = painterResource(R.drawable.ic_my_location),
@@ -90,10 +92,19 @@ internal fun LocationPage(
                 onClick = onChooseCity
             )
         }
-        if (place != null) SavedPlace(place, onChange = onChooseCity)
+        if (place != null) {
+            Spacer(Modifier.height(16.dp))
+            SavedPlace(place, onChange = onChooseCity)
+        }
         // The status line announces its own changes (a live region).
-        if (status != null) LocationStatusLine(status, onFix = onUseMyLocation)
-        if (place == null && status == null) PageNote(stringResource(R.string.intro_location_note))
+        if (status != null) {
+            Spacer(Modifier.height(16.dp))
+            LocationStatusLine(status, onFix = onUseMyLocation)
+        }
+        if (place == null && status == null) {
+            Spacer(Modifier.height(16.dp))
+            PageNote(stringResource(R.string.intro_location_note))
+        }
     }
 }
 

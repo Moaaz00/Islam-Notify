@@ -28,6 +28,16 @@ internal object HeaderColors {
     const val COUNTDOWN_ALPHA = 0.9f
     const val MIN_CONTRAST = 4.5
 
+    /** Smoked-glass fill (black) and hairline (white) opacities shared by header controls. */
+    const val CONTROL_FILL_ALPHA = 0.16f
+    const val CONTROL_HAIRLINE_ALPHA = 0.18f
+
+    /** Deep theme colour (stop 2) for high-contrast labels drawn on top of `onHeader` surfaces. */
+    fun deepAccentColor(themeStops: List<Int>): Int {
+        require(themeStops.isNotEmpty()) { "a theme gradient needs at least one colour" }
+        return themeStops[minOf(2, themeStops.lastIndex)]
+    }
+
     /** (position, colour) stops for the header gradient. */
     fun gradientStops(themeStops: List<Int>): List<Pair<Float, Int>> {
         require(themeStops.isNotEmpty()) { "a theme gradient needs at least one colour" }

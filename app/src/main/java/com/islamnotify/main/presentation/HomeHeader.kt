@@ -87,31 +87,28 @@ private val HeroLineHeightStyle = LineHeightStyle(
 )
 
 private val HeroNameStyle = TextStyle(
-    fontFamily = HeroFont,
-    fontWeight = FontWeight.Medium,
-    fontSize = 16.sp,
-    lineHeight = 20.sp,
-    letterSpacing = 0.15.sp,
+    fontFamily = MainFont,
+    fontWeight = FontWeight.Normal,
+    fontSize = 14.sp,
+    lineHeight = 18.sp,
     textAlign = TextAlign.Center,
     lineHeightStyle = HeroLineHeightStyle
 )
 
 private val HeroTimeStyle = TextStyle(
-    fontFamily = HeroFont,
-    fontWeight = FontWeight.SemiBold,
-    fontSize = 45.sp,
-    lineHeight = 52.sp,
-    letterSpacing = (-0.25).sp,
+    fontFamily = MainFont,
+    fontWeight = FontWeight.Bold,
+    fontSize = 48.sp,
+    lineHeight = 56.sp,
     textAlign = TextAlign.Center,
     lineHeightStyle = HeroLineHeightStyle
 )
 
 private val HeroCountdownStyle = TextStyle(
-    fontFamily = HeroFont,
+    fontFamily = MainFont,
     fontWeight = FontWeight.Normal,
     fontSize = 14.sp,
-    lineHeight = 20.sp,
-    letterSpacing = 0.25.sp,
+    lineHeight = 18.sp,
     lineHeightStyle = HeroLineHeightStyle
 )
 
@@ -153,9 +150,9 @@ private val ChipTextStyle = TextStyle(
     lineHeightStyle = HeroLineHeightStyle
 )
 
-/** Fill and hairline shared by the location chip and the settings button. */
-private val ControlFill = Color.Black.copy(alpha = 0.16f)
-private val ControlHairline = Color.White.copy(alpha = 0.18f)
+/** Fill and hairline shared by header controls on Home and Calendar. */
+internal val HeaderControlFill = Color.Black.copy(alpha = HeaderColors.CONTROL_FILL_ALPHA)
+internal val HeaderControlHairline = Color.White.copy(alpha = HeaderColors.CONTROL_HAIRLINE_ALPHA)
 
 /** The controls are drawn 36 dp tall inside 48 dp touch areas, 16 dp from the screen edges. */
 private val ControlSize = 36.dp
@@ -173,14 +170,21 @@ internal fun rememberHeaderEndColor(): Color {
     return remember(themeStops) { Color(HeaderColors.endColor(themeStops.map { it.toArgb() })) }
 }
 
+/** Deep theme colour for high-contrast labels on `onHeader` pills and buttons (Home and Calendar). */
+@Composable
+internal fun rememberHeaderDeepAccentColor(): Color {
+    val themeStops = ExtendedTheme.colors.backgroundGradient
+    return remember(themeStops) { Color(HeaderColors.deepAccentColor(themeStops.map { it.toArgb() })) }
+}
+
 /**
  * The home screen's header: the theme gradient and the mosque silhouette behind the status bar
  * and the header, the location chip and the settings button, and the next prayer's name, time and
  * countdown, centred on the screen.
  *
- * Spacing below the status bar: 8 dp, top row 48 dp, 12 dp, name 20, time 52, 2 dp, countdown 20,
- * 28 dp to the list (190 dp at the default font size). Line heights are in sp, so the header
- * grows with the font size instead of clipping.
+ * Spacing below the status bar: 8 dp, top row 48 dp, 12 dp, name 18, 2 dp, time 56, 4 dp,
+ * countdown 18, 28 dp to the list (194 dp at the default font size). Line heights are in sp, so
+ * the header grows with the font size instead of clipping.
  *
  * The location chip opens [onLocationChipClick] (the location sheet).
  *
@@ -212,13 +216,6 @@ internal fun HomeHeader(
     val brush = remember(themeStops) {
         val stops = HeaderColors.gradientStops(themeStops.map { it.toArgb() })
         Brush.verticalGradient(*stops.map { (position, argb) -> position to Color(argb) }.toTypedArray())
-    }
-    val countdownAlpha = remember(themeStops, colors.onHeader, colors.bg_alpha) {
-        HeaderColors.countdownAlpha(
-            themeStops = themeStops.map { it.toArgb() },
-            onHeader = colors.onHeader.toArgb(),
-            silhouetteAlpha = colors.bg_alpha
-        )
     }
     // The header recomposes every second with the countdown; the time only changes with the prayer.
     val context = LocalContext.current
@@ -256,8 +253,7 @@ internal fun HomeHeader(
                     time = time,
                     countDown = countDown,
                     showCountdown = showCountdown,
-                    color = colors.onHeader,
-                    countdownAlpha = countdownAlpha
+                    color = colors.onHeader
                 )
 
                 HeaderHero.Finding -> StateHero(
@@ -369,8 +365,8 @@ private fun LocationChip(
             modifier = Modifier
                 .heightIn(min = ControlSize)
                 .clip(CircleShape)
-                .background(ControlFill)
-                .border(1.dp, ControlHairline, CircleShape)
+                .background(HeaderControlFill)
+                .border(1.dp, HeaderControlHairline, CircleShape)
                 .indication(interactionSource, ripple(color = contentColor))
                 .padding(start = 10.dp, end = if (showChevron) 8.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -454,8 +450,8 @@ private fun SettingsButton(
             modifier = Modifier
                 .size(ControlSize)
                 .clip(CircleShape)
-                .background(ControlFill)
-                .border(1.dp, ControlHairline, CircleShape)
+                .background(HeaderControlFill)
+                .border(1.dp, HeaderControlHairline, CircleShape)
                 .indication(interactionSource, ripple(color = contentColor)),
             contentAlignment = Alignment.Center
         ) {
@@ -475,8 +471,7 @@ private fun HeroLines(
     time: String,
     countDown: CountDownDataModel,
     showCountdown: Boolean,
-    color: Color,
-    countdownAlpha: Float
+    color: Color
 ) {
     Column(
         modifier = Modifier
@@ -495,6 +490,7 @@ private fun HeroLines(
                 .fillMaxWidth()
                 .padding(horizontal = ScreenEdge)
         )
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = time,
             color = color,
@@ -505,11 +501,11 @@ private fun HeroLines(
                 .fillMaxWidth()
                 .padding(horizontal = ScreenEdge)
         )
-        Spacer(modifier = Modifier.height(2.dp))
+        Spacer(modifier = Modifier.height(4.dp))
         if (showCountdown) {
             CountdownLine(
                 countDown = countDown,
-                color = color.copy(alpha = countdownAlpha)
+                color = color
             )
         } else {
             val lineHeight = with(LocalDensity.current) { HeroCountdownStyle.lineHeight.toDp() }
@@ -596,7 +592,7 @@ private fun StateHero(
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.onHeader,
-                        contentColor = colors.backgroundGradient.let { it[minOf(2, it.lastIndex)] }
+                        contentColor = rememberHeaderDeepAccentColor()
                     ),
                     contentPadding = StateButtonPadding
                 ) {
@@ -629,10 +625,10 @@ private fun StateButtonContent(icon: Painter, label: String) {
 }
 
 /**
- * "in 3:23:50" in the app language's digits. Readex's digits have different widths and the font
- * has no tabular figures, so the clock is drawn with every digit centred in a cell as wide as the
- * widest digit: the line stays still while the seconds change. TalkBack reads a spoken duration
- * ("in 3 hours, 23 minutes") instead of the digits.
+ * "in 2h 14m 38s" / "بعد ٢س ١٤د ٣٨ث" in the app language's digits, omitting zero hours ("in 14m 38s").
+ * Readex's digits have different widths and the font has no tabular figures, so each number's digits
+ * are drawn in fixed cells while the surrounding Row keeps natural LTR/RTL unit ordering. TalkBack
+ * reads a spoken duration ("in 2 hours, 14 minutes") instead of the abbreviations.
  */
 @Composable
 private fun CountdownLine(
@@ -643,7 +639,18 @@ private fun CountdownLine(
     val zeroDigit = remember(locale) { DecimalFormatSymbols.getInstance(locale).zeroDigit }
     val template = stringResource(R.string.home_countdown_in)
     val (before, after) = remember(template) { CountdownFormat.splitTemplate(template) }
-    val clock = CountdownFormat.clock(countDown.hours, countDown.minutes, countDown.seconds, zeroDigit)
+    val hourSymbol = stringResource(R.string.remaining_hour_symbol)
+    val minuteSymbol = stringResource(R.string.remaining_minutes_symbol)
+    val secondSymbol = stringResource(R.string.remaining_seconds_symbol)
+    val parts = CountdownFormat.hmsParts(
+        hours = countDown.hours,
+        minutes = countDown.minutes,
+        seconds = countDown.seconds,
+        hourSymbol = hourSymbol,
+        minuteSymbol = minuteSymbol,
+        secondSymbol = secondSymbol,
+        zeroDigit = zeroDigit
+    )
 
     val measureFormat = remember(locale) {
         MeasureFormat.getInstance(ULocale.forLocale(locale), MeasureFormat.FormatWidth.WIDE)
@@ -661,7 +668,11 @@ private fun CountdownLine(
         if (before.isNotEmpty()) {
             Text(text = before, color = color, style = HeroCountdownStyle, maxLines = 1, softWrap = false)
         }
-        SteadyClock(text = clock, zeroDigit = zeroDigit, style = HeroCountdownStyle, color = color)
+        parts.forEachIndexed { index, part ->
+            SteadyDigits(text = part.digits, zeroDigit = zeroDigit, style = HeroCountdownStyle, color = color)
+            val suffix = if (index < parts.lastIndex) "${part.symbol}\u00A0" else part.symbol
+            Text(text = suffix, color = color, style = HeroCountdownStyle, maxLines = 1, softWrap = false)
+        }
         if (after.isNotEmpty()) {
             Text(text = after, color = color, style = HeroCountdownStyle, maxLines = 1, softWrap = false)
         }
@@ -669,12 +680,12 @@ private fun CountdownLine(
 }
 
 /**
- * Draws [text] (digits whose zero is [zeroDigit], and ':') left to right in every language, like
- * the numbers in a sentence: each digit centred in a fixed cell, ':' at its own width. The glyphs
+ * Draws [text] (digits whose zero is [zeroDigit]) left to right in every language, like numbers
+ * inside a sentence: each digit centred in a fixed cell as wide as the widest digit. The glyphs
  * are measured once per style, density and digit set, not on every tick.
  */
 @Composable
-private fun SteadyClock(
+private fun SteadyDigits(
     text: String,
     zeroDigit: Char,
     style: TextStyle,
@@ -682,7 +693,7 @@ private fun SteadyClock(
 ) {
     val textMeasurer = rememberTextMeasurer()
     val glyphs = remember(textMeasurer, style, zeroDigit) {
-        (CountdownFormat.digits(zeroDigit) + ':').associateWith { char ->
+        CountdownFormat.digits(zeroDigit).associateWith { char ->
             textMeasurer.measure(
                 text = char.toString(),
                 style = style,
@@ -696,10 +707,9 @@ private fun SteadyClock(
         CountdownFormat.digits(zeroDigit).maxOf { glyphs.getValue(it).size.width }
     }
     val lineHeight = remember(glyphs) { glyphs.values.maxOf { it.size.height } }
-    val cellWidths = text.map { char -> if (char == ':') glyphs.getValue(char).size.width else digitCell }
 
     val density = LocalDensity.current
-    val width = with(density) { cellWidths.sum().toDp() }
+    val width = with(density) { (digitCell * text.length).toDp() }
     val height = with(density) { lineHeight.toDp() }
 
     Spacer(
@@ -707,15 +717,14 @@ private fun SteadyClock(
             .size(width = width, height = height)
             .drawBehind {
                 var x = 0f
-                text.forEachIndexed { index, char ->
+                text.forEach { char ->
                     val glyph = glyphs.getValue(char)
-                    val cell = cellWidths[index]
                     drawText(
                         textLayoutResult = glyph,
                         color = color,
-                        topLeft = Offset(x + (cell - glyph.size.width) / 2f, 0f)
+                        topLeft = Offset(x + (digitCell - glyph.size.width) / 2f, 0f)
                     )
-                    x += cell
+                    x += digitCell
                 }
             }
     )

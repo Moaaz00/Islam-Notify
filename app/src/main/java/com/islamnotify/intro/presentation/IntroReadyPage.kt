@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -55,7 +56,8 @@ internal fun ReadyPage(state: IntroUiState) {
 
     IntroPageColumn {
         PageTitle(stringResource(R.string.intro_ready_title))
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Spacer(Modifier.height(28.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             state.place?.location?.let { location ->
                 val name = location.label(context, withCountry = false)
                 ReadyLine(
@@ -80,6 +82,7 @@ internal fun ReadyPage(state: IntroUiState) {
                 )
             }
         }
+        Spacer(Modifier.height(24.dp))
         SoundTip()
     }
 }
@@ -89,7 +92,6 @@ private fun ReadyLine(done: Boolean, text: String, hint: String? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp)
             .semantics(mergeDescendants = true) { },
         verticalAlignment = Alignment.Top
     ) {

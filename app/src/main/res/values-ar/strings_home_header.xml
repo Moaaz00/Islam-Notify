@@ -2,6 +2,8 @@
 <!-- Home screen header (main/presentation/HomeHeader.kt) and the Hijri date line above the prayer list. -->
 <resources>
     <string name="home_countdown_in">بعد %1$s</string>
+    <string name="remaining_hour_symbol">س</string>
+    <string name="remaining_seconds_symbol">ث</string>
     <string name="home_hijri_date_line">%1$s، %2$s %3$s %4$s</string>
     <string name="home_finding_location">جارٍ تحديد موقعك…</string>
     <string name="home_set_location_title">حدّد موقعك</string>

@@ -55,4 +55,23 @@ class CountdownFormatTest {
         assertEquals("" to "\u00A0left", CountdownFormat.splitTemplate("%1\$s left"))
         assertEquals("no\u00A0clock" to "", CountdownFormat.splitTemplate("no clock"))
     }
+
+    @Test
+    fun `hms formats hours, minutes and seconds and omits zero hours`() {
+        assertEquals("2h 14m 38s", CountdownFormat.hms(2, 14, 38, "h", "m", "s"))
+        assertEquals("2h 0m 5s", CountdownFormat.hms(2, 0, 5, "h", "m", "s"))
+        assertEquals("14m 38s", CountdownFormat.hms(0, 14, 38, "h", "m", "s"))
+        assertEquals("5m 7s", CountdownFormat.hms(0, 5, 7, "h", "m", "s"))
+        assertEquals("38s", CountdownFormat.hms(0, 0, 38, "h", "m", "s"))
+        assertEquals("0s", CountdownFormat.hms(0, 0, 0, "h", "m", "s"))
+    }
+
+    @Test
+    fun `hms clamps out of range values and localizes digits`() {
+        assertEquals("0s", CountdownFormat.hms(-1, -5, -9, "h", "m", "s"))
+        assertEquals("2h 59m 59s", CountdownFormat.hms(2, 75, 61, "h", "m", "s"))
+        assertEquals("٢س ١٤د ٣٨ث", CountdownFormat.hms(2, 14, 38, "س", "د", "ث", zeroDigit = '٠'))
+        assertEquals("١٤د ٣٨ث", CountdownFormat.hms(0, 14, 38, "س", "د", "ث", zeroDigit = '٠'))
+        assertEquals("٣٨ث", CountdownFormat.hms(0, 0, 38, "س", "د", "ث", zeroDigit = '٠'))
+    }
 }

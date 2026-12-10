@@ -78,10 +78,13 @@ import com.islamnotify.calendar.domain.model.CalendarDay
 import com.islamnotify.calendar.domain.model.CalendarMode
 import com.islamnotify.calendar.domain.model.CalendarMonth
 import com.islamnotify.calendar.domain.model.IslamicOccasion
+import com.islamnotify.main.presentation.HeaderControlFill
+import com.islamnotify.main.presentation.HeaderControlHairline
 import com.islamnotify.main.presentation.MainFont
 import com.islamnotify.main.presentation.formatTime
 import com.islamnotify.main.presentation.getIconForType
 import com.islamnotify.main.presentation.isPrayerCardActive
+import com.islamnotify.main.presentation.rememberHeaderDeepAccentColor
 import com.islamnotify.main.presentation.tightTextStyle
 import com.islamnotify.prayer_times.domain.model.PrayerTimes
 import com.islamnotify.prayer_times.domain.model.PrayerTypes
@@ -272,10 +275,11 @@ private fun CalendarHeader(
             )
 
             if (showToday) {
-                // Same pill as the main screen's location chip.
+                // Same smoked-glass pill as the main screen's location chip and settings button.
                 Surface(
                     onClick = onToday,
-                    color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f),
+                    color = HeaderControlFill,
+                    border = BorderStroke(1.dp, HeaderControlHairline),
                     shape = CircleShape
                 ) {
                     Text(
@@ -304,9 +308,11 @@ private fun ModeToggle(
     onModeChange: (CalendarMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val activeTextColor = rememberHeaderDeepAccentColor()
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f),
+        color = HeaderControlFill,
+        border = BorderStroke(1.dp, HeaderControlHairline),
         shape = CircleShape
     ) {
         Row(modifier = Modifier.padding(3.dp)) {
@@ -327,7 +333,7 @@ private fun ModeToggle(
                 ) {
                     Text(
                         text = stringResource(label),
-                        color = if (isOn) MaterialTheme.colorScheme.secondary else ExtendedTheme.colors.onHeader,
+                        color = if (isOn) activeTextColor else ExtendedTheme.colors.onHeader,
                         fontFamily = MainFont,
                         fontSize = 14.sp,
                         fontWeight = if (isOn) FontWeight.SemiBold else FontWeight.Medium,

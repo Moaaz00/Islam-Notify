@@ -100,4 +100,14 @@ class HeaderColorsTest {
             assertTrue(name, HeaderColors.contrastRatio(t.onHeader, background) >= HeaderColors.MIN_CONTRAST)
         }
     }
+
+    @Test
+    fun `deep accent colour uses stop 2 and exceeds 4,5 to 1 contrast on every theme's onHeader`() {
+        themes.forEach { (name, t) ->
+            val deep = HeaderColors.deepAccentColor(t.stops)
+            assertEquals(name, t.stops[2], deep)
+            assertTrue(name, HeaderColors.contrastRatio(deep, t.onHeader) >= HeaderColors.MIN_CONTRAST)
+        }
+        assertEquals(argb(0x112233), HeaderColors.deepAccentColor(listOf(argb(0x112233))))
+    }
 }
