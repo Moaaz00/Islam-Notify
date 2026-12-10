@@ -56,8 +56,6 @@
         <item quantity="one">Updated %d day ago</item>
         <item quantity="other">Updated %d days ago</item>
     </plurals>
-    <!-- "Updated 5 min ago · approximate": the app has approximate location access only. -->
-    <string name="location_updated_approximate">%1$s · approximate</string>
     <string name="location_update_now">Update now</string>
     <string name="location_automatic_note">Updated each time you open the app. In the background the app keeps using the last place.</string>
     <string name="location_or_choose_city">Or choose a city: no permission needed.</string>

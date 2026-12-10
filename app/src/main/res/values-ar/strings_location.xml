@@ -61,7 +61,6 @@
         <item quantity="many">حُدِّث منذ %d يومًا</item>
         <item quantity="other">حُدِّث منذ %d يوم</item>
     </plurals>
-    <string name="location_updated_approximate">%1$s · تقريبي</string>
     <string name="location_update_now">تحديث الآن</string>
     <string name="location_automatic_note">يُحدَّث في كل مرة تفتح فيها التطبيق. وفي الخلفية يواصل التطبيق استخدام آخر مكان.</string>
     <string name="location_or_choose_city">أو اختر مدينة، دون الحاجة إلى إذن.</string>

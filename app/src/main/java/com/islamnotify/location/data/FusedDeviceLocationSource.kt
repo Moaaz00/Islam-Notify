@@ -41,11 +41,9 @@ class FusedDeviceLocationSource @Inject constructor(
     private var currentRequest: Deferred<DeviceFix?>? = null
 
     override fun unavailableCause(): LocationFailureCause? {
-        val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED
         val hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
-        if (!hasFine && !hasCoarse) return LocationFailureCause.PERMISSION_DENIED
+        if (!hasCoarse) return LocationFailureCause.PERMISSION_DENIED
 
         val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
             ?: return LocationFailureCause.GPS_DISABLED
@@ -76,7 +74,9 @@ class FusedDeviceLocationSource @Inject constructor(
         val cancellation = CancellationTokenSource()
         return try {
             val request = CurrentLocationRequest.Builder()
-                .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
+                // Approximate location is all the app requests; balanced accuracy matches coarse
+                // permission without waking GPS.
+                .setPriority(Priority.PRIORITY_BALANCED_POWER_ACCURACY)
                 // A position this recent is good enough for prayer times and comes back at once.
                 .setMaxUpdateAgeMillis(MAX_FIX_AGE_MS)
                 .setDurationMillis(CURRENT_DURATION_MS)

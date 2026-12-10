@@ -1,8 +1,6 @@
 package com.islamnotify.location.presentation.settings
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -52,7 +50,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.core.text.BidiFormatter
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -88,7 +85,6 @@ fun LocationSettingsContent(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val controller = rememberLocationAccessController()
 
-    var approximateOnly by remember { mutableStateOf(hasApproximateAccessOnly(context)) }
     // The card's "Updated 5 min ago" moves on while the screen is open, and after the phone
     // sleeps (delay() doesn't count deep sleep).
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -101,7 +97,6 @@ fun LocationSettingsContent(
     LifecycleResumeEffect(viewModel) {
         viewModel.refresh()
         now = System.currentTimeMillis()
-        approximateOnly = hasApproximateAccessOnly(context)
         onPauseOrDispose { }
     }
     // Finding, a dialog or a settings page may have just fixed (or found) a problem.
@@ -144,7 +139,7 @@ fun LocationSettingsContent(
             PlaceCard(
                 icon = R.drawable.ic_location_pin,
                 title = saved?.label(context, withCountry = true) ?: stringResource(R.string.location_none),
-                subtitle = saved?.let { ageText(context, it, now, state.accessProblem != null, approximateOnly) },
+                subtitle = saved?.let { ageText(context, it, now, state.accessProblem != null) },
                 action = null
             )
             // One status call: TalkBack keeps its place and announces "Finding…" turning into
@@ -309,28 +304,20 @@ private fun Note(text: String) {
     )
 }
 
-/** "Updated 5 min ago · approximate", or "Not updated since Tuesday". */
+/** "Updated 5 min ago", or "Not updated since Tuesday". */
 @Composable
-private fun ageText(context: Context, saved: SavedLocation, now: Long, accessProblem: Boolean, approximateOnly: Boolean): String {
-    val text = when (val age = LocationSheetRules.age(saved.updatedAt, now, saved.mode, accessProblem)) {
+private fun ageText(context: Context, saved: SavedLocation, now: Long, accessProblem: Boolean): String {
+    return when (val age = LocationSheetRules.age(saved.updatedAt, now, saved.mode, accessProblem)) {
         PlaceAge.JustNow -> stringResource(R.string.location_updated_just_now)
         is PlaceAge.Minutes -> pluralStringResource(R.plurals.location_updated_minutes, age.count, age.count)
         is PlaceAge.Hours -> pluralStringResource(R.plurals.location_updated_hours, age.count, age.count)
         is PlaceAge.Days -> pluralStringResource(R.plurals.location_updated_days, age.count, age.count)
-        is PlaceAge.NotUpdatedSince -> return stringResource(
+        is PlaceAge.NotUpdatedSince -> stringResource(
             R.string.warnings_settings_location_not_updating,
             BidiFormatter.getInstance(context.resources.configuration.locales[0])
                 .unicodeWrap(sinceDayText(context, age.since))
         )
     }
-    return if (approximateOnly) stringResource(R.string.location_updated_approximate, text) else text
-}
-
-/** Approximate location allowed, precise not: positions are only roughly where the phone is. */
-private fun hasApproximateAccessOnly(context: Context): Boolean {
-    fun granted(permission: String) =
-        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
-    return granted(Manifest.permission.ACCESS_COARSE_LOCATION) && !granted(Manifest.permission.ACCESS_FINE_LOCATION)
 }
 
 private const val MINUTE_MS = 60_000L
