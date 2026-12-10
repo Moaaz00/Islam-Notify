@@ -32,9 +32,9 @@ fun SavedLocation.label(context: Context, withCountry: Boolean): String {
         ?: return bidi.unicodeWrap(coordinatesLabel(context, locale))
     if (!withCountry) return bidi.unicodeWrap(placeName)
 
-    val nameLocale = PlaceLabelLanguage.foreignNameLocale(locale, nameLanguageTag)
-    val country = countryDisplayName(countryCode, nameLocale ?: locale)
-        ?: return bidi.unicodeWrap(placeName)
+    val countryInUi = countryDisplayName(countryCode, locale) ?: return bidi.unicodeWrap(placeName)
+    val nameLocale = PlaceLabelLanguage.foreignNameLocale(locale, nameLanguageTag, placeName, countryInUi)
+    val country = if (nameLocale == null) countryInUi else countryDisplayName(countryCode, nameLocale) ?: countryInUi
     if (nameLocale == null) {
         return context.getString(R.string.location_place_with_country, bidi.unicodeWrap(placeName), country)
     }
