@@ -146,7 +146,8 @@ class LocationDataStore @Inject constructor(
                 name = prefs[Keys.NAME],
                 countryCode = prefs[Keys.LAST_COUNTRY_CODE],
                 updatedAt = timestamp,
-                mode = prefs.mode()
+                mode = prefs.mode(),
+                nameLanguageTag = prefs[Keys.NAME_LANGUAGE]
             )
         }.distinctUntilChanged()
     }

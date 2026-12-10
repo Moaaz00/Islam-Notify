@@ -1,6 +1,7 @@
 package com.islamnotify.location.presentation
 
 import android.content.Context
+import android.content.res.Configuration
 import androidx.annotation.StringRes
 import androidx.core.text.BidiFormatter
 import com.islamnotify.R
@@ -18,6 +19,10 @@ import kotlin.math.abs
  * "Cairo, Egypt"; the coordinates while no name is known. The name is direction-isolated, so a
  * Latin name inside Arabic text (or the reverse) keeps its punctuation and digits in place.
  *
+ * While the name is still in another language (the app's language changed and the place has not
+ * been looked up again yet), the country line is written in the name's language, never mixed: see
+ * [PlaceLabelLanguage.foreignNameLocale].
+ *
  * Pass a context in the app's language (an activity's, or AppUtils.getLocalizedContext()).
  */
 fun SavedLocation.label(context: Context, withCountry: Boolean): String {
@@ -25,12 +30,21 @@ fun SavedLocation.label(context: Context, withCountry: Boolean): String {
     val bidi = BidiFormatter.getInstance(locale)
     val placeName = name?.takeIf { it.isNotBlank() }?.trim()
         ?: return bidi.unicodeWrap(coordinatesLabel(context, locale))
-    val country = if (withCountry) countryDisplayName(countryCode, locale) else null
-    return if (country == null) {
-        bidi.unicodeWrap(placeName)
-    } else {
-        context.getString(R.string.location_place_with_country, bidi.unicodeWrap(placeName), country)
+    if (!withCountry) return bidi.unicodeWrap(placeName)
+
+    val nameLocale = PlaceLabelLanguage.foreignNameLocale(locale, nameLanguageTag)
+    val country = countryDisplayName(countryCode, nameLocale ?: locale)
+        ?: return bidi.unicodeWrap(placeName)
+    if (nameLocale == null) {
+        return context.getString(R.string.location_place_with_country, bidi.unicodeWrap(placeName), country)
     }
+    val nameConfiguration = Configuration(context.resources.configuration).apply { setLocale(nameLocale) }
+    val line = context.createConfigurationContext(nameConfiguration).getString(
+        R.string.location_place_with_country,
+        BidiFormatter.getInstance(nameLocale).unicodeWrap(placeName),
+        country
+    )
+    return bidi.unicodeWrap(line)
 }
 
 /**
