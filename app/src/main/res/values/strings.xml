@@ -19,14 +19,11 @@
     <!-- Prayer notification, line under the next event: the event after it, e.g. "Then Iqama al-Asr" + "at 3:50 PM". -->
     <string name="notification_following_name">Then %s</string>
     <string name="notification_following_time">at %s</string>
-    <string name="locating_string">Locating...</string>
+    <string name="locating_string">Locating…</string>
     <string name="locating_unknown_string">Unknown</string>
 
 
-    <string name="remaining_string">Remaining</string>
-    <string name="remaining_hour_symbol">h</string>
     <string name="remaining_minutes_symbol">m</string>
-    <string name="remaining_seconds_symbol">s</string>
 
     <string name="sounds_fajr_notification_title">Fajr</string>
     <string name="sounds_iqama_fajr_notification_title">the iqama of Fajr</string>
@@ -272,72 +269,6 @@
     <string name="settings_dialog_apply">Apply</string>
     <string name="settings_dialog_cancel">Cancel</string>
 
-    <!-- Intro / Onboarding -->
-    <string name="intro_welcome_title">Welcome!</string>
-    <string name="intro_welcome_body">Welcome to Islam Notify. The fastest way to know prayer times, through the always-on notification feature.</string>
-
-    <string name="intro_feature_title">Always-on Notification</string>
-    <string name="intro_feature_body">The app shows the time remaining until the next prayer, and all prayer times when you expand the notification.</string>
-
-    <string name="intro_permissions_title">We need a few permissions</string>
-    <string name="intro_permissions_subtitle">The app needs these to work properly. Your data stays on your device — private, secure, and no battery drain.</string>
-
-    <string name="intro_perm_required">Required</string>
-    <string name="intro_perm_optional">Optional</string>
-    <string name="intro_perm_grant">Allow</string>
-    <string name="intro_perm_open_settings">Settings</string>
-
-    <string name="intro_perm_location_title">Location</string>
-    <string name="intro_perm_location_subtitle">To calculate accurate prayer times for your area.</string>
-    <string name="intro_perm_notification_title">Notifications</string>
-    <string name="intro_perm_notification_subtitle">To show prayer times and event reminders.</string>
-    <string name="intro_perm_battery_title">Never Miss an Azan</string>
-    <string name="intro_perm_battery_subtitle">To prevent the device from delaying the Azan sounds.</string>
-
-    <string name="intro_battery_sheet_title">Never Miss an Azan</string>
-    <string name="intro_battery_sheet_description">To prevent the device from delaying the Azan sounds, set this app\'s battery usage to \"Unrestricted\".</string>
-    <string name="intro_battery_sheet_step1">Open the \"Battery\" option.</string>
-    <string name="intro_battery_sheet_step2">Select \"Unrestricted\".</string>
-    <string name="intro_battery_sheet_open_settings">Open App Settings</string>
-
-    <string name="intro_skip_warning_title">Skip permissions?</string>
-    <string name="intro_skip_warning_message">You may lose some features without granting the requested permissions. Do you want to continue?</string>
-    <string name="intro_skip_confirm">Continue</string>
-    <string name="intro_skip_cancel">Cancel</string>
-
-    <string name="intro_ready_title">You\'re ready!</string>
-    <string name="intro_ready_body">You can now use the app. You can review and adjust the prayer times to match your country.</string>
-
-    <string name="intro_next">Next</string>
-    <string name="intro_finish">Finish</string>
-    <string name="intro_back">Back</string>
-
-    <!-- Main Screen State Dialogs -->
-    <string name="dialog_loading_title">Loading</string>
-    <string name="dialog_loading_message">Fetching your prayer times, please wait…</string>
-    <string name="dialog_prayer_error_title">Prayer Data Error</string>
-    <string name="dialog_prayer_error_message">Unable to calculate prayer times. Pull down to refresh and try again.</string>
-    <string name="dialog_location_error_title">Location Error</string>
-    <string name="dialog_location_permission_denied_message">Prayer times need your location. Open app settings to allow it.</string>
-    <string name="dialog_location_gps_disabled_message">Location services are disabled on your device. Please turn on GPS to get accurate prayer times.</string>
-    <string name="dialog_location_generic_error_message">Unable to determine your location. Please check your internet connection and try again.</string>
-    <string name="dialog_open_settings">Open Settings</string>
-    <string name="dialog_enable_gps">Enable GPS</string>
-    <string name="dialog_retry">Retry</string>
-    <string name="dialog_try_again">Try Again</string>
-
-    <!-- Permissions Reminder Dialog -->
-    <string name="dialog_permissions_title">We need a few permissions</string>
-    <string name="dialog_permissions_message">The app needs these to work properly. Your data stays on your device — private, secure, and no battery drain.</string>
-    <string name="dialog_permissions_notification">Notifications</string>
-    <string name="dialog_permissions_notification_desc">To show prayer times and event reminders.</string>
-    <string name="dialog_permissions_battery">Never Miss an Azan</string>
-    <string name="dialog_permissions_battery_desc">To prevent the device from delaying the Azan sounds. Go to \"Battery\" then choose \"Unrestricted\".</string>
-    <string name="dialog_permissions_location">Location</string>
-    <string name="dialog_permissions_location_desc">To calculate accurate prayer times for your area.</string>
-    <string name="dialog_permissions_grant">Allow</string>
-    <string name="dialog_permissions_dont_ask">Don\'t Ask Again</string>
-    <string name="dialog_permissions_cancel">Later</string>
 
     <!-- Permission Request Dialog -->
     <string name="dialog_perm_notification_title">Allow notifications</string>

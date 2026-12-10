@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home screen header (main/presentation/HomeHeader.kt) and the Hijri date line above the prayer list. -->
+<resources>
+    <string name="home_countdown_in">بعد %1$s</string>
+    <string name="home_hijri_date_line">%1$s، %2$s %3$s %4$s</string>
+    <string name="home_finding_location">جارٍ تحديد موقعك…</string>
+    <string name="home_set_location_title">حدّد موقعك</string>
+    <string name="home_location_not_allowed">لم يُسمح بالوصول إلى الموقع. اسمح به، أو اختر مدينة.</string>
+    <string name="home_location_blocked">الوصول إلى الموقع محظور لـ %1$s. اسمح به من الإعدادات، أو اختر مدينة.</string>
+    <string name="home_location_off">خدمة الموقع مغلقة على هذا الهاتف. شغّلها، أو اختر مدينة.</string>
+    <string name="home_no_position">تعذّر تحديد موقعك. تحقّق من الاتصال، أو اختر مدينة.</string>
+    <string name="home_calculation_failed_title">تعذّر حساب مواقيت الصلاة</string>
+    <string name="home_calculation_failed">حاول مرة أخرى، أو اختر مدينة.</string>
+    <string name="home_allow_location">السماح بالموقع</string>
+    <string name="home_turn_on_location">تشغيل الموقع</string>
+    <string name="home_open_settings">الإعدادات</string>
+    <string name="home_try_again">حاول مرة أخرى</string>
+    <string name="home_choose_city">اختر مدينة</string>
+    <string name="home_time_unknown_description">الوقت غير متاح</string>
+    <string name="home_location_not_updated">· لم يُحدَّث</string>
+    <string name="home_location_chip_description">الموقع: %1$s</string>
+    <string name="home_location_chip_description_not_updated">الموقع: %1$s، لم يُحدَّث</string>
+    <string name="home_location_change">تغيير الموقع</string>
+</resources>

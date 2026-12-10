@@ -29,6 +29,8 @@ import com.islamnotify.prayer_times.domain.LocationPrayerResult
 import com.islamnotify.prayer_times.domain.PrayerDataUseCase
 import com.islamnotify.prayer_times.domain.model.PrayerData
 import com.islamnotify.prayer_times.domain.model.PrayerEntities
+import com.islamnotify.warnings.domain.DeliveryKey
+import com.islamnotify.warnings.domain.DeliveryLog
 import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
 
@@ -37,7 +39,8 @@ class NotificationWorkHandler(
     val prayerDataUseCase: PrayerDataUseCase,
     val alarmManager: AlarmManager,
     val calendarRepository: CalendarRepository,
-    val crashReporter: CrashReporter
+    val crashReporter: CrashReporter,
+    val deliveryLog: DeliveryLog
 ) {
 
     companion object {
@@ -157,6 +160,7 @@ class NotificationWorkHandler(
             )
         }
 
+        deliveryLog.planned(DeliveryKey.notification(prayerData.type.name), millis, canScheduleExactAlarms)
         Log.d(TAG, "Scheduling Notification Alarm for ${prayerData.type.name} at ${prayerData.time}")
 
     }

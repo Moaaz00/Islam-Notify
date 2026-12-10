@@ -70,8 +70,11 @@ class AlarmEditViewModel @Inject constructor(
         val hasLocation: Boolean get() = todayTimes.isNotEmpty()
     }
 
-    /** One-shot results for the screen (it closes on them). */
-    enum class Event { SAVED, DELETED }
+    /**
+     * One-shot results for the screen (it closes on them). [SAVED_TURNED_ON]: a new alarm saved on,
+     * or an edit that switched an alarm on (the moment to ask for lock-screen alarms).
+     */
+    enum class Event { SAVED, SAVED_TURNED_ON, DELETED }
 
     private val _events = kotlinx.coroutines.channels.Channel<Event>(kotlinx.coroutines.channels.Channel.BUFFERED)
     val events: kotlinx.coroutines.flow.Flow<Event> = _events.receiveAsFlow()
@@ -245,11 +248,12 @@ class AlarmEditViewModel @Inject constructor(
                     )
                 }
             }
+            val turnedOn = toSave.enabled && (s.isNew || initialDraft?.enabled == false)
             val id = repository.save(toSave)
             if (toSave.snoozedUntil == null) notifications.cancelStatus(id) // a timing edit ends a snooze
             scheduler.reschedule(id)
             savedEvents.saved(repository.get(id)?.nextRingAt)
-            _events.send(Event.SAVED)
+            _events.send(if (turnedOn) Event.SAVED_TURNED_ON else Event.SAVED)
         }
     }
 

@@ -32,10 +32,13 @@ import com.islamnotify.R
 import com.islamnotify.main.presentation.MainActivity
 import com.islamnotify.notification.data.NotificationWorkImpl.Companion.TAG_ONE_TIME_WORK_REQUEST
 import com.islamnotify.notification.data.NotificationWorker
+import com.islamnotify.sounds.data.SoundAlarmIntents
 import com.islamnotify.sounds.data.SoundsMediaService
 import com.islamnotify.sounds.data.SoundsWorker
 import com.islamnotify.sounds.domain.SoundsWork
 import com.islamnotify.sounds.utils.SoundsUtils
+import com.islamnotify.warnings.domain.DeliveryKey
+import com.islamnotify.warnings.domain.DeliveryLog
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
@@ -62,6 +65,9 @@ class AlarmReceiver : BroadcastReceiver() {
 
     @Inject
     lateinit var alarmRingingSession: AlarmRingingSession
+
+    @Inject
+    lateinit var deliveryLog: DeliveryLog
 
     companion object {
         private var lastTriggerTime: Long = 0
@@ -93,8 +99,11 @@ class AlarmReceiver : BroadcastReceiver() {
                 return
             }
 
+            val soundKey = DeliveryKey.sound(intent?.action.orEmpty(), intent?.getStringExtra(SoundsUtils.EXTRA_PRAYER_TYPE).orEmpty())
+
             // A ringing prayer alarm wins: skip this azan/iqama/notify sound.
             if (alarmRingingSession.isRinging) {
+                deliveryLog.firedInBackground(soundKey) // the ringing service keeps the process alive
                 Log.d("SoundsFlow", "onReceive: an alarm is ringing, skipping ${intent?.action}")
                 return
             }
@@ -104,11 +113,25 @@ class AlarmReceiver : BroadcastReceiver() {
 
             scope.launch {
                 val soundsConfig = soundsWork.getSoundsConfig().first()
+                // The user changed this prayer's sound after the alarm was set, and the rebuild
+                // (a second after the change) hasn't replaced it yet: the saved state wins.
+                if (SoundAlarmIntents.isStale(
+                        intent?.action,
+                        intent?.getStringExtra(SoundsUtils.EXTRA_PRAYER_TYPE),
+                        soundsConfig
+                    )
+                ) {
+                    crashReporter.log("AlarmReceiver: stale ${intent?.action} skipped, the prayer's sound changed")
+                    deliveryLog.fired(soundKey, userChange = true)
+                    pendingResult.finish()
+                    return@launch
+                }
                 if (intent?.action.equals(SoundsUtils.ACTION_AZAN_SOUND) && !soundsConfig.isAzanEnabled) {
                     Log.d(
                         "SoundsFlow",
                         "onReceive: azan is disabled. returning without starting azan"
                     )
+                    deliveryLog.fired(soundKey, userChange = true)
                     pendingResult.finish()
                     return@launch
                 }
@@ -118,6 +141,7 @@ class AlarmReceiver : BroadcastReceiver() {
                         "SoundsFlow",
                         "onReceive: iqama is disabled. returning without starting iqama"
                     )
+                    deliveryLog.fired(soundKey, userChange = true)
                     pendingResult.finish()
                     return@launch
                 }
@@ -141,9 +165,11 @@ class AlarmReceiver : BroadcastReceiver() {
                         Log.e("SoundsFlow", "onReceive: Service failed to start", e)
                         crashReporter.recordNonFatal(e)
                     } finally {
+                        deliveryLog.fired(soundKey) // after starting the sound, so it isn't held up
                         pendingResult.finish()
                     }
                 } else {
+                    deliveryLog.fired(soundKey, userChange = true) // every sound is muted
                     pendingResult.finish()
                 }
             }
@@ -289,7 +315,8 @@ class AlarmReceiver : BroadcastReceiver() {
                 Log.e("EventsFlow", "AlarmReceiver onReceive: Notification Failed ", e)
                 crashReporter.recordNonFatal(e)
             } finally {
-                pendingResult.finish()
+                val eventKey = DeliveryKey.event(intent?.getIntExtra(EventsUtils.INTENT_NOTIFICATION_ID_EXTRA, 9999) ?: 9999)
+                scope.launch { deliveryLog.fired(eventKey) }.invokeOnCompletion { pendingResult.finish() }
             }
         }
     }

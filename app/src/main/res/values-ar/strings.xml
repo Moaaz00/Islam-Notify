@@ -21,11 +21,8 @@
     <string name="notification_following_name">ثم %s</string>
     <string name="notification_following_time">الساعة %s</string>
 
-    <string name="remaining_string">متبقي</string>
-    <string name="remaining_hour_symbol">س</string>
     <string name="remaining_minutes_symbol">د</string>
-    <string name="remaining_seconds_symbol">ث</string>
-    <string name="locating_string">يتم تحديد الموقع...</string>
+    <string name="locating_string">يتم تحديد الموقع…</string>
     <string name="locating_unknown_string">غير معروف</string>
 
 
@@ -272,72 +269,6 @@
     <string name="settings_dialog_apply">تطبيق</string>
     <string name="settings_dialog_cancel">إلغاء</string>
 
-    <!-- Intro / Onboarding -->
-    <string name="intro_welcome_title">أهلاً وسهلاً!</string>
-    <string name="intro_welcome_body">مرحباً بكم في تطبيق Islam Notify. أسرع طريقة لمعرفة مواقيت الصلاة عن طريق ميزة (الإشعار الدائم).</string>
-
-    <string name="intro_feature_title">ميزة الإشعار الدائم</string>
-    <string name="intro_feature_body">يعرض التطبيق الوقت المتبقي للصلاة القادمة، وجميع أوقات الصلاة عند فتح الإشعار.</string>
-
-    <string name="intro_permissions_title">نحتاج بعض الأذونات</string>
-    <string name="intro_permissions_subtitle">يحتاج التطبيق هذه الأذونات ليعمل بشكل صحيح. بياناتك لا تغادر جهازك، بخصوصية وأمان، وبلا استنزاف للبطارية.</string>
-
-    <string name="intro_perm_required">مطلوب</string>
-    <string name="intro_perm_optional">اختياري</string>
-    <string name="intro_perm_grant">السماح</string>
-    <string name="intro_perm_open_settings">الإعدادات</string>
-
-    <string name="intro_perm_location_title">الموقع</string>
-    <string name="intro_perm_location_subtitle">لحساب مواقيت الصلاة بدقة في منطقتك.</string>
-    <string name="intro_perm_notification_title">الإشعارات</string>
-    <string name="intro_perm_notification_subtitle">لعرض مواقيت الصلاة وتذكيرات المناسبات.</string>
-    <string name="intro_perm_battery_title">لا يفوتك أذان</string>
-    <string name="intro_perm_battery_subtitle">لمنع الجهاز من تأخير تشغيل صوت الأذان.</string>
-
-    <string name="intro_battery_sheet_title">لا يفوتك أذان</string>
-    <string name="intro_battery_sheet_description">لمنع الجهاز من تأخير تشغيل صوت الأذان، اضبط استهلاك البطارية لهذا التطبيق على \"غير مقيّد\".</string>
-    <string name="intro_battery_sheet_step1">افتح خيار \"البطارية\".</string>
-    <string name="intro_battery_sheet_step2">اختر \"غير مقيّد\".</string>
-    <string name="intro_battery_sheet_open_settings">فتح إعدادات التطبيق</string>
-
-    <string name="intro_skip_warning_title">تخطّي الأذونات؟</string>
-    <string name="intro_skip_warning_message">قد تفقد بعض المزايا عند عدم السماح بالأذونات المطلوبة، هل ترغب في المتابعة؟</string>
-    <string name="intro_skip_confirm">متابعة</string>
-    <string name="intro_skip_cancel">إلغاء</string>
-
-    <string name="intro_ready_title">أنت جاهز!</string>
-    <string name="intro_ready_body">أنت الآن جاهز لاستخدام التطبيق. يمكنك مراجعة مواعيد الصلاة والتعديل عليها لتوافق بلدك.</string>
-
-    <string name="intro_next">التالي</string>
-    <string name="intro_finish">الإنهاء</string>
-    <string name="intro_back">السابق</string>
-
-    <!-- Main Screen State Dialogs -->
-    <string name="dialog_loading_title">جارٍ التحميل</string>
-    <string name="dialog_loading_message">يتم جلب مواقيت الصلاة، يرجى الانتظار…</string>
-    <string name="dialog_prayer_error_title">خطأ في بيانات الصلاة</string>
-    <string name="dialog_prayer_error_message">تعذّر حساب مواقيت الصلاة. اسحب للأسفل للتحديث والمحاولة مرة أخرى.</string>
-    <string name="dialog_location_error_title">خطأ في الموقع</string>
-    <string name="dialog_location_permission_denied_message">تحتاج مواقيت الصلاة إلى موقعك. افتح إعدادات التطبيق للسماح به.</string>
-    <string name="dialog_location_gps_disabled_message">خدمة تحديد الموقع معطّلة على جهازك. يرجى تفعيل نظام GPS للحصول على مواقيت دقيقة.</string>
-    <string name="dialog_location_generic_error_message">تعذّر تحديد موقعك. يرجى التحقق من اتصال الإنترنت والمحاولة مرة أخرى.</string>
-    <string name="dialog_open_settings">فتح الإعدادات</string>
-    <string name="dialog_enable_gps">تفعيل GPS</string>
-    <string name="dialog_retry">إعادة المحاولة</string>
-    <string name="dialog_try_again">حاول مرة أخرى</string>
-
-    <!-- Permissions Reminder Dialog -->
-    <string name="dialog_permissions_title">نحتاج بعض الأذونات</string>
-    <string name="dialog_permissions_message">يحتاج التطبيق هذه الأذونات ليعمل بشكل صحيح. بياناتك لا تغادر جهازك، بخصوصية وأمان، وبلا استنزاف للبطارية.</string>
-    <string name="dialog_permissions_notification">الإشعارات</string>
-    <string name="dialog_permissions_notification_desc">لعرض مواقيت الصلاة وتذكيرات المناسبات.</string>
-    <string name="dialog_permissions_battery">لا يفوتك أذان</string>
-    <string name="dialog_permissions_battery_desc">لمنع الجهاز من تأخير تشغيل صوت الأذان. اذهب إلى \"البطارية\" ثم اختر \"غير مقيّد\".</string>
-    <string name="dialog_permissions_location">الموقع</string>
-    <string name="dialog_permissions_location_desc">لحساب مواقيت الصلاة بدقة في منطقتك.</string>
-    <string name="dialog_permissions_grant">السماح</string>
-    <string name="dialog_permissions_dont_ask">لا تسألني مجدداً</string>
-    <string name="dialog_permissions_cancel">لاحقًا</string>
 
     <!-- Permission Request Dialog -->
     <string name="dialog_perm_notification_title">السماح بالإشعارات</string>

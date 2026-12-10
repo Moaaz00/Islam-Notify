@@ -24,6 +24,8 @@ import com.islamnotify.events.util.EventsUtils
 import com.islamnotify.prayer_times.domain.LocationPrayerResult
 import com.islamnotify.prayer_times.domain.PrayerDataUseCase
 import com.islamnotify.prayer_times.domain.model.PrayerEntities
+import com.islamnotify.warnings.domain.DeliveryKey
+import com.islamnotify.warnings.domain.DeliveryLog
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.flow.first
@@ -41,7 +43,8 @@ class EventsWorker @AssistedInject constructor(
     val alarmManager: AlarmManager,
     val dataStore: EventsDataStore,
     val calendarRepository: CalendarRepository,
-    val crashReporter: CrashReporter
+    val crashReporter: CrashReporter,
+    val deliveryLog: DeliveryLog
 ) : CoroutineWorker(context, workerParams) {
 
 
@@ -383,6 +386,7 @@ class EventsWorker @AssistedInject constructor(
         } else {
             alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime + 10_000, pendingIntent)
         }
+        deliveryLog.planned(DeliveryKey.event(requestCode), triggerTime + 10_000, canScheduleExactAlarms)
 
         Log.d("EventsFlow", "scheduled an alarm for an event with the request code: $requestCode")
 

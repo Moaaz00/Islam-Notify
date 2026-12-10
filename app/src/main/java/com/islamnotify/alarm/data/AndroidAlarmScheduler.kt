@@ -17,6 +17,8 @@ import com.islamnotify.alarm.domain.RingBookkeeping
 import com.islamnotify.alarm.domain.RingPlan
 import com.islamnotify.alarm.domain.endOfRing
 import com.islamnotify.common.domain.CrashReporter
+import com.islamnotify.warnings.domain.DeliveryKey
+import com.islamnotify.warnings.domain.DeliveryLog
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -50,7 +52,8 @@ class AndroidAlarmScheduler @Inject constructor(
     private val session: AlarmRingingSession,
     private val notifications: AlarmNotifications,
     private val lockedStore: LockedBootStore,
-    private val crashReporter: CrashReporter
+    private val crashReporter: CrashReporter,
+    private val deliveryLog: DeliveryLog
 ) : AlarmScheduler {
 
     /** Before the first unlock after a restart: Room/DataStore can't be read, only [lockedStore]. */
@@ -197,8 +200,9 @@ class AndroidAlarmScheduler @Inject constructor(
 
     private fun registerWithAlarmManager(alarmId: Long, triggerAtMs: Long) {
         val operation = ringIntent(alarmId, PendingIntent.FLAG_UPDATE_CURRENT) ?: return
+        var exact = canScheduleExact()
         try {
-            if (canScheduleExact()) {
+            if (exact) {
                 alarmManager.setAlarmClock(
                     AlarmManager.AlarmClockInfo(triggerAtMs, notifications.openAlarmsIntent()),
                     operation
@@ -211,7 +215,9 @@ class AndroidAlarmScheduler @Inject constructor(
             // Exact-alarm permission revoked between the check and the call.
             crashReporter.recordNonFatal(e)
             alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, operation)
+            exact = false
         }
+        deliveryLog.planned(DeliveryKey.alarm(alarmId), triggerAtMs, exact)
     }
 
     /** Unregisters [alarmId] (delete, switch-off, ended one-time alarm, …) and drops its copy. */
@@ -221,6 +227,7 @@ class AndroidAlarmScheduler @Inject constructor(
             alarmManager.cancel(it)
             it.cancel()
         }
+        deliveryLog.cancelled(DeliveryKey.alarm(alarmId))
     }
 
     // ------------------------------------------------------------------ before unlock

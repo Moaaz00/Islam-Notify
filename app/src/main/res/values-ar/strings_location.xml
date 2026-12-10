@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="location_mode_automatic">تلقائي</string>
+    <string name="location_mode_chosen_city">مدينة مختارة</string>
+    <string name="location_place_with_country">%1$s، %2$s</string>
+    <string name="location_coordinates">%1$s، %2$s</string>
+    <string name="location_latitude_north">%1$s° شمالًا</string>
+    <string name="location_latitude_south">%1$s° جنوبًا</string>
+    <string name="location_longitude_east">%1$s° شرقًا</string>
+    <string name="location_longitude_west">%1$s° غربًا</string>
+
+    <!-- City search (Screen.CitySearch). -->
+    <string name="city_search_title">اختر مدينة</string>
+    <string name="city_search_back">رجوع</string>
+    <string name="city_search_field">مدينة أو بلدة</string>
+    <string name="city_search_clear">مسح</string>
+    <string name="city_search_hint">اكتب اسم مدينتك أو بلدتك، بالعربية أو الإنجليزية.</string>
+    <string name="city_search_recent">الأماكن الأخيرة</string>
+    <string name="city_search_searching">جارٍ البحث…</string>
+    <string name="city_search_no_results">لم يُعثر على مدينة أو بلدة. تحقّق من الكتابة، أو جرّب مدينة أكبر قريبة.</string>
+    <string name="city_search_offline">لا يوجد اتصال بالإنترنت. البحث عن المدن يحتاج إليه.</string>
+    <string name="city_search_failed">تعذّر البحث الآن.</string>
+    <string name="city_search_not_supported">البحث عن المدن غير متاح على هذا الهاتف.</string>
+    <string name="city_search_retry">إعادة المحاولة</string>
+    <string name="city_search_area">%1$s، %2$s</string>
+
+    <string name="city_preview_method">طريقة الحساب: %1$s</string>
+    <string name="city_preview_today">اليوم</string>
+    <string name="city_preview_loading">جارٍ حساب مواقيت اليوم…</string>
+    <string name="city_preview_saving">جارٍ الحفظ…</string>
+    <string name="city_preview_unavailable">تعذّر عرض مواقيت اليوم لهذه المدينة.</string>
+    <string name="city_preview_use">استخدم هذه المدينة</string>
+    <string name="city_preview_search_again">ابحث مجددًا</string>
+    <string name="city_preview_save_failed">تعذّر حفظ هذه المدينة. حاول مرة أخرى.</string>
+
+    <string name="location_title">الموقع</string>
+    <string name="location_back">رجوع</string>
+    <string name="location_none">لم يُحدَّد موقع بعد</string>
+    <string name="location_updated_just_now">حُدِّث الآن</string>
+    <plurals name="location_updated_minutes">
+        <item quantity="zero">حُدِّث منذ %d دقيقة</item>
+        <item quantity="one">حُدِّث منذ دقيقة</item>
+        <item quantity="two">حُدِّث منذ دقيقتين</item>
+        <item quantity="few">حُدِّث منذ %d دقائق</item>
+        <item quantity="many">حُدِّث منذ %d دقيقة</item>
+        <item quantity="other">حُدِّث منذ %d دقيقة</item>
+    </plurals>
+    <plurals name="location_updated_hours">
+        <item quantity="zero">حُدِّث منذ %d ساعة</item>
+        <item quantity="one">حُدِّث منذ ساعة</item>
+        <item quantity="two">حُدِّث منذ ساعتين</item>
+        <item quantity="few">حُدِّث منذ %d ساعات</item>
+        <item quantity="many">حُدِّث منذ %d ساعة</item>
+        <item quantity="other">حُدِّث منذ %d ساعة</item>
+    </plurals>
+    <plurals name="location_updated_days">
+        <item quantity="zero">حُدِّث منذ %d يوم</item>
+        <item quantity="one">حُدِّث منذ يوم</item>
+        <item quantity="two">حُدِّث منذ يومين</item>
+        <item quantity="few">حُدِّث منذ %d أيام</item>
+        <item quantity="many">حُدِّث منذ %d يومًا</item>
+        <item quantity="other">حُدِّث منذ %d يوم</item>
+    </plurals>
+    <string name="location_updated_approximate">%1$s · تقريبي</string>
+    <string name="location_update_now">تحديث الآن</string>
+    <string name="location_automatic_note">يُحدَّث في كل مرة تفتح فيها التطبيق. وفي الخلفية يواصل التطبيق استخدام آخر مكان.</string>
+    <string name="location_or_choose_city">أو اختر مدينة، دون الحاجة إلى إذن.</string>
+    <string name="location_status_finding">جارٍ تحديد موقعك…</string>
+    <string name="location_status_off">خدمة الموقع مغلقة على هذا الهاتف.</string>
+    <string name="location_status_not_allowed">لا يُسمح لهذا التطبيق بالوصول إلى الموقع.</string>
+    <string name="location_status_blocked">الوصول إلى الموقع محظور لهذا التطبيق.</string>
+    <string name="location_status_not_found">تعذّر تحديد موقعك. تحقّق من الاتصال، أو اختر مدينة.</string>
+    <string name="location_action_turn_on">تشغيل</string>
+    <string name="location_action_allow">السماح</string>
+    <string name="location_action_settings">الإعدادات</string>
+    <string name="location_action_retry">إعادة المحاولة</string>
+    <string name="location_chosen_city_method">مدينة مختارة · %1$s</string>
+    <string name="location_change">تغيير</string>
+    <string name="location_chosen_city_note">تبقى المواقيت على %1$s أينما كنت. لا يُستخدم إذن الموقع.</string>
+</resources>

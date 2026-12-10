@@ -93,13 +93,6 @@
     <string name="alarm_skip_next">Skip next time</string>
     <string name="alarm_unskip">Don\'t skip</string>
     <string name="alarm_delete">Delete</string>
-    <string name="alarm_warn_notifications">Notifications are off, so alarms can\'t ring.</string>
-    <string name="alarm_warn_exact">Alarms may ring late. Allow exact alarms.</string>
-    <string name="alarm_warn_full_screen">Alarms can\'t show over your lock screen.</string>
-    <string name="alarm_warn_volume">Your alarm volume is off.</string>
-    <string name="alarm_warn_location">Prayer alarms need your location.</string>
-    <string name="alarm_action_allow">Allow</string>
-    <string name="alarm_action_raise">Raise</string>
     <string name="alarm_action_open_home">Open Home</string>
 
     <!-- Edit screen -->

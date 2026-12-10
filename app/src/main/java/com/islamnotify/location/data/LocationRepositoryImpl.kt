@@ -2,19 +2,30 @@ package com.islamnotify.location.data
 
 import com.islamnotify.common.domain.CrashReporter
 import com.islamnotify.location.domain.LocationRepository
+import com.islamnotify.location.domain.model.AutomaticLocationResult
 import com.islamnotify.location.domain.model.LocationData
 import com.islamnotify.location.domain.model.LocationFailureCause
+import com.islamnotify.location.domain.model.LocationMode
 import com.islamnotify.location.domain.model.LocationResult
+import com.islamnotify.location.domain.model.NamedPlace
+import com.islamnotify.location.domain.model.SavedLocation
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
  * Gets a position from [DeviceLocationSource], names it with [PlaceInfoSource] following
- * [PlaceNamePolicy], and saves both together.
+ * [PlaceNamePolicy], and saves both together. In chosen-city mode it returns the chosen city and
+ * never reads or saves a position (only [useAutomatic] leaves that mode).
  *
  * No android.* calls in here (it is unit-tested on the JVM). Breadcrumbs go to [CrashReporter] and
  * never contain coordinates, place names or country codes: no location leaves the device.
@@ -28,37 +39,151 @@ class LocationRepositoryImpl @Inject constructor(
 ) : LocationRepository {
 
     /**
-     * Serializes "read saved place → look up → save" so concurrent callers (the main screen and the
-     * notification/sounds/events workers all start together) can't overwrite each other's result,
-     * and the second one reuses the name the first one just looked up instead of asking again.
+     * Serializes every write ("read saved place → look up → save", choosing a city) so concurrent
+     * callers (the main screen and the notification/sounds/events workers all start together) can't
+     * overwrite each other's result, the second one reuses the name the first one just looked up
+     * instead of asking again, and a position found after a city was chosen can't replace the city.
      */
     private val saveMutex = Mutex()
 
+    /**
+     * Bumped the moment a city is chosen, before waiting for [saveMutex]: a position asked for
+     * before that, or still being named, is dropped instead of saved.
+     */
+    private val cityChoices = AtomicLong()
+
+    private val locatingLock = Any()
+    private var locatingCalls = 0
+    private val locating = MutableStateFlow(false)
+    override val isLocating: StateFlow<Boolean> = locating.asStateFlow()
+
     override suspend fun getLastKnownLocation(): LocationResult {
+        chosenCity()?.let { return LocationResult.Success(it) }
         deviceLocation.unavailableCause()?.let { return savedLocationOrError(it) }
 
         val fix = deviceLocation.lastKnown()?.takeIfValid()
             ?: firstRunFix()
             ?: return savedLocationOrError(LocationFailureCause.GENERIC_ERROR)
 
-        return saveFix(fix, fromForeground = false)
+        return saveAutomaticFix(fix, fromForeground = false)
     }
 
     override suspend fun getCurrentLocation(): LocationResult {
+        chosenCity()?.let { return LocationResult.Success(it) }
         deviceLocation.unavailableCause()?.let { return savedLocationOrError(it) }
 
-        val fix = deviceLocation.current()?.takeIfValid()
-            ?: deviceLocation.lastKnown()?.takeIfValid()
+        return whileLocating {
+            val fix = deviceLocation.current()?.takeIfValid()
+                ?: deviceLocation.lastKnown()?.takeIfValid()
 
-        if (fix == null) {
-            crashReporter.log("LocationRepository.getCurrentLocation: no position, using the saved one")
-            return savedLocationOrError(LocationFailureCause.GENERIC_ERROR)
+            if (fix == null) {
+                crashReporter.log("LocationRepository.getCurrentLocation: no position, using the saved one")
+                savedLocationOrError(LocationFailureCause.GENERIC_ERROR)
+            } else {
+                saveAutomaticFix(fix, fromForeground = true)
+            }
         }
-        return saveFix(fix, fromForeground = true)
     }
 
     override suspend fun getCachedLocation(): LocationData? {
         return locationDataStore.getLocation().first()
+    }
+
+    override fun observeSavedLocation(): Flow<SavedLocation?> = locationDataStore.getSavedLocation()
+
+    override fun accessProblem(): LocationFailureCause? = deviceLocation.unavailableCause()
+
+    /** Filtered here too: automatic fixes can move onto a place that is in the list. */
+    override fun observeRecentPlaces(): Flow<List<NamedPlace>> =
+        combine(locationDataStore.getRecentPlaces(), locationDataStore.getSavedLocation()) { recent, saved ->
+            if (saved == null) {
+                recent
+            } else {
+                RecentPlacesPolicy.afterChange(
+                    recent = recent,
+                    previous = null,
+                    currentLatitude = saved.latitude,
+                    currentLongitude = saved.longitude,
+                    currentName = saved.name,
+                    currentCountryCode = saved.countryCode
+                )
+            }
+        }
+
+    override suspend fun chooseCity(city: NamedPlace): Boolean {
+        if (city.name.isBlank() || !PlaceNamePolicy.isValidCoordinate(city.latitude, city.longitude)) {
+            crashReporter.log("LocationRepository: chosen city has no name or invalid coordinates, not saved")
+            return false
+        }
+        // First of all, before waiting for the lock: positions in flight must not replace the city.
+        cityChoices.incrementAndGet()
+        return saveMutex.withLock { saveChosenCity(city) }
+    }
+
+    private suspend fun saveChosenCity(city: NamedPlace): Boolean {
+        return try {
+            val name = city.name.trim()
+            val countryCode = PlaceNamePolicy.normalizeCountryCode(city.countryCode)
+            val recent = RecentPlacesPolicy.afterChange(
+                recent = locationDataStore.getRecentPlaces().first(),
+                previous = savedPlaceAsNamed(
+                    saved = locationDataStore.getSavedLocation().first(),
+                    stored = locationDataStore.getStoredPlace()
+                ),
+                currentLatitude = city.latitude,
+                currentLongitude = city.longitude,
+                currentName = name,
+                currentCountryCode = countryCode
+            )
+            locationDataStore.saveLocation(
+                latitude = city.latitude,
+                longitude = city.longitude,
+                place = StoredPlace(
+                    name = name,
+                    countryCode = countryCode,
+                    nameLatitude = city.latitude,
+                    nameLongitude = city.longitude,
+                    nameLanguageTag = city.languageTag
+                ),
+                timestamp = System.currentTimeMillis(),
+                mode = LocationMode.CHOSEN_CITY,
+                recentPlaces = recent
+            )
+            crashReporter.log("LocationRepository: city chosen")
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Not reported: may carry location data.
+            crashReporter.log("LocationRepository: saving the chosen city failed")
+            false
+        }
+    }
+
+    override suspend fun useAutomatic(): AutomaticLocationResult {
+        val choicesAtStart = cityChoices.get()
+        deviceLocation.unavailableCause()?.let { return AutomaticLocationResult.Failed(it) }
+
+        return whileLocating {
+            val fix = deviceLocation.current()?.takeIfValid()
+                ?: deviceLocation.lastKnown()?.takeIfValid()
+
+            if (fix == null) {
+                crashReporter.log("LocationRepository.useAutomatic: no position")
+                AutomaticLocationResult.Failed(LocationFailureCause.GENERIC_ERROR)
+            } else {
+                val saved = saveFix(fix, fromForeground = true, replaceCityIfNoChoiceSince = choicesAtStart)
+                when {
+                    saved == null && cityChoices.get() != choicesAtStart -> {
+                        crashReporter.log("LocationRepository.useAutomatic: a city was chosen meanwhile, position dropped")
+                        AutomaticLocationResult.Superseded
+                    }
+                    // Automatic only counts once it is saved: the mode and place didn't change.
+                    saved == null || !saved.persisted -> AutomaticLocationResult.Failed(LocationFailureCause.GENERIC_ERROR)
+                    else -> AutomaticLocationResult.Found(saved.locationData)
+                }
+            }
+        }
     }
 
     /**
@@ -72,15 +197,40 @@ class LocationRepositoryImpl @Inject constructor(
         return deviceLocation.current()?.takeIfValid()
     }
 
-    private suspend fun saveFix(fix: DeviceFix, fromForeground: Boolean): LocationResult = saveMutex.withLock {
-        val stored = try {
-            locationDataStore.getStoredPlace()
+    /** [saveFix] in automatic mode; if a city was chosen meanwhile, the city is the answer. */
+    private suspend fun saveAutomaticFix(fix: DeviceFix, fromForeground: Boolean): LocationResult {
+        saveFix(fix, fromForeground)?.let { return LocationResult.Success(it.locationData) }
+        return chosenCity()?.let { LocationResult.Success(it) }
+            ?: savedLocationOrError(LocationFailureCause.GENERIC_ERROR)
+    }
+
+    /**
+     * Names [fix] and saves it as the automatic location. Returns null, saving nothing, when a city
+     * is chosen (or the saved mode can't be read): always, or with [replaceCityIfNoChoiceSince]
+     * only if a city was chosen after that value of [cityChoices] was read (otherwise the fix
+     * replaces the city). A city chosen while the fix is being named also drops it.
+     */
+    private suspend fun saveFix(
+        fix: DeviceFix,
+        fromForeground: Boolean,
+        replaceCityIfNoChoiceSince: Long? = null
+    ): SavedFix? = saveMutex.withLock {
+        val choicesAtEntry = cityChoices.get()
+        if (replaceCityIfNoChoiceSince != null && replaceCityIfNoChoiceSince != choicesAtEntry) {
+            return@withLock null
+        }
+        val saved = try {
+            locationDataStore.getSavedLocation().first()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            // Not reported: may carry location data. Treated as "nothing saved".
-            null
+            // Not reported: may carry location data. The mode is unknown: never risk replacing a city.
+            crashReporter.log("LocationRepository: reading the saved location failed, position not saved")
+            return@withLock null
         }
+        if (saved?.mode == LocationMode.CHOSEN_CITY && replaceCityIfNoChoiceSince == null) return@withLock null
+
+        val stored = readOrNull { locationDataStore.getStoredPlace() }
 
         // The screen decides the name's language. Background callers keep the language of the saved
         // name: their process may not know the app's language yet (see currentLanguageTag), and
@@ -110,6 +260,25 @@ class LocationRepositoryImpl @Inject constructor(
             )
         }
 
+        // Leaving a chosen city: it goes to the recent list.
+        val recent = if (saved?.mode == LocationMode.CHOSEN_CITY) {
+            readOrNull { locationDataStore.getRecentPlaces().first() }?.let { recentPlaces ->
+                RecentPlacesPolicy.afterChange(
+                    recent = recentPlaces,
+                    previous = savedPlaceAsNamed(saved, stored),
+                    currentLatitude = fix.latitude,
+                    currentLongitude = fix.longitude,
+                    currentName = place.name,
+                    currentCountryCode = place.countryCode
+                )
+            }
+        } else {
+            null
+        }
+
+        // A city chosen while the place was being named wins.
+        if (cityChoices.get() != choicesAtEntry) return@withLock null
+
         val locationData = LocationData(
             latitude = fix.latitude,
             longitude = fix.longitude,
@@ -118,27 +287,58 @@ class LocationRepositoryImpl @Inject constructor(
             timestamp = System.currentTimeMillis()
         )
 
-        try {
-            locationDataStore.saveLocation(fix.latitude, fix.longitude, place, locationData.timestamp)
+        val persisted = try {
+            locationDataStore.saveLocation(
+                latitude = fix.latitude,
+                longitude = fix.longitude,
+                place = place,
+                timestamp = locationData.timestamp,
+                mode = LocationMode.AUTOMATIC,
+                recentPlaces = recent
+            )
+            true
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             // The position is still good for this call; it just isn't saved for the next one.
             crashReporter.log("LocationRepository: saving the location failed")
+            false
         }
 
-        LocationResult.Success(locationData)
+        SavedFix(locationData, persisted)
+    }
+
+    /** A named fix, and whether it could be written ([persisted]). */
+    private class SavedFix(val locationData: LocationData, val persisted: Boolean)
+
+    /** The chosen city while in chosen-city mode, else null. */
+    private suspend fun chosenCity(): LocationData? {
+        val saved = readOrNull { locationDataStore.getSavedLocation().first() } ?: return null
+        if (saved.mode != LocationMode.CHOSEN_CITY) return null
+        if (!PlaceNamePolicy.isValidCoordinate(saved.latitude, saved.longitude)) return null
+        return LocationData(
+            latitude = saved.latitude,
+            longitude = saved.longitude,
+            locationName = saved.name,
+            countryCode = saved.countryCode,
+            timestamp = saved.updatedAt
+        )
+    }
+
+    /** [saved] as a recent-list entry, or null when nothing is saved or it has no name. */
+    private fun savedPlaceAsNamed(saved: SavedLocation?, stored: StoredPlace?): NamedPlace? {
+        val name = saved?.name ?: return null
+        return NamedPlace(
+            name = name,
+            countryCode = saved.countryCode,
+            latitude = saved.latitude,
+            longitude = saved.longitude,
+            languageTag = stored?.nameLanguageTag
+        )
     }
 
     private suspend fun savedLocationOrError(cause: LocationFailureCause): LocationResult {
-        val saved = try {
-            getCachedLocation()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // Not reported: may carry location data.
-            null
-        }
+        val saved = readOrNull { getCachedLocation() }
 
         return if (saved != null && PlaceNamePolicy.isValidCoordinate(saved.latitude, saved.longitude)) {
             LocationResult.Stale(saved, cause)
@@ -146,6 +346,29 @@ class LocationRepositoryImpl @Inject constructor(
             crashReporter.log("LocationRepository: no usable saved location (cause=$cause)")
             LocationResult.Error(cause)
         }
+    }
+
+    /** A read error is treated as "nothing saved". Not reported: it may carry location data. */
+    private suspend fun <T> readOrNull(read: suspend () -> T?): T? = try {
+        read()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
+    private inline fun <T> whileLocating(block: () -> T): T {
+        changeLocatingCalls(+1)
+        try {
+            return block()
+        } finally {
+            changeLocatingCalls(-1)
+        }
+    }
+
+    private fun changeLocatingCalls(delta: Int) = synchronized(locatingLock) {
+        locatingCalls += delta
+        locating.value = locatingCalls > 0
     }
 
     private fun DeviceFix.takeIfValid(): DeviceFix? =

@@ -13,6 +13,8 @@ import com.islamnotify.athkar.domain.Counting
 import com.islamnotify.athkar.domain.ReminderTimes
 import com.islamnotify.athkar.domain.model.ReminderKind
 import com.islamnotify.common.domain.CrashReporter
+import com.islamnotify.warnings.domain.DeliveryKey
+import com.islamnotify.warnings.domain.DeliveryLog
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -33,7 +35,8 @@ class AthkarReminderScheduler @Inject constructor(
     private val repository: AthkarRepository,
     private val sessionSource: AthkarSessionSource,
     private val notifications: AthkarNotifications,
-    private val crashReporter: CrashReporter
+    private val crashReporter: CrashReporter,
+    private val deliveryLog: DeliveryLog
 ) {
     private val alarmManager: AlarmManager = context.getSystemService(AlarmManager::class.java)
     private val mutex = Mutex()
@@ -47,6 +50,7 @@ class AthkarReminderScheduler @Inject constructor(
     /** Called by [AthkarReminderReceiver] when a reminder's alarm goes off. */
     suspend fun onReminderDue(kind: ReminderKind) {
         val now = ZonedDateTime.now()
+        deliveryLog.fired(DeliveryKey.athkar(kind.name))
         try {
             if (dataStore.settings.first().reminder(kind).enabled) postUnlessFinished(kind, now)
         } catch (e: Exception) {
@@ -91,8 +95,9 @@ class AthkarReminderScheduler @Inject constructor(
 
     private fun register(kind: ReminderKind, triggerAtMs: Long) {
         val operation = alarmIntent(kind, PendingIntent.FLAG_UPDATE_CURRENT) ?: return
+        var exact = canScheduleExact()
         try {
-            if (canScheduleExact()) {
+            if (exact) {
                 alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, operation)
             } else {
                 alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, operation)
@@ -100,13 +105,16 @@ class AthkarReminderScheduler @Inject constructor(
         } catch (e: SecurityException) {
             // Exact-alarm access withdrawn between the check and the call.
             alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, operation)
+            exact = false
         }
+        deliveryLog.planned(DeliveryKey.athkar(kind.name), triggerAtMs, exact)
     }
 
     private fun cancelAlarm(kind: ReminderKind) {
         alarmIntent(kind, PendingIntent.FLAG_NO_CREATE)?.let {
             alarmManager.cancel(it)
             it.cancel()
+            deliveryLog.cancelled(DeliveryKey.athkar(kind.name))
         }
     }
 

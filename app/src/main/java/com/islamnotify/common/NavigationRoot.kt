@@ -1,12 +1,7 @@
 package com.islamnotify.common
 
-import android.Manifest
-import android.app.Activity
 import android.content.Context
-import android.content.ContextWrapper
-import android.content.pm.PackageManager
 import android.os.Build
-import android.os.PowerManager
 import androidx.annotation.Keep
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
@@ -38,13 +33,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,18 +46,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
-import androidx.core.view.WindowCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -73,6 +61,9 @@ import androidx.navigation.compose.rememberNavController
 import com.islamnotify.settings.presentation.AlarmSettingsSection
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import com.islamnotify.ui.theme.isDark
+import com.islamnotify.common.presentation.SystemBarsEffect
+import com.islamnotify.common.presentation.SystemBarsSpec
 import com.islamnotify.alarm.presentation.AlarmEditRoute
 import com.islamnotify.alarm.presentation.AlarmsRoute
 import com.islamnotify.common.domain.CrashReporterProvider
@@ -83,6 +74,10 @@ import com.islamnotify.common.navigation.navigateToTab
 import com.islamnotify.common.navigation.openTabFromLink
 import com.islamnotify.calendar.presentation.CalendarRoute
 import com.islamnotify.athkar.presentation.athkarGraph
+import com.islamnotify.location.presentation.locationGraph
+import com.islamnotify.location.presentation.navigateFromResumed
+import com.islamnotify.location.presentation.placePreview
+import com.islamnotify.location.presentation.settings.LocationSheet
 import com.islamnotify.main.presentation.MainScreenContent
 import com.islamnotify.main.presentation.MainViewModel
 import com.islamnotify.settings.presentation.Manrope
@@ -127,7 +122,6 @@ fun NavigationRoot(
 
     // Match system status-bar and navigation-bar icon contrast to the current screen's top/bottom
     // surface and the app's in-app theme (independent of the phone's system dark mode).
-    val view = LocalView.current
     val hasColoredHeader = currentDestination == null ||
         currentDestination.hasRoute<Screen.Main>() ||
         currentDestination.hasRoute<Screen.Calendar>() ||
@@ -135,17 +129,17 @@ fun NavigationRoot(
         currentDestination.hasRoute<Screen.AthkarList>() ||
         currentDestination.hasRoute<Screen.AthkarOccasions>() ||
         currentDestination.hasRoute<Screen.AthkarEdit>()
-    val isLightAppTheme = MaterialTheme.colorScheme.background.luminance() > 0.5f
-    val useDarkStatusIcons = !hasColoredHeader && isLightAppTheme
-    val useDarkNavIcons = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    if (!view.isInEditMode) {
-        SideEffect {
-            val window = navContext.findActivity()?.window ?: return@SideEffect
-            val controller = WindowCompat.getInsetsController(window, view)
-            controller.isAppearanceLightStatusBars = useDarkStatusIcons
-            controller.isAppearanceLightNavigationBars = useDarkNavIcons
-        }
-    }
+    SystemBarsEffect(
+        SystemBarsSpec.of(
+            sdkInt = Build.VERSION.SDK_INT,
+            coloredHeader = hasColoredHeader,
+            darkTheme = MaterialTheme.colorScheme.isDark,
+            lightBottom = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+        )
+    )
+
+    // The app's location settings, from Settings and from the warning cards.
+    val openLocationSettings: () -> Unit = { navController.navigateFromResumed(Screen.LocationSettings) }
 
     // Deep links (notification taps, the system's "next alarm"), opened once the graph exists.
     val pending by pendingRoute.collectAsState()
@@ -211,36 +205,6 @@ fun NavigationRoot(
     ) {
         composable<Screen.Main> {
             val viewModel: MainViewModel = hiltViewModel()
-            val context = LocalContext.current
-            val lifecycleOwner = LocalLifecycleOwner.current
-
-            DisposableEffect(lifecycleOwner) {
-                val observer = LifecycleEventObserver { _, event ->
-                    if (event == Lifecycle.Event.ON_RESUME) {
-                        val notificationGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            ContextCompat.checkSelfPermission(
-                                context,
-                                Manifest.permission.POST_NOTIFICATIONS
-                            ) == PackageManager.PERMISSION_GRANTED
-                        } else {
-                            true
-                        }
-                        val batteryGranted = (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
-                            .isIgnoringBatteryOptimizations(context.packageName)
-                        val locationGranted = ContextCompat.checkSelfPermission(
-                            context,
-                            Manifest.permission.ACCESS_FINE_LOCATION
-                        ) == PackageManager.PERMISSION_GRANTED ||
-                            ContextCompat.checkSelfPermission(
-                                context,
-                                Manifest.permission.ACCESS_COARSE_LOCATION
-                            ) == PackageManager.PERMISSION_GRANTED
-                        viewModel.refreshPermissionState(notificationGranted, batteryGranted, locationGranted)
-                    }
-                }
-                lifecycleOwner.lifecycle.addObserver(observer)
-                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-            }
 
             // Collect your state here, NOT in the root
             val uiState = viewModel.uiState.collectAsState()
@@ -248,6 +212,9 @@ fun NavigationRoot(
             val nextPrayer = viewModel.nextPrayer.collectAsState()
             val date = viewModel.hijriDate.collectAsState()
             val isRefreshing = viewModel.isRefreshing.collectAsState()
+            // The location sheet, from the header's chip. Closed before leaving home for city search
+            // or a place preview, so it neither vanishes mid-animation nor reappears on Back.
+            var showLocationSheet by rememberSaveable { mutableStateOf(false) }
 
 
             MainScreenContent(
@@ -260,8 +227,25 @@ fun NavigationRoot(
                 onRefresh = { viewModel.refreshData() },
                 onSettingsClick = {
                     navController.navigate(Screen.Settings)
-                }
+                },
+                onOpenLocation = openLocationSettings,
+                onChooseCity = { navController.navigate(Screen.CitySearch) },
+                onLocationChipClick = { showLocationSheet = true }
             )
+
+            if (showLocationSheet) {
+                LocationSheet(
+                    onDismiss = { showLocationSheet = false },
+                    onChooseCity = {
+                        showLocationSheet = false
+                        navController.navigateFromResumed(Screen.CitySearch)
+                    },
+                    onRecentPlace = { place ->
+                        showLocationSheet = false
+                        navController.navigateFromResumed(placePreview(place))
+                    }
+                )
+            }
         }
 
         composable<Screen.Settings> {
@@ -301,6 +285,12 @@ fun NavigationRoot(
                         is SettingsEvent.OnToggleIqamaSounds -> {
                             viewModel.onToggleIqamaSound(event.enabled)
                         }
+
+                        is SettingsEvent.OnTogglePlayWhileSilent -> {
+                            viewModel.onTogglePlayWhileSilent(event.enabled)
+                        }
+
+                        is SettingsEvent.OnClickLocation -> openLocationSettings()
 
                         is SettingsEvent.OnClickAzanSoundPicker -> {
                             navController.navigate(AzanSoundPickerDialog)
@@ -560,7 +550,8 @@ fun NavigationRoot(
                     navController.navigate(Screen.AlarmEdit(kind = kind.name, preset = preset?.name))
                 },
                 onEdit = { id -> navController.navigate(Screen.AlarmEdit(id = id)) },
-                onOpenHome = { navController.navigateToTab(BottomTab.HOME) }
+                onOpenHome = { navController.navigateToTab(BottomTab.HOME) },
+                onOpenLocation = openLocationSettings
             )
         }
         composable<Screen.AlarmEdit> {
@@ -574,6 +565,9 @@ fun NavigationRoot(
 
         // ===== Athkar ===== (tab root Screen.Athkar and its screens)
         athkarGraph(navController)
+
+        // ===== Location ===== (city search)
+        locationGraph(navController)
     }
     }
 }
@@ -618,15 +612,6 @@ data object ThemeDialog
 @Keep
 @Serializable
 data object LanguageDialog
-
-private fun Context.findActivity(): Activity? {
-    var current: Context? = this
-    while (current is ContextWrapper) {
-        if (current is Activity) return current
-        current = current.baseContext
-    }
-    return null
-}
 
 private fun LanguageOption.toDisplayString(context: Context): String {
     return when (this) {

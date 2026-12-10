@@ -1,6 +1,7 @@
 package com.islamnotify.alarm.presentation
 
 import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Build
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
@@ -80,6 +81,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.islamnotify.R
 import com.islamnotify.alarm.domain.AlarmDefaults
@@ -87,6 +89,8 @@ import com.islamnotify.alarm.domain.AlarmKind
 import com.islamnotify.common.presentation.TimeKeyboardInput
 import com.islamnotify.main.presentation.MainFont
 import com.islamnotify.settings.presentation.SettingsDialogs.SingleSelectDialog
+import com.islamnotify.warnings.presentation.FullScreenIntentSheet
+import com.islamnotify.warnings.presentation.StatusFixes
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DecimalStyle
@@ -109,24 +113,48 @@ fun AlarmEditRoute(onClose: () -> Unit, viewModel: AlarmEditViewModel = hiltView
     var showSoundPicker by rememberSaveable { mutableStateOf(false) }
     var showSnoozePicker by rememberSaveable { mutableStateOf(false) }
 
+    // After an alarm is switched on and saved, the lock-screen sheet when Android 14+ reports
+    // full-screen alarms off; otherwise the screen just closes.
+    var showFullScreenSheet by rememberSaveable { mutableStateOf(false) }
+    var askFullScreen by rememberSaveable { mutableStateOf(false) }
+    fun afterSave() {
+        if (askFullScreen && !StatusFixes.fullScreenAllowed(context)) showFullScreenSheet = true else onClose()
+    }
+
     // Saving the first alarm is the moment to ask for notifications (Android 13+).
     val notificationPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { onClose() }
+    ) { afterSave() }
 
     // Results come back as one-shot events, handled only while this screen is shown.
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                AlarmEditViewModel.Event.SAVED -> {
+                AlarmEditViewModel.Event.SAVED, AlarmEditViewModel.Event.SAVED_TURNED_ON -> {
+                    askFullScreen = event == AlarmEditViewModel.Event.SAVED_TURNED_ON
                     val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        !AlarmWarnings.notificationsAllowed(context)
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                        PackageManager.PERMISSION_GRANTED
                     if (needsPermission) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    else onClose()
+                    else afterSave()
                 }
                 AlarmEditViewModel.Event.DELETED -> onClose()
             }
         }
+    }
+
+    if (showFullScreenSheet) {
+        FullScreenIntentSheet(
+            onAllow = {
+                showFullScreenSheet = false
+                StatusFixes.openFullScreenSettings(context)
+                onClose()
+            },
+            onNotNow = {
+                showFullScreenSheet = false
+                onClose()
+            }
+        )
     }
 
     fun close() {

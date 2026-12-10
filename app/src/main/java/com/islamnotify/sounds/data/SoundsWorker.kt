@@ -19,12 +19,18 @@ import com.islamnotify.prayer_times.domain.LocationPrayerResult
 import com.islamnotify.prayer_times.domain.PrayerDataUseCase
 import com.islamnotify.prayer_times.domain.model.PrayerEntities
 import com.islamnotify.prayer_times.domain.model.PrayerTypes
+import com.islamnotify.sounds.domain.SoundAlarmAction
 import com.islamnotify.sounds.domain.SoundStates
 import com.islamnotify.sounds.domain.SoundsConfig
+import com.islamnotify.sounds.domain.staleAlarmActions
+import com.islamnotify.sounds.domain.stateFor
 import com.islamnotify.sounds.utils.SoundsUtils
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import com.islamnotify.sounds.utils.SoundsUtils.toSoundDataList
+import com.islamnotify.warnings.domain.DeliveryKey
+import com.islamnotify.warnings.domain.DeliveryLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
@@ -35,7 +41,8 @@ class SoundsWorker @AssistedInject constructor(
     val prayerDataUseCase: PrayerDataUseCase,
     val soundsDataStore: SoundsDataStore,
     val alarmManager: AlarmManager,
-    val crashReporter: CrashReporter
+    val crashReporter: CrashReporter,
+    val deliveryLog: DeliveryLog
 ) : CoroutineWorker(context, workerParams) {
 
     companion object {
@@ -48,6 +55,9 @@ class SoundsWorker @AssistedInject constructor(
             scheduleSoundsForToday()
             Log.d(TAG, "doWork: success")
             return Result.success()
+        } catch (e: CancellationException) {
+            // Replaced by a newer request (another sound change): not a failure.
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "doWork: failed", e)
             crashReporter.recordNonFatal(e)
@@ -57,6 +67,9 @@ class SoundsWorker @AssistedInject constructor(
 
 
     private suspend fun scheduleSoundsForToday() {
+        val soundsConfig: SoundsConfig = soundsDataStore.getConfig().first()
+        removeStaleSoundAlarms(soundsConfig)
+
         val prayerData: PrayerEntities? =
             when (val result = prayerDataUseCase.getPrayerDataWithLastLocation()) {
                 is LocationPrayerResult.LocationStale -> result.prayerData
@@ -70,7 +83,6 @@ class SoundsWorker @AssistedInject constructor(
             return
         }
 
-        val soundsConfig: SoundsConfig = soundsDataStore.getConfig().first()
         val prayers = prayerData.toSoundDataList(soundsConfig)
 
         prayers.forEach { soundData ->
@@ -185,6 +197,37 @@ class SoundsWorker @AssistedInject constructor(
     }
 
 
+    /**
+     * Alarms for a prayer's other sounds are left from an earlier state (the user changed it):
+     * remove them, so a run never needs a cancel-all first to match the saved state. Needs no
+     * prayer times, so it runs even when they can't be calculated.
+     */
+    private fun removeStaleSoundAlarms(soundsConfig: SoundsConfig) {
+        PrayerTypes.entries.forEach { prayerType ->
+            soundsConfig.stateFor(prayerType)?.staleAlarmActions()?.forEach { stale ->
+                cancelSoundAlarm(stale, prayerType)
+            }
+        }
+    }
+
+    private fun cancelSoundAlarm(action: SoundAlarmAction, prayerType: PrayerTypes) {
+        // Same request code and action as sendSoundAlarm: that is what identifies the alarm.
+        val intent = Intent(context, AlarmReceiver::class.java).apply {
+            setAction(SoundAlarmIntents.intentAction(action))
+        }
+        PendingIntent.getBroadcast(
+            context,
+            prayerType.name.hashCode(),
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )?.let {
+            alarmManager.cancel(it)
+            it.cancel()
+            deliveryLog.cancelled(DeliveryKey.sound(SoundAlarmIntents.intentAction(action), prayerType.name))
+        }
+    }
+
+
     private fun sendSoundAlarm(
         action: String,
         millis: Long,
@@ -228,6 +271,7 @@ class SoundsWorker @AssistedInject constructor(
             )
         }
 
+        deliveryLog.planned(DeliveryKey.sound(action, prayerType.name), millis, canScheduleExactAlarms)
         Log.d(TAG, "sendSoundAlarm: scheduled an alarm for ${prayerType.name}")
     }
 }

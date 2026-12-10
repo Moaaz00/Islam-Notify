@@ -10,19 +10,25 @@ import android.os.VibratorManager
 import android.util.Log
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -31,6 +37,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -40,7 +49,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.islamnotify.R
+import com.islamnotify.location.presentation.access.rememberLocationAccessController
 import com.islamnotify.prayer_times.domain.model.NextPrayerData
+import com.islamnotify.prayer_times.domain.model.PrayerData
 import com.islamnotify.prayer_times.domain.model.PrayerTypes
 import com.islamnotify.sounds.domain.SoundStates
 import java.text.NumberFormat
@@ -50,17 +61,20 @@ import java.util.Locale
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.zIndex
 import com.islamnotify.ui.theme.ExtendedTheme
+import com.islamnotify.ui.theme.isDark
+import com.islamnotify.warnings.domain.StatusSurface
+import com.islamnotify.warnings.presentation.StatusCardHost
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.runtime.getValue
@@ -126,25 +140,44 @@ fun MainScreenContent(
     date: String,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
-    onSettingsClick: () -> Unit
+    onSettingsClick: () -> Unit,
+    /** Opens the app's location settings (the home warning card's location action). */
+    onOpenLocation: () -> Unit,
+    onChooseCity: () -> Unit,
+    /** Opens the location sheet, from the header's chip. */
+    onLocationChipClick: () -> Unit
 ) {
     val context = LocalContext.current
 //    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 //    val scope = rememberCoroutineScope()
 
-    val permissionDialogState by viewModel.permissionDialogState.collectAsState()
+    val savedLocation by viewModel.savedLocation.collectAsState()
+    val isLocating by viewModel.isLocating.collectAsState()
+    val isLocationNotUpdated by viewModel.isLocationNotUpdated.collectAsState()
+    val configuration = LocalConfiguration.current
 
-    val locationName = when (uiState) {
-        is LocationPrayerState.Success -> uiState.locationData.locationName
-            ?: stringResource(R.string.locating_unknown_string)
+    // The view model outlives the activity being recreated for a new language: let it rebuild
+    // what it built in the old one.
+    val languageTag = configuration.locales[0].toLanguageTag()
+    LaunchedEffect(languageTag) { viewModel.onLanguageShown(languageTag) }
 
-        is LocationPrayerState.LocationStale -> uiState.locationData.locationName ?: stringResource(
-            R.string.locating_unknown_string
-        )
-
-        is LocationPrayerState.Initial -> uiState.locationData?.locationName ?: String()
-        else -> stringResource(R.string.locating_string)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.keepHijriDateCurrent()
+        }
     }
+    // Back from Android's settings, location access or the location switch may have changed.
+    LifecycleResumeEffect(viewModel) {
+        viewModel.onScreenResumed()
+        onPauseOrDispose { }
+    }
+
+    // "Use my location" for the header's location problems: asks for access, turns location on,
+    // then finds the position (home reloads when it is saved).
+    val locationAccess = rememberLocationAccessController()
+    val chip = HomeHeaderStates.chip(uiState, savedLocation, isLocating, isLocationNotUpdated)
+    val hero = HomeHeaderStates.hero(uiState, locationAccess.state)
 
     //    val lastFetched = when (uiState) {
     //        is LocationPrayerState.Success -> formatRelativeTime(uiState.locationData.timestamp)
@@ -160,25 +193,6 @@ fun MainScreenContent(
         else -> null
     }
 
-    when (uiState) {
-        is LocationPrayerState.Loading -> LoadingDialog()
-        is LocationPrayerState.PrayerError -> PrayerErrorDialog(onRetry = onRefresh)
-        is LocationPrayerState.LocationError -> LocationErrorDialog(
-            cause = uiState.failureCause,
-            onRetry = onRefresh
-        )
-        else -> permissionDialogState?.let { state ->
-            PermissionsReminderDialog(
-                state = state,
-                onDismiss = { viewModel.dismissPermissionsDialog(dontAskAgain = false) },
-                onDontAskAgain = { viewModel.dismissPermissionsDialog(dontAskAgain = true) },
-                onLocationGranted = {
-                    viewModel.setToLoading()
-                    viewModel.fetchPrayerDataAsync()
-                }
-            )
-        }
-    }
 
     val pullToRefreshState = rememberPullToRefreshState()
 
@@ -195,12 +209,7 @@ fun MainScreenContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = ExtendedTheme.colors.backgroundGradient
-                )
-            )
-            .statusBarsPadding()
+            .background(rememberHeaderEndColor())
     ) {
         // Background Image
 //            Image(
@@ -215,16 +224,19 @@ fun MainScreenContent(
 
 
         Column(modifier = Modifier.fillMaxSize()) {
-            HeaderSection(
-                locationName = locationName,
+            HomeHeader(
+                chip = chip,
+                onLocationChipClick = onLocationChipClick,
+                hero = hero,
                 nextPrayerName = formatPrayerType(context, nextPrayer.type),
                 nextPrayerTime = nextPrayer.time,
                 countDown = countDown,
-                onMenuClick = {
-                    onSettingsClick()
-                    /*scope.launch { drawerState.open() }*/
-                },
-                modifier = Modifier.wrapContentHeight()
+                showCountdown = nextPrayer.type != PrayerTypes.EMPTY && nextPrayer.millis > 0,
+                onSettingsClick = onSettingsClick,
+                onUseMyLocation = locationAccess::useMyLocation,
+                onRetry = viewModel::retry,
+                onChooseCity = onChooseCity,
+                modifier = Modifier.fillMaxWidth()
             )
 
             Box(modifier = Modifier.weight(1f)) {
@@ -242,7 +254,8 @@ fun MainScreenContent(
                     modifier = Modifier.fillMaxSize(),
                     date = date,
                     isRefreshing = isRefreshing,
-                    onRefresh = onRefresh
+                    onRefresh = onRefresh,
+                    onOpenLocation = onOpenLocation
                 )
             }
 
@@ -258,221 +271,21 @@ fun MainScreenContent(
 //            }
 
         }
+
+        SoundChangeMessage(viewModel, Modifier.align(Alignment.BottomCenter))
     }
 //    }
 }
 
-@Composable
-fun HeaderSection(
-    locationName: String,
-    nextPrayerName: String,
-    onMenuClick: () -> Unit,
-    nextPrayerTime: String,
-    countDown: CountDownDataModel,
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    val containerAlpha = 0.75f
-    val containerColor = MaterialTheme.colorScheme.secondary.copy(alpha = containerAlpha)
-
-    Box(modifier = modifier) {
-//        Image(
-//            painter = painterResource(id = R.drawable.bg_mosque_vector),
-//            contentDescription = null,
-//            modifier = Modifier
-//                .align(Alignment.BottomCenter)
-//                .graphicsLayer(colorFilter = ColorFilter.tint(Color(0xFF1E293B)))//, colorFilter = ColorFilter.tint(Color(0xFFC5A028)))
-//        )
-        Image(
-            painter = painterResource(id = R.drawable.bg_mosque_vector),
-            contentDescription = null,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .graphicsLayer(alpha = ExtendedTheme.colors.bg_alpha)//, colorFilter = ColorFilter.tint(Color(0xFFC5A028)))
-        )
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 0.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-//        Row(
-//            modifier = Modifier
-//                .fillMaxWidth()
-//                .padding(start = 12.dp),
-//            horizontalArrangement = Arrangement.SpaceBetween,
-//            verticalAlignment = Alignment.CenterVertically
-//        ) {
-//            Row(verticalAlignment = Alignment.CenterVertically) {
-//                Icon(
-//                    painter = painterResource(R.drawable.ic_location_pin_filled),
-//                    contentDescription = null,
-//                    tint = ExtendedTheme.colors.onHeader,
-//                    modifier = Modifier.size(16.dp)
-//                )
-//                Spacer(modifier = Modifier.width(6.dp))
-//                Text(
-//                    text = locationName,
-//                    color = ExtendedTheme.colors.onHeader,
-//                    fontFamily = MainFont,
-//                    fontWeight = FontWeight.Normal,
-//                    fontSize = 12.sp,
-//                    maxLines = 1,
-//                    overflow = TextOverflow.Ellipsis
-//                )
-//            }
-//
-//            IconButton(onClick = { onMenuClick() }, modifier = Modifier.size(48.dp)) {
-//                Icon(
-//                    painter = painterResource(R.drawable.ic_settings_filled),
-//                    contentDescription = null,
-//                    tint = ExtendedTheme.colors.onHeader,
-//                    modifier = Modifier.size(24.dp)
-//                )
-//            }
-//        }
-// Inside HeaderSection
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // 1. LOCATION SIDE: Wrapped in a subtle "Pill"
-                Surface(
-                    color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f),
-                    shape = CircleShape
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_location_pin),
-                            contentDescription = null,
-                            tint = ExtendedTheme.colors.onHeader,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = locationName,
-                            color = ExtendedTheme.colors.onHeader,
-                            fontFamily = MainFont,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                // 2. BUTTONS SIDE: Grouped together to align at the end of the screen
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp) // Space between the two buttons
-                ) {
-                    // Settings Button (placed at the absolute end)
-                    IconButton(
-                        onClick = { onMenuClick() },
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_settings),
-                            contentDescription = null,
-                            tint = ExtendedTheme.colors.onHeader,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
-
-            Box(Modifier.wrapContentHeight()) {
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 32.dp, bottom = 48.dp), // Change 6: Breathing padding
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-//                    Spacer(Modifier.weight(4f))
-                    Text(
-                        text = nextPrayerName,
-                        color = ExtendedTheme.colors.onHeader,
-                        fontFamily = MainFont,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Normal,
-                        style = tightTextStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    Text(
-                        modifier = Modifier.padding(bottom = 0.dp, top = 0.dp),
-                        text = formatTime(nextPrayerTime, context),
-                        color = ExtendedTheme.colors.onHeader,
-                        fontFamily = MainFont,
-                        fontSize = 48.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    val remainingText = stringResource(R.string.remaining_string)
-                    val h = stringResource(R.string.remaining_hour_symbol)
-                    val m = stringResource(R.string.remaining_minutes_symbol)
-                    val s = stringResource(R.string.remaining_seconds_symbol)
-
-                    Text(
-                        text = String.format(
-                            Locale.getDefault(),
-                            "%s %d$h %d$m %d$s",
-                            remainingText,
-                            countDown.hours,
-                            countDown.minutes,
-                            countDown.seconds
-                        ),
-                        //                    text = if (countDown.isNotEmpty()) "$remainingText $nextPrayerName $countDown" else "",
-                        color = ExtendedTheme.colors.onHeader,
-                        fontFamily = MainFont,
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 14.sp,
-                        style = tightTextStyle.copy(
-                            fontFeatureSettings = "tnum"
-                        ),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-//                    Spacer(
-//                        Modifier
-//                            .weight(6f)
-//                            .padding(bottom = 12.dp)
-//                    )
-                }
-
-//            PullToRefreshBox(
-//                isRefreshing = isRefreshing,
-//                onRefresh = onRefresh,
-//                modifier = Modifier.fillMaxWidth()
-//            ) {
-//                LazyColumn(
-//                    Modifier
-//                        .fillMaxWidth()
-//                        .height(160.dp)
-//                ) {
-//                    item {
-//                    }
-//                }
-//            }
-            }
-
-        }
-    }
-
-}
-
+private val PlaceholderRowTypes = listOf(
+    PrayerTypes.FAJR,
+    PrayerTypes.SUNRISE,
+    PrayerTypes.ZUHR,
+    PrayerTypes.ASR,
+    PrayerTypes.SUNSET,
+    PrayerTypes.ISHA,
+    PrayerTypes.LAST_THIRD
+)
 
 @Composable
 fun PrayerList(
@@ -482,20 +295,17 @@ fun PrayerList(
     modifier: Modifier = Modifier,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
-    date: String
+    date: String,
+    onOpenLocation: () -> Unit
 ) {
     val context = LocalContext.current
     val soundConfig by viewModel.soundsConfigState.collectAsState()
 
-    val uiPrayerList = if (prayers == null) emptyList() else listOf(
-        prayers.fajr,
-        prayers.sunrise,
-        prayers.zuhr,
-        prayers.asr,
-        prayers.sunset,
-        prayers.isha,
-        prayers.lastThird
-    ).filter { it.type != PrayerTypes.EMPTY }.map { domain ->
+    // Without times, the rows are still listed, with "--:--" (a blank time) and none active.
+    val rows = prayers?.let {
+        listOf(it.fajr, it.sunrise, it.zuhr, it.asr, it.sunset, it.isha, it.lastThird)
+    } ?: PlaceholderRowTypes.map { type -> PrayerData(type = type) }
+    val uiPrayerList = rows.filter { it.type != PrayerTypes.EMPTY }.map { domain ->
         val isAzanType = domain.type !in listOf(PrayerTypes.SUNRISE, PrayerTypes.LAST_THIRD)
 
         PrayerUIData(
@@ -503,7 +313,7 @@ fun PrayerList(
             name = formatPrayerType(context, domain.type),
             time = domain.time,
             icon = getIconForType(domain.type),
-            isActive = isActive(cardPrayerType = domain.type, nextPrayerType = nextPrayerType),
+            isActive = prayers != null && isActive(cardPrayerType = domain.type, nextPrayerType = nextPrayerType),
             isSoundActionEnabled = if (isAzanType) {
                 soundConfig?.isAzanEnabled ?: true
             } else {
@@ -529,21 +339,26 @@ fun PrayerList(
                 contentPadding = PaddingValues(top = 24.dp, start = 24.dp, end = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                // The warning card shares the first item with the date: a separate item would
+                // add the list's 8 dp gap even while no card shows.
                 item {
-                    Text(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp),
-                        text = date,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        fontSize = 13.sp,
-                        style = tightTextStyle,
-                        textAlign = TextAlign.Center,
-                        fontFamily = MainFont,
-                        fontWeight = FontWeight.Normal,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Column {
+                        StatusCardHost(surface = StatusSurface.HOME, onOpenLocation = onOpenLocation)
+                        Text(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp),
+                            text = date,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            fontSize = 13.sp,
+                            style = tightTextStyle,
+                            textAlign = TextAlign.Center,
+                            fontFamily = MainFont,
+                            fontWeight = FontWeight.Normal,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
                 items(
@@ -571,12 +386,18 @@ fun PrayerCard(
     )
 
     val contentAlpha = if (prayer.isSoundActionEnabled) 1f else 0.38f
+    val timeUnknownDescription = stringResource(R.string.home_time_unknown_description)
     val backgroundColor =
         if (prayer.isActive) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surface
     val contentColor =
         if (prayer.isActive) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurface
-    val borderStroke =
-        if (prayer.isActive) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    // Dark themes: the next-prayer fill is only ~1.5:1 against the list, so it gets a 1.5 dp
+    // outline in primary (6:1 or more against the fill in every dark theme).
+    val borderStroke = when {
+        !prayer.isActive -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        MaterialTheme.colorScheme.isDark -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+        else -> null
+    }
 
     val context = LocalContext.current
     val soundButtonStates = viewModel.prayerSoundStates.collectAsState()
@@ -628,7 +449,16 @@ fun PrayerCard(
 
             // 3. PRAYER TIME
             Text(
-                text = formatTime(prayer.time, context),
+                text = if (prayer.time.isBlank()) {
+                    stringResource(R.string.home_time_unknown)
+                } else {
+                    formatTime(prayer.time, context)
+                },
+                modifier = if (prayer.time.isBlank()) {
+                    Modifier.semantics { contentDescription = timeUnknownDescription }
+                } else {
+                    Modifier
+                },
                 color = contentColor,
                 fontSize = 16.sp, // Slightly smaller than name for hierarchy
                 fontFamily = MainFont,
@@ -638,18 +468,39 @@ fun PrayerCard(
             )
 
             // 4. SOUND ACTION ICON
-            // We use a custom box or small IconButton to ensure the icon is 16dp from the edge
-            IconButton(
-                onClick = {
-                    viewModel.togglePrayerSoundState(prayer.type)
-                    vibrate(context)
-                },
-                enabled = prayer.isSoundActionEnabled,
-                modifier = Modifier.size(48.dp) // Standard touch target
+            // Always tappable: a greyed button (Azan off in Settings) only explains why.
+            val soundState = soundButtonStates.value?.get(prayer.type)
+            val soundDescription = stringResource(
+                R.string.home_sound_button,
+                prayer.name,
+                if (prayer.isSoundActionEnabled) {
+                    stringResource(soundStateLabel(soundState ?: SoundStates.AZAN))
+                } else {
+                    stringResource(R.string.home_sound_azan_off)
+                }
+            )
+            val changeLabel = stringResource(R.string.home_sound_change)
+            Box(
+                modifier = Modifier
+                    .size(48.dp) // Standard touch target
+                    .clip(CircleShape)
+                    .clickable(
+                        onClickLabel = if (prayer.isSoundActionEnabled) changeLabel else null,
+                        role = Role.Button
+                    ) {
+                        if (prayer.isSoundActionEnabled) {
+                            viewModel.togglePrayerSoundState(prayer.type)
+                            vibrate(context)
+                        } else {
+                            viewModel.onAzanOffSoundTap()
+                        }
+                    }
+                    .semantics { contentDescription = soundDescription },
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    painter = painterResource(getSoundIcon(soundButtonStates.value?.get(prayer.type))),
-                    contentDescription = "Toggle Sound",
+                    painter = painterResource(getSoundIcon(soundState)),
+                    contentDescription = null,
                     tint = contentColor.copy(alpha = contentAlpha),
                     modifier = Modifier.size(22.dp)
                 )

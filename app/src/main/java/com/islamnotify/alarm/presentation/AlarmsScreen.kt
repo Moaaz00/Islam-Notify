@@ -43,7 +43,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -53,7 +52,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -64,20 +62,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.islamnotify.R
 import com.islamnotify.alarm.domain.AlarmKind
 import com.islamnotify.alarm.domain.AlarmPreset
 import com.islamnotify.alarm.domain.PrayerAlarm
 import com.islamnotify.main.presentation.MainFont
+import com.islamnotify.warnings.domain.StatusSurface
+import com.islamnotify.warnings.presentation.StatusCardHost
 import kotlinx.coroutines.flow.filterNotNull
 import java.time.Duration
 import java.time.ZonedDateTime
 
 /**
- * The Alarms tab: next-alarm banner, warning cards, the alarm list (or quick starts when empty),
+ * The Alarms tab: warning card, next-alarm banner, the alarm list (or quick starts when empty),
  * and the + button with its "Prayer alarm / Fixed-time alarm" sheet.
  */
 @Composable
@@ -85,21 +82,12 @@ fun AlarmsRoute(
     onAdd: (AlarmKind, AlarmPreset?) -> Unit = { _, _ -> },
     onEdit: (Long) -> Unit = {},
     onOpenHome: () -> Unit = {},
+    onOpenLocation: () -> Unit = {},
     viewModel: AlarmsViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
-
-    // Re-check permissions / volume when coming back from system settings.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) viewModel.refreshDeviceWarnings()
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
 
     // One long-lived collector: clearing the message must not cancel the snackbar being shown.
     LaunchedEffect(viewModel) {
@@ -153,18 +141,21 @@ fun AlarmsRoute(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             item {
-                Text(
-                    text = stringResource(R.string.tab_alarms),
-                    fontFamily = MainFont,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
-                )
-            }
-            items(state.warnings, key = { "w-${it.name}" }) { warning ->
-                WarningCard(warning) {
-                    if (warning == AlarmWarning.NO_LOCATION) onOpenHome() else AlarmWarnings.fix(context, warning)
+                // The card shares the title's item, so having no card leaves no gap.
+                Column {
+                    Text(
+                        text = stringResource(R.string.tab_alarms),
+                        fontFamily = MainFont,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
+                    )
+                    StatusCardHost(
+                        surface = StatusSurface.ALARMS_TAB,
+                        onOpenLocation = onOpenLocation,
+                        spacing = PaddingValues(top = 8.dp)
+                    )
                 }
             }
             if (!state.loading && state.items.isEmpty()) {
@@ -201,7 +192,7 @@ fun AlarmsRoute(
     }
 }
 
-// ---------------------------------------------------------------------------- banner & warnings
+// ---------------------------------------------------------------------------- banner
 
 @Composable
 private fun NextAlarmBanner(item: AlarmsViewModel.AlarmItem) {
@@ -227,45 +218,6 @@ private fun NextAlarmBanner(item: AlarmsViewModel.AlarmItem) {
             )
         }
     }
-}
-
-@Composable
-private fun WarningCard(warning: AlarmWarning, onFix: () -> Unit) {
-    val (text, action) = when (warning) {
-        AlarmWarning.NOTIFICATIONS_OFF -> R.string.alarm_warn_notifications to R.string.alarm_action_allow
-        AlarmWarning.EXACT_ALARMS_OFF -> R.string.alarm_warn_exact to R.string.alarm_action_allow
-        AlarmWarning.FULL_SCREEN_OFF -> R.string.alarm_warn_full_screen to R.string.alarm_action_allow
-        AlarmWarning.ALARM_VOLUME_OFF -> R.string.alarm_warn_volume to R.string.alarm_action_raise
-        AlarmWarning.NO_LOCATION -> R.string.alarm_warn_location to R.string.alarm_action_open_home
-    }
-    // Warm amber card in light themes, a muted dark-amber one in the app's dark themes.
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val background = if (dark) WarningColors.darkBackground else WarningColors.background
-    val content = if (dark) WarningColors.darkText else WarningColors.text
-    Surface(shape = RoundedCornerShape(12.dp), color = background) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = stringResource(text),
-                color = content,
-                fontSize = 13.sp,
-                fontFamily = MainFont,
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(onClick = onFix) {
-                Text(stringResource(action), color = content, fontWeight = FontWeight.Bold, fontFamily = MainFont)
-            }
-        }
-    }
-}
-
-private object WarningColors {
-    val background = Color(0xFFF7E9DC)
-    val text = Color(0xFF6B3A10)
-    val darkBackground = Color(0xFF3A2A1C)
-    val darkText = Color(0xFFE7A063)
 }
 
 // ---------------------------------------------------------------------------- alarm card

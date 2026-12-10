@@ -5,9 +5,6 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.dataStoreFile
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
-import com.islamnotify.intro.data.IntroDataStore
-import com.islamnotify.intro.domain.IntroPreferencesRepository
-import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -24,6 +21,10 @@ object IntroModule {
     @Retention(AnnotationRetention.RUNTIME)
     annotation class IntroPrefs
 
+    /**
+     * The old intro's "asked" flags (LOCATION_REQUESTED, NOTIFICATION_REQUESTED). Nothing writes
+     * them any more: PermissionHistoryStore reads them to treat those users' answers as unknown.
+     */
     @Provides
     @Singleton
     @IntroPrefs
@@ -33,10 +34,3 @@ object IntroModule {
         }
 }
 
-@Module
-@InstallIn(SingletonComponent::class)
-abstract class IntroRepositoryModule {
-    @Singleton
-    @Binds
-    abstract fun bindIntroRepository(implementation: IntroDataStore): IntroPreferencesRepository
-}

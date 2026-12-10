@@ -118,13 +118,6 @@
     <string name="alarm_skip_next">تخطَّ المرة القادمة</string>
     <string name="alarm_unskip">لا تتخطَّ</string>
     <string name="alarm_delete">حذف</string>
-    <string name="alarm_warn_notifications">الإشعارات متوقفة، لذا لا يمكن للمنبّهات أن ترنّ.</string>
-    <string name="alarm_warn_exact">قد تتأخر المنبّهات. اسمح بالمنبّهات الدقيقة.</string>
-    <string name="alarm_warn_full_screen">لا يمكن للمنبّهات الظهور فوق شاشة القفل.</string>
-    <string name="alarm_warn_volume">صوت المنبّه مغلق.</string>
-    <string name="alarm_warn_location">منبّهات الصلاة تحتاج موقعك.</string>
-    <string name="alarm_action_allow">سماح</string>
-    <string name="alarm_action_raise">رفع الصوت</string>
     <string name="alarm_action_open_home">فتح الرئيسية</string>
 
     <!-- شاشة التعديل -->

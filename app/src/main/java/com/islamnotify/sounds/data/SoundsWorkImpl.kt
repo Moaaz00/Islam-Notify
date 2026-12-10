@@ -14,28 +14,39 @@ import android.util.Log
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.await
 import com.islamnotify.android.AlarmReceiver
 import com.islamnotify.common.domain.CrashReporter
 import com.islamnotify.prayer_times.domain.model.PrayerTypes
+import com.islamnotify.sounds.domain.SoundStateCycle
 import com.islamnotify.sounds.domain.SoundStates
 import com.islamnotify.sounds.domain.SoundsConfig
 import com.islamnotify.sounds.domain.SoundsWork
 import com.islamnotify.sounds.utils.SoundsUtils
+import com.islamnotify.warnings.domain.DeliveryLog
+import com.islamnotify.warnings.domain.DeliverySource
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
 class SoundsWorkImpl @Inject constructor(
     @param:ApplicationContext val context: Context,
     val alarmManager: AlarmManager,
     val soundsDataStore: SoundsDataStore,
-    val crashReporter: CrashReporter
+    val crashReporter: CrashReporter,
+    val deliveryLog: DeliveryLog
 ) : SoundsWork {
 
     companion object {
         const val WORK_REQUEST_TAG = "SOUNDS_ONE_TIME_WORK_REQUEST_TAG"
         const val TAG = "SoundsFlow"
+        const val RESCHEDULE_WORK_NAME = "SOUNDS_RESCHEDULE_AFTER_CHANGE"
+        const val RESCHEDULE_DELAY_MS = 1_000L
     }
 
     override fun startScheduling() {
@@ -57,6 +68,7 @@ class SoundsWorkImpl @Inject constructor(
             // 1. Cancel all WorkManager workers (Primary and Midnight Fallback)
             workManager.cancelUniqueWork(WORK_REQUEST_TAG)
             workManager.cancelUniqueWork(SoundsUtils.MIDNIGHT_WORK_REQUEST_TAG)
+            workManager.cancelUniqueWork(RESCHEDULE_WORK_NAME)
             Log.d(TAG, "cancel: WorkManager tasks cancelled")
 
             // 2. Cancel Midnight AlarmManager Request
@@ -101,6 +113,7 @@ class SoundsWorkImpl @Inject constructor(
                 }
             }
 
+            deliveryLog.cancelledAll(DeliverySource.SOUND)
             Log.d(TAG, "cancel: All alarms and workers have been cleared")
         } catch (e: Exception) {
             Log.e(TAG, "cancel: Error while cancelling sounds", e)
@@ -118,10 +131,40 @@ class SoundsWorkImpl @Inject constructor(
         soundsDataStore.saveConfig(updatedConfig)
     }
 
-    override suspend fun toggleSoundState(prayerType: PrayerTypes){
-        soundsDataStore.toggleSoundState(prayerType)
-        cancel()
-        startScheduling()
+    override suspend fun toggleSoundState(prayerType: PrayerTypes): SoundStates? =
+        // A tap is the user's intent: finish saving it and queueing the rebuild even if the
+        // caller's scope (the screen's ViewModel) is cleared meanwhile.
+        withContext(NonCancellable) {
+            if (!SoundStateCycle.hasButton(prayerType)) return@withContext null
+            // Queued before saving: the rebuild runs a second later and reads whatever is saved
+            // then, so a process death between the two steps can't leave a saved change unplanned.
+            rescheduleAfterChange()
+            soundsDataStore.toggleSoundState(prayerType)
+        }
+
+    /**
+     * Rebuilds the sound alarms once the user stops changing them: each call replaces the
+     * pending request, so only the last one runs, [RESCHEDULE_DELAY_MS] after it. WorkManager
+     * persists the request, so it also runs if the app is closed or its process dies first.
+     * No cancel-all is needed: [SoundsWorker] removes the alarms that no longer match the saved
+     * states. Its own unique name, so the undelayed [startScheduling] can't replace it.
+     */
+    private suspend fun rescheduleAfterChange() {
+        val request = OneTimeWorkRequestBuilder<SoundsWorker>()
+            .setInitialDelay(RESCHEDULE_DELAY_MS, TimeUnit.MILLISECONDS)
+            .build()
+        try {
+            WorkManager.getInstance(context)
+                .enqueueUniqueWork(RESCHEDULE_WORK_NAME, ExistingWorkPolicy.REPLACE, request)
+                .await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The change is still saved: the next app start (MainViewModel) or the midnight run
+            // plans it, and AlarmReceiver skips any alarm that no longer matches it.
+            Log.e(TAG, "rescheduleAfterChange: enqueue failed", e)
+            crashReporter.recordNonFatal(e)
+        }
     }
 
 }
