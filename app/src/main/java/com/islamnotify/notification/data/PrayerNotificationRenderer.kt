@@ -137,6 +137,10 @@ class PrayerNotificationRenderer(private val context: Context) {
             // Sole member of its own group, no summary posted: keeps the system's
             // auto-bundling from folding this into a group with other notifications.
             .setGroup(AppUtils.GROUP_PRAYER)
+            // Never pops up or makes a sound, even when first posted, while the high-importance
+            // channel still sorts it at the top: in a group only the summary may alert, and this
+            // group never has one. (Android 8+; on 7 it has no sound, so it doesn't pop up.)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY)
             .build()
     }
 

@@ -35,16 +35,34 @@ class NotificationChannelInitializer @Inject constructor(
             val eventsDescription =
                 localizedContext.getString(R.string.events_notification_channel_description)
 
+            // The always-on prayer times notification: high importance so it sorts above other
+            // apps' notifications, but no sound and no badge on the app icon (launchers add a dot
+            // for any notification with a title or text). It doesn't pop up because the
+            // notification itself never alerts (see PrayerNotificationRenderer).
+            // New id: the old channel showed badges, and that can't be changed after creation.
+            val notificationManager = context.getSystemService(NotificationManager::class.java)
+            val oldPrayersChannel =
+                notificationManager.getNotificationChannel(AppUtils.OLD_PRAYER_NOTIFICATION_CHANNEL_ID)
             val prayersChannel = NotificationChannel(
                 AppUtils.PRAYER_NOTIFICATION_CHANNEL_ID,
                 prayersName,
-                importance
+                // Keep the user's choice if they had turned the old channel off or down.
+                minOf(
+                    oldPrayersChannel?.importance ?: NotificationManager.IMPORTANCE_HIGH,
+                    NotificationManager.IMPORTANCE_HIGH
+                )
             )
             prayersChannel.setSound(null, null)
             prayersChannel.description = prayersDescription
             prayersChannel.enableVibration(false)
             prayersChannel.vibrationPattern = null
+            prayersChannel.setShowBadge(false)
             prayersChannel.lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+            // Deleting it also removes the notification posted on it; the prayer-schedule hook
+            // that runs on every app start (also after an app update) posts it again on the new one.
+            if (oldPrayersChannel != null) {
+                notificationManager.deleteNotificationChannel(AppUtils.OLD_PRAYER_NOTIFICATION_CHANNEL_ID)
+            }
 
             val eventsChannel =
                 NotificationChannel(AppUtils.EVENTS_NOTIFICATION_CHANNEL_ID, eventsName, importance)
@@ -78,7 +96,7 @@ class NotificationChannelInitializer @Inject constructor(
 
 
             // Register the channels with the system
-            context.getSystemService(NotificationManager::class.java).apply {
+            notificationManager.apply {
                 createNotificationChannels(
                     listOf(
                         prayersChannel,
