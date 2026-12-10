@@ -6,9 +6,18 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -64,14 +73,23 @@ class IntroActivity : AppCompatActivity() {
                 val done by viewModel.done.collectAsStateWithLifecycle()
                 LaunchedEffect(done) { if (done) openApp() }
 
-                NavHost(navController = navController, startDestination = Screen.Intro) {
-                    composable<Screen.Intro> {
-                        IntroScreen(
-                            viewModel = viewModel,
-                            onChooseCity = { navController.navigateFromResumed(Screen.CitySearch) }
-                        )
+                // Nothing under a navigation bar or a cutout at the side (landscape): the pages and
+                // the city search keep clear of it on a plain margin.
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(colors.background)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                ) {
+                    NavHost(navController = navController, startDestination = Screen.Intro) {
+                        composable<Screen.Intro> {
+                            IntroScreen(
+                                viewModel = viewModel,
+                                onChooseCity = { navController.navigateFromResumed(Screen.CitySearch) }
+                            )
+                        }
+                        locationGraph(navController)
                     }
-                    locationGraph(navController)
                 }
             }
         }
