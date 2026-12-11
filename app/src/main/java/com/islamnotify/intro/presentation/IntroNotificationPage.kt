@@ -71,10 +71,20 @@ internal fun NotificationsPage(
         onPauseOrDispose { }
     }
 
-    // Built again in a new language (the texts are in the app's language).
+    // Built again only when the place's coordinates, name, country, or app language change —
+    // not when a background worker writes a newer timestamp for the same place.
     val locale = LocalConfiguration.current.locales[0]
     val location = state.place?.location
-    val notification by produceState<Notification?>(null, location, locale) {
+    val previewKey = location?.let {
+        NotificationPreviewKey(
+            latitude = it.latitude,
+            longitude = it.longitude,
+            name = it.name,
+            countryCode = it.countryCode,
+            languageTag = locale.toLanguageTag()
+        )
+    }
+    val notification by produceState<Notification?>(null, previewKey) {
         value = location?.let { preview(it) }
     }
 

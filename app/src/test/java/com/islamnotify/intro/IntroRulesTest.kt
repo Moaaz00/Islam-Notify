@@ -6,6 +6,7 @@ import com.islamnotify.intro.presentation.IntroPage
 import com.islamnotify.intro.presentation.IntroRules
 import com.islamnotify.intro.presentation.LocationWay
 import com.islamnotify.intro.presentation.NotificationAnswer
+import com.islamnotify.intro.presentation.NotificationPreviewKey
 import com.islamnotify.intro.presentation.WelcomeSpacing
 import com.islamnotify.location.domain.model.LocationMode
 import com.islamnotify.location.presentation.access.LocationAccessState
@@ -184,5 +185,14 @@ class IntroRulesTest {
             WelcomeSpacing(topDp = 16f, iconDp = 99f, gapDp = 16f),
             IntroRules.welcomeSpacing(pageHeightDp = 420f, waveDp = 105f, fontScale = 2f)
         )
+    }
+
+    @Test
+    fun `notification preview key ignores timestamp changes but changes with place or language`() {
+        val base = NotificationPreviewKey(30.0444, 31.2357, "Cairo", "EG", "en")
+        assertEquals(base, NotificationPreviewKey(30.0444, 31.2357, "Cairo", "EG", "en"))
+        assertFalse(base == base.copy(name = null))
+        assertFalse(base == base.copy(countryCode = "SA"))
+        assertFalse(base == base.copy(languageTag = "ar"))
     }
 }
