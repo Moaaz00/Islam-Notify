@@ -63,15 +63,44 @@ class LocationRepositoryImplTest {
     fun tearDown() = scope.cancel()
 
     @Test
-    fun online_firstFix_savesNameAndCountry() = runBlocking {
+    fun online_firstFix_returnsImmediatelyWithoutBlockingOnLookup_thenFillsNameAndCountry() = runBlocking {
         online()
         device.currentFix = cairo
+        val gate = CompletableDeferred<Unit>()
+        places.gate = gate
 
         val result = repo.getCurrentLocation()
 
-        assertEquals("Cairo", result.name())
-        assertEquals("EG", result.country())
+        // Coordinates are available right away without waiting for reverse geocoding.
+        assertTrue(result is LocationResult.Success)
+        assertEquals(cairo.latitude, (result as LocationResult.Success).locationData.latitude, 0.0)
+        assertNull(result.locationData.locationName)
+        assertFalse(repo.isLocating.value)
+
+        // Once the lookup finishes, the saved place is updated with the name and country.
+        gate.complete(Unit)
+        waitUntil { runBlocking { repo.getCachedLocation()?.locationName == "Cairo" } }
         assertEquals("Cairo", repo.getCachedLocation()!!.locationName)
+        assertEquals("EG", repo.getCachedLocation()!!.countryCode)
+    }
+
+    @Test
+    fun useAutomatic_returnsImmediatelyWithoutBlockingOnLookup_thenFillsName() = runBlocking {
+        online()
+        device.currentFix = cairo
+        val gate = CompletableDeferred<Unit>()
+        places.gate = gate
+
+        val result = repo.useAutomatic()
+
+        assertTrue(result is AutomaticLocationResult.Found)
+        assertEquals(cairo.latitude, (result as AutomaticLocationResult.Found).locationData.latitude, 0.0)
+        assertNull(result.locationData.locationName)
+
+        gate.complete(Unit)
+        waitUntil { runBlocking { saved().name == "Cairo" } }
+        assertEquals("Cairo", saved().name)
+        assertEquals("EG", saved().countryCode)
     }
 
     /** The reported bug: a dropped connection turned the name into "Unknown". */
@@ -80,6 +109,7 @@ class LocationRepositoryImplTest {
         online()
         device.currentFix = cairo
         repo.getCurrentLocation()
+        waitUntil { runBlocking { repo.getCachedLocation()?.locationName == "Cairo" } }
 
         offline()
         places.language = "ar" // forces a lookup even at the same spot
@@ -87,6 +117,8 @@ class LocationRepositoryImplTest {
 
         assertEquals("Cairo", result.name())
         assertEquals("EG", result.country())
+        waitUntil { places.lookups.size == 2 }
+        delay(50)
         assertEquals("Cairo", repo.getCachedLocation()!!.locationName)
     }
 
@@ -96,6 +128,7 @@ class LocationRepositoryImplTest {
         online()
         device.currentFix = cairo
         repo.getCurrentLocation()
+        waitUntil { runBlocking { repo.getCachedLocation()?.locationName == "Cairo" } }
 
         offline()
         device.last = nasrCity // moved 9 km: a lookup is attempted and fails
@@ -110,6 +143,7 @@ class LocationRepositoryImplTest {
         online()
         device.currentFix = cairo
         repo.getCurrentLocation()
+        waitUntil { runBlocking { repo.getCachedLocation()?.locationName == "Cairo" } }
         assertEquals(1, places.lookups.size)
 
         device.currentFix = cairoNearby
@@ -125,13 +159,18 @@ class LocationRepositoryImplTest {
         online()
         device.currentFix = cairo
         repo.getCurrentLocation()
+        waitUntil { runBlocking { repo.getCachedLocation()?.locationName == "Cairo" } }
 
         offline()
         device.currentFix = nasrCity
         assertEquals("Cairo", repo.getCurrentLocation().name())
+        waitUntil { places.lookups.size == 2 }
+        delay(50)
 
         places.answer = { _, _, lang -> PlaceLookup.Found("Nasr City", "EG", lang) }
-        assertEquals("Nasr City", repo.getCurrentLocation().name())
+        repo.getCurrentLocation()
+        waitUntil { runBlocking { repo.getCachedLocation()?.locationName == "Nasr City" } }
+        assertEquals("Nasr City", repo.getCachedLocation()!!.locationName)
         assertEquals(3, places.lookups.size)
     }
 
@@ -141,6 +180,7 @@ class LocationRepositoryImplTest {
         online()
         device.currentFix = cairo
         repo.getCurrentLocation()
+        waitUntil { runBlocking { repo.getCachedLocation()?.locationName == "Cairo" } }
 
         offline()
         places.networkCountry = "sa"
@@ -150,9 +190,13 @@ class LocationRepositoryImplTest {
         assertNull(result.name())
         assertEquals("SA", result.country())
         assertNull(repo.getCachedLocation()!!.locationName)
+        waitUntil { places.lookups.size == 2 }
+        delay(50)
 
         online()
-        assertEquals("Makkah", repo.getCurrentLocation().name())
+        repo.getCurrentLocation()
+        waitUntil { runBlocking { repo.getCachedLocation()?.locationName == "Makkah" } }
+        assertEquals("Makkah", repo.getCachedLocation()!!.locationName)
     }
 
     @Test
@@ -160,6 +204,7 @@ class LocationRepositoryImplTest {
         online()
         device.currentFix = cairo
         repo.getCurrentLocation()
+        waitUntil { runBlocking { repo.getCachedLocation()?.locationName == "Cairo" } }
 
         offline()
         device.currentFix = makkah
@@ -174,9 +219,12 @@ class LocationRepositoryImplTest {
         online()
         device.currentFix = cairo
         repo.getCurrentLocation()
+        waitUntil { runBlocking { repo.getCachedLocation()?.locationName == "Cairo" } }
 
         places.language = "ar"
-        assertEquals("القاهرة", repo.getCurrentLocation().name())
+        repo.getCurrentLocation()
+        waitUntil { runBlocking { repo.getCachedLocation()?.locationName == "القاهرة" } }
+        assertEquals("القاهرة", repo.getCachedLocation()!!.locationName)
         assertEquals("ar", places.lookups.last())
     }
 
@@ -190,6 +238,7 @@ class LocationRepositoryImplTest {
         places.language = "ar"
         device.currentFix = cairo
         repo.getCurrentLocation()
+        waitUntil { runBlocking { repo.getCachedLocation()?.locationName == "القاهرة" } }
         assertEquals(1, places.lookups.size)
 
         places.language = "en" // what a background process would report
@@ -209,10 +258,13 @@ class LocationRepositoryImplTest {
         places.language = "ar"
         device.currentFix = cairo
         repo.getCurrentLocation()
+        waitUntil { runBlocking { repo.getCachedLocation()?.locationName == "القاهرة" } }
 
         offline()
         device.currentFix = makkah
         assertNull(repo.getCurrentLocation().name())
+        waitUntil { places.lookups.size == 2 }
+        delay(50)
 
         online()
         places.language = "en" // what a background process would report
@@ -239,6 +291,7 @@ class LocationRepositoryImplTest {
         online()
         device.currentFix = cairo
         repo.getCurrentLocation()
+        waitUntil { runBlocking { repo.getCachedLocation()?.locationName == "Cairo" } }
         device.currentCalls.set(0)
 
         device.last = null
@@ -255,7 +308,9 @@ class LocationRepositoryImplTest {
         device.currentFix = null
         device.last = cairo
 
-        assertEquals("Cairo", repo.getCurrentLocation().name())
+        assertTrue(repo.getCurrentLocation() is LocationResult.Success)
+        waitUntil { runBlocking { repo.getCachedLocation()?.locationName == "Cairo" } }
+        assertEquals("Cairo", repo.getCachedLocation()!!.locationName)
     }
 
     @Test
@@ -306,18 +361,20 @@ class LocationRepositoryImplTest {
         val gate = CompletableDeferred<Unit>()
         places.gate = gate
 
-        val calls = listOf(
-            async(Dispatchers.IO) { repo.getCurrentLocation() },
+        val foreground = async(Dispatchers.IO) { repo.getCurrentLocation() }
+        val workers = listOf(
             async(Dispatchers.IO) { repo.getLastKnownLocation() },
             async(Dispatchers.IO) { repo.getLastKnownLocation() },
             async(Dispatchers.IO) { repo.getLastKnownLocation() }
         )
-        delay(300)
+        // Main screen returns immediately; workers wait for the shared lookup.
+        assertTrue(foreground.await() is LocationResult.Success)
+        delay(200)
         gate.complete(Unit)
-        val results = calls.awaitAll()
+        val workerResults = workers.awaitAll()
 
         assertEquals(1, places.lookups.size)
-        results.forEach { assertEquals("Cairo", it.name()) }
+        workerResults.forEach { assertEquals("Cairo", it.name()) }
     }
 
     /** No location data in crash breadcrumbs. */
@@ -330,6 +387,7 @@ class LocationRepositoryImplTest {
         places.networkCountry = "SA"
         device.currentFix = makkah
         repo.getCurrentLocation()
+        waitUntil { crash.logs.isNotEmpty() }
         device.cause = LocationFailureCause.GPS_DISABLED
         repo.getCurrentLocation()
 
@@ -431,10 +489,11 @@ class LocationRepositoryImplTest {
 
         val result = repo.useAutomatic()
 
-        assertEquals("Cairo", (result as AutomaticLocationResult.Found).locationData.locationName)
+        assertTrue(result is AutomaticLocationResult.Found)
         assertEquals(LocationMode.AUTOMATIC, saved().mode)
-        assertEquals("Cairo", saved().name)
         assertEquals(listOf("Alexandria"), store.getRecentPlaces().first().map { it.name })
+        waitUntil { runBlocking { saved().name == "Cairo" } }
+        assertEquals("Cairo", saved().name)
     }
 
     /** Automatic takes effect only once a position is found: until then the city stays. */
@@ -488,6 +547,7 @@ class LocationRepositoryImplTest {
         online()
         device.currentFix = cairo
         repo.getCurrentLocation()
+        waitUntil { runBlocking { saved().name == "Cairo" } }
 
         repo.chooseCity(alexandria)
         assertEquals(listOf("Cairo"), repo.observeRecentPlaces().first().map { it.name })
@@ -556,6 +616,7 @@ class LocationRepositoryImplTest {
         online()
         device.currentFix = cairo
         repo.getCurrentLocation()
+        waitUntil { runBlocking { saved().name == "Cairo" } }
         val before = saved()
 
         assertFalse(repo.chooseCity(alexandria.copy(latitude = 91.0)))
@@ -570,20 +631,19 @@ class LocationRepositoryImplTest {
 
     /** The user picks a city while the automatic position is still being named. */
     @Test
-    fun useAutomatic_cityChosenWhileNaming_isSuperseded_andTheCityWins() = runBlocking {
+    fun useAutomatic_cityChosenWhileNaming_lateLookupIsDropped_andTheCityWins() = runBlocking {
         online()
         device.currentFix = cairo
         val gate = CompletableDeferred<Unit>()
         places.gate = gate
 
-        val inFlight = async(Dispatchers.IO) { repo.useAutomatic() }
+        assertTrue(repo.useAutomatic() is AutomaticLocationResult.Found)
         waitUntil { places.lookups.isNotEmpty() }
-        val choosing = async(Dispatchers.IO) { repo.chooseCity(alexandria) }
-        delay(100)
+        // Choosing a city does not block on the in-flight reverse geocode.
+        assertTrue(repo.chooseCity(alexandria))
         gate.complete(Unit)
+        delay(100)
 
-        assertEquals(AutomaticLocationResult.Superseded, inFlight.await())
-        assertTrue(choosing.await())
         assertEquals(LocationMode.CHOSEN_CITY, saved().mode)
         assertEquals("Alexandria", saved().name)
         assertTrue(repo.observeRecentPlaces().first().isEmpty())
@@ -620,6 +680,7 @@ class LocationRepositoryImplTest {
         places.answer = { _, _, lang -> PlaceLookup.Found("Alexandria", "EG", lang) }
         device.currentFix = DeviceFix(31.2001, 29.9187)
         repo.getCurrentLocation()
+        waitUntil { runBlocking { saved().name == "Alexandria" } }
 
         assertTrue(repo.observeRecentPlaces().first().isEmpty())
     }
@@ -630,12 +691,15 @@ class LocationRepositoryImplTest {
         repo.chooseCity(alexandria)
         device.currentFix = cairo
         repo.useAutomatic()
+        waitUntil { runBlocking { saved().name == "Cairo" } }
         val recent = repo.observeRecentPlaces().first()
 
         device.currentFix = makkah
         val result = repo.useAutomatic()
 
-        assertEquals("Makkah", (result as AutomaticLocationResult.Found).locationData.locationName)
+        assertTrue(result is AutomaticLocationResult.Found)
+        waitUntil { runBlocking { saved().name == "Makkah" } }
+        assertEquals("Makkah", saved().name)
         assertEquals(LocationMode.AUTOMATIC, saved().mode)
         assertEquals(recent, repo.observeRecentPlaces().first())
     }

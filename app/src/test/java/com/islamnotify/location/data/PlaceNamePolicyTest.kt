@@ -123,6 +123,30 @@ class PlaceNamePolicyTest {
     }
 
     @Test
+    fun immediate_nothingStored_usesNetworkCountryAndNullName() {
+        val place = PlaceNamePolicy.immediate(null, cairoLat, cairoLon, "en", "eg")
+        assertEquals(StoredPlace(null, "EG", null, null, "en"), place)
+    }
+
+    @Test
+    fun immediate_sameArea_keepsNearbyNameAndAnchor() {
+        val place = PlaceNamePolicy.immediate(cairo, northOfCairo(10.0), cairoLon, "en", "SA")
+        assertEquals(cairo, place)
+    }
+
+    @Test
+    fun immediate_farAway_dropsOldNameAndUsesNetworkOrLastCountry() {
+        val withNetwork = PlaceNamePolicy.immediate(cairo, 21.4225, 39.8262, "ar", "sa")
+        assertNull(withNetwork.name)
+        assertEquals("SA", withNetwork.countryCode)
+        assertEquals("ar", withNetwork.nameLanguageTag)
+
+        val withoutNetwork = PlaceNamePolicy.immediate(cairo, 21.4225, 39.8262, "en", null)
+        assertNull(withoutNetwork.name)
+        assertEquals("EG", withoutNetwork.countryCode)
+    }
+
+    @Test
     fun normalizeCountryCode() {
         assertEquals("EG", PlaceNamePolicy.normalizeCountryCode(" eg "))
         assertNull(PlaceNamePolicy.normalizeCountryCode(""))

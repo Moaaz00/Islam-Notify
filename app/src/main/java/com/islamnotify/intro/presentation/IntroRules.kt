@@ -24,6 +24,19 @@ enum class IntroButton { GET_STARTED, NEXT, START }
 /** The notification question as its page shows it. */
 enum class NotificationAnswer { NOT_ASKED, ON, OFF }
 
+/**
+ * Inputs that affect the notification preview's content: ignores timestamp-only saves
+ * (`SavedLocation.updatedAt`) from background workers so the preview isn't rebuilt and re-inflated
+ * while the pager is settling.
+ */
+data class NotificationPreviewKey(
+    val latitude: Double,
+    val longitude: Double,
+    val name: String?,
+    val countryCode: String?,
+    val languageTag: String
+)
+
 /** The intro's page and answer logic. Pure, so it is unit-tested on the JVM. */
 object IntroRules {
 

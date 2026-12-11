@@ -22,10 +22,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
@@ -109,12 +111,13 @@ fun PrayerNotificationPreview(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
     val dark = MaterialTheme.colorScheme.isDark && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
     val description = stringResource(R.string.intro_notification_preview)
     val subText = notification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
-    // Inflated once per notification and theme, not on every recomposition (that would restart
-    // the countdown).
-    val themed = remember(context, dark) { previewContext(context, dark) }
+    // Inflated once per notification, theme, and configuration, not on every recomposition (that
+    // would restart the countdown).
+    val themed = remember(context, dark, configuration) { previewContext(context, dark) }
     val expanded: Result<View>? = remember(notification, themed) {
         @Suppress("DEPRECATION") // The custom expanded view the renderer set; there is no other getter.
         notification.bigContentView?.let { views ->
@@ -126,6 +129,8 @@ fun PrayerNotificationPreview(
         }
     }
     LaunchedEffect(expanded) { expanded?.exceptionOrNull()?.let(onFailed) }
+    // Never draw a header-only card with blank content if the expanded RemoteViews is missing or failed to inflate.
+    val view = expanded?.getOrNull() ?: return
     // The app's own surface when the card matches its theme; the platform theme's when a dark app
     // theme gets the light card (below API 29).
     val matchesApp = dark == MaterialTheme.colorScheme.isDark
@@ -160,14 +165,14 @@ fun PrayerNotificationPreview(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            expanded?.getOrNull()?.let { view ->
+            // Keyed on the inflated view so AndroidView mounts it in factory rather than swapping
+            // children out of an existing FrameLayout during HorizontalPager layout/scroll passes.
+            key(view) {
                 AndroidView(
-                    factory = { FrameLayout(it) },
-                    update = { frame ->
-                        if (frame.getChildAt(0) !== view) {
-                            frame.removeAllViews()
+                    factory = { hostContext ->
+                        FrameLayout(hostContext).apply {
                             (view.parent as? ViewGroup)?.removeView(view)
-                            frame.addView(view)
+                            addView(view)
                         }
                     },
                     modifier = Modifier
