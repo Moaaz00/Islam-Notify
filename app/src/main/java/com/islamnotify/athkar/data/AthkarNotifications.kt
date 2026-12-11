@@ -76,6 +76,7 @@ class AthkarNotifications @Inject constructor(
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.notification_icon)
+            .setColor(ContextCompat.getColor(context, R.color.light_green))
             .setContentTitle(if (arabic) listNameAr else listNameEn)
             .setContentText(text)
             .setContentIntent(contentIntent)
