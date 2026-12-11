@@ -1,6 +1,7 @@
 package com.islamnotify.main.presentation
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.mutableStateListOf
 import androidx.lifecycle.ViewModel
@@ -222,6 +223,7 @@ class MainViewModel @Inject constructor(
         if (_isRefreshing.value) return
         viewModelScope.launch {
             _isRefreshing.value = true
+            val startedAt = SystemClock.elapsedRealtime()
             try {
                 fetchPrayerData()
                 refreshHijriDate()
@@ -232,7 +234,14 @@ class MainViewModel @Inject constructor(
                     startNotificationWork()
                 }
             } finally {
-                _isRefreshing.value = false
+                try {
+                    // Keep the pull-to-refresh indicator visible for at least 1 s so fast cached
+                    // refreshes give clear feedback that a refresh actually happened.
+                    val remaining = MIN_REFRESH_INDICATOR_MS - (SystemClock.elapsedRealtime() - startedAt)
+                    if (remaining > 0L) delay(remaining)
+                } finally {
+                    _isRefreshing.value = false
+                }
             }
         }
     }
@@ -536,5 +545,9 @@ class MainViewModel @Inject constructor(
             }
         }
 
+    }
+
+    private companion object {
+        const val MIN_REFRESH_INDICATOR_MS = 1_000L
     }
 }
