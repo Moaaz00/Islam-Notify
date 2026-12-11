@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
@@ -71,6 +72,10 @@ class FusedDeviceLocationSource @Inject constructor(
     }
 
     private suspend fun requestCurrent(): DeviceFix? {
+        // Fast path: if the fused provider already holds a fresh fix (within FRESH_LAST_KNOWN_MS),
+        // return it at once instead of waiting seconds for a balanced-power Wi-Fi/cell scan.
+        freshLastKnown()?.let { return it }
+
         val cancellation = CancellationTokenSource()
         return try {
             val request = CurrentLocationRequest.Builder()
@@ -83,7 +88,7 @@ class FusedDeviceLocationSource @Inject constructor(
                 .build()
             // The provider ends the request after CURRENT_DURATION_MS; the extra margin only guards
             // against a provider that never answers.
-            withTimeoutOrNull(CURRENT_DURATION_MS + 2_000L) {
+            withTimeoutOrNull(CURRENT_DURATION_MS + 1_000L) {
                 fusedClient.getCurrentLocation(request, cancellation.token).await()
             }?.toFix()
         } catch (e: CancellationException) {
@@ -96,12 +101,28 @@ class FusedDeviceLocationSource @Inject constructor(
         }
     }
 
+    private suspend fun freshLastKnown(): DeviceFix? = try {
+        val loc = withTimeoutOrNull(FRESH_LAST_KNOWN_TIMEOUT_MS) { fusedClient.lastLocation.await() }
+            ?: return null
+        val ageMs = (SystemClock.elapsedRealtimeNanos() - loc.elapsedRealtimeNanos) / 1_000_000L
+        if (ageMs in 0..FRESH_LAST_KNOWN_MS) loc.toFix() else null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "freshLastKnown failed: ${e.javaClass.simpleName}")
+        null
+    }
+
     private fun Location.toFix() = DeviceFix(latitude, longitude)
 
     private companion object {
         const val TAG = "DeviceLocationSource"
+        const val FRESH_LAST_KNOWN_TIMEOUT_MS = 1_500L
+        const val FRESH_LAST_KNOWN_MS = 5 * 60_000L
         const val LAST_KNOWN_TIMEOUT_MS = 5_000L
         const val MAX_FIX_AGE_MS = 10 * 60_000L
-        const val CURRENT_DURATION_MS = 15_000L
+        // Keep cold balanced-power scans short so indoors/offline devices fall back to lastKnown()
+        // promptly instead of appearing frozen for 15+ seconds.
+        const val CURRENT_DURATION_MS = 4_000L
     }
 }
