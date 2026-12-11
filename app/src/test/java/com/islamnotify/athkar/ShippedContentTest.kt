@@ -79,6 +79,14 @@ class ShippedContentTest {
     }
 
     @Test
+    fun salawatDefaultsMatchEachList() {
+        val defaults = content.lists.mapNotNull { list ->
+            content.item(list.key, "as_salat_ala_an_nabi")?.let { list.key to it.count }
+        }.toMap()
+        assertEquals(mapOf("morning" to 10, "evening" to 10, "misc.worry" to 10, "tasabih.all" to 100), defaults)
+    }
+
+    @Test
     fun onlyTheTahlilHasRewardLevels() {
         val tiered = content.lists.flatMap { l -> l.items.filter { it.levels.isNotEmpty() }.map { l.key } }
         assertEquals(listOf(BuiltInListKeys.MORNING, BuiltInListKeys.EVENING), tiered)

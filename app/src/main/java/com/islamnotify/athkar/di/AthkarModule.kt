@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
 import com.islamnotify.athkar.data.AthkarDatabase
+import com.islamnotify.athkar.data.AthkarMigration1To2
 import com.islamnotify.athkar.data.AthkarPrayerTimes
 import com.islamnotify.athkar.data.AthkarRepositoryImpl
 import com.islamnotify.athkar.data.AthkarScheduleListener
@@ -43,7 +44,9 @@ object AthkarModule {
     @Provides
     @Singleton
     fun provideAthkarDatabase(@ApplicationContext context: Context): AthkarDatabase =
-        Room.databaseBuilder(context, AthkarDatabase::class.java, AthkarDatabase.NAME).build()
+        Room.databaseBuilder(context, AthkarDatabase::class.java, AthkarDatabase.NAME)
+            .addMigrations(AthkarMigration1To2)
+            .build()
 }
 
 @Module

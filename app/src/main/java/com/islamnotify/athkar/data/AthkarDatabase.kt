@@ -21,9 +21,7 @@ import kotlinx.coroutines.flow.Flow
  */
 @Database(
     entities = [ListEntity::class, ItemEntity::class, ProgressEntity::class],
-    // Still 1: athkar.db has never shipped, so schema changes edit v1 in place. Real versioning
-    // (and migrations) start after the first release that contains athkar.
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class AthkarDatabase : RoomDatabase() {

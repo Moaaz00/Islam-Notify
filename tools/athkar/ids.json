@@ -386,5 +386,17 @@
  "سبحان الله وبحمده|سبحان الله وبحمده, سبحان الله العظيم": {
   "id": "subhanallah_wabihamdihi_subhanallah_al_azim",
   "title": "سبحان الله وبحمده، سبحان الله العظيم"
+ },
+ "سورة الإخلاص و المعوذتين#surah_al_ikhlas": {
+  "id": "surah_al_ikhlas",
+  "title": "سورة الإخلاص"
+ },
+ "سورة الإخلاص و المعوذتين#surah_al_falaq": {
+  "id": "surah_al_falaq",
+  "title": "سورة الفلق"
+ },
+ "سورة الإخلاص و المعوذتين#surah_an_nas": {
+  "id": "surah_an_nas",
+  "title": "سورة الناس"
  }
 }

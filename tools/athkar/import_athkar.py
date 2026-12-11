@@ -479,17 +479,22 @@ class Builder:
         split = over.get("split", {})
         spec = split.get(list_key) or split.get("*")
         if spec:
-            loose = key_of(text_raw)
+            # Verse numbers in the notes and the reader's verse separators mark the same words.
+            def split_wording(text):
+                return key_of(re.sub(r"[﴿﴾۝]|\(\d+\)", "", text.replace("\u2060", "")))
+
+            loose = split_wording(text_raw)
             for s in spec:
-                if key_of(s["text"]) not in loose:
+                if split_wording(s["text"]) not in loose:
                     rep.flag(where, f"split text «{s['text'][:30]}» is no longer in the note: update extra.json")
                 if s.get("translation") and not held and s["translation"].lower() not in (tr_raw or "").lower():
                     rep.flag(where, f"split translation «{s['translation'][:30]}» is no longer in the note")
                 v, kind = virtue_for(s["id"], s["text"])
                 key = next((k for k, e in self.ids.items() if e["id"] == s["id"]), None) or f"{note_name}#{s['id']}"
                 self.ids.setdefault(key, {"id": s["id"], "title": s.get("title") or short_title(note_name)})
-                item = self.item_for(list_key, note_name, clean(s["text"]), s["count"], v, kind, None, section,
-                                     hadiths, translation_from, None if held else s.get("translation"),
+                count = s["count"] if "count" in s else count_for()
+                item = self.item_for(list_key, note_name, clean(s["text"]), count, v, kind, None, section,
+                                     hadiths, s.get("translationFrom", translation_from), None if held else s.get("translation"),
                                      s.get("title") or short_title(note_name), where, key, reference_for(s["id"]))
                 items.append(item)
             return self.finish(items, over, list_key)
