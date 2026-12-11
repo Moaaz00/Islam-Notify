@@ -4174,14 +4174,14 @@
       "items": [
         {
           "dhikr": "subhanallah_adada_ma_khalaq",
-          "count": 1,
+          "count": 10,
           "virtue": "أفضلَ من ذِكرِك باللَّيلِ والنَّهارِ",
           "reference": "صحيح الترغيب 1575",
           "referenceEn": "Sahih Ibn Hibban 830"
         },
         {
           "dhikr": "subhanallah_wabihamdihi_adada_khalqihi",
-          "count": 3,
+          "count": 10,
           "virtue": "من الأذكار المضاعفة (لو وُزِنَت بما قُلْتِ لوزنَتْهنَّ)",
           "reference": "مسلم 2726",
           "referenceEn": "Sahih Muslim 2726a"
@@ -4195,7 +4195,7 @@
         },
         {
           "dhikr": "subhanallah_wabihamdihi_subhanallah_al_azim",
-          "count": 1,
+          "count": 100,
           "virtue": "كلمتان خفيفتان على اللسان، ثقيلتان في الميزان، حبيبتان إلى الرحمن.",
           "reference": "صحيح البخاري 6406",
           "referenceEn": "Sahih al-Bukhari 6406"
@@ -4208,21 +4208,21 @@
         },
         {
           "dhikr": "as_salat_ala_an_nabi",
-          "count": 1,
+          "count": 100,
           "virtue": "من صلى علي واحدة، صلى الله عليه عشرا. ومن أكثر الصلاة علي النبي كُفِيَ همه وغُفِرَ ذنبه.",
           "reference": "صحيح مسلم 408",
           "referenceEn": "Sahih Muslim 408"
         },
         {
           "dhikr": "sayyid_al_istighfar",
-          "count": 1,
+          "count": 10,
           "virtue": "ومَن قالها مِنَ النَّهارِ موقِنًا بها، فماتَ مِن يَومِه قَبلَ أن يُمسيَ، فهو مِن أهلِ الجَنَّةِ، ومَن قالها مِنَ اللَّيلِ وهو موقِنٌ بها، فماتَ قَبلَ أن يُصبِحَ، فهو مِن أهلِ الجَنَّةِ.",
           "reference": "البخاري 6306",
           "referenceEn": "Sahih al-Bukhari 6306"
         },
         {
           "dhikr": "astaghfirullah_al_hayy_al_qayyum",
-          "count": 3,
+          "count": 10,
           "virtue": "غُفِرَ له وإن كان فر من الزحف",
           "reference": "صحيح الترغيب 1623",
           "referenceEn": "Sunan Abi Dawud 1517"
