@@ -72,6 +72,27 @@ object PlaceNamePolicy {
     }
 
     /**
+     * The place to save immediately when a fix arrives at ([latitude], [longitude]), before any
+     * reverse-geocoding lookup finishes. Keeps a nearby saved name (within [SAME_AREA_RADIUS_METERS])
+     * and falls back to [networkCountryCode] or the last known country — identical to [resolve] on a
+     * pending lookup, without waiting for the network.
+     */
+    fun immediate(
+        stored: StoredPlace?,
+        latitude: Double,
+        longitude: Double,
+        languageTag: String,
+        networkCountryCode: String?
+    ): StoredPlace = resolve(
+        stored = stored,
+        latitude = latitude,
+        longitude = longitude,
+        languageTag = languageTag,
+        lookup = PlaceLookup.Unavailable(PlaceLookup.Reason.TIMEOUT),
+        networkCountryCode = networkCountryCode
+    )
+
+    /**
      * The place to save with the fix at ([latitude], [longitude]) after [lookup], which was made in
      * [languageTag].
      */
