@@ -334,19 +334,87 @@
       ]
     },
     {
-      "id": "al_ikhlas_wal_muawwidhatayn",
-      "title": "سورة الإخلاص والمعوذتين",
-      "text": "سورة الإخلاص و المعوذتين",
-      "translation": "Say, \"He is Allāh, [who is] One, Allāh, the Eternal Refuge. He neither begets nor is born, Nor is there to Him any equivalent.\"\n\nSay, \"I seek refuge in the Lord of daybreak From the evil of that which He created And from the evil of darkness when it settles And from the evil of the blowers in knots And from the evil of an envier when he envies.\"\n\nSay, \"I seek refuge in the Lord of mankind, The Sovereign of mankind, The God of mankind, From the evil of the retreating whisperer - Who whispers [evil] into the breasts of mankind - From among the jinn and mankind\".",
+      "id": "surah_al_ikhlas",
+      "title": "سورة الإخلاص",
+      "text": "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ\n﴿ قُلۡ هُوَ ٱللَّهُ أَحَدٌ ۝ ٱللَّهُ ٱلصَّمَدُ ۝ لَمۡ يَلِدۡ وَلَمۡ يُولَدۡ ۝ وَلَمۡ يَكُن لَّهُۥ كُفُوًا أَحَدُۢ ﴾",
+      "translation": "Say, \"He is Allāh, [who is] One, Allāh, the Eternal Refuge. He neither begets nor is born, Nor is there to Him any equivalent.\"",
       "translationFrom": [
         {
           "name": "Quran 112",
           "link": "https://quran.com/112"
+        }
+      ],
+      "hadiths": [
+        {
+          "text": "خرجنا في ليلةِ مَطَرٍ وظُلْمَةٍ شديدةٍ نطلبُ رسولَ اللهِ صلى الله عليه وسلم لِيُصليَ لنا ، فأدركناه ، فقال : أصليتم ؟ فلم أقلْ شيئًا ، فقال : قلْ . فلم أقلْ شيئًا ، ثم قال : قلْ. فلم أقلْ شيئًا ، ثم قال : قلْ : فقلتُ : يا رسولَ اللهِ، ما أقولُ ؟ قال : قل هو الله أحد والمُعَوِّذَتين حينَ تُمسي وحينَ تُصبحُ ثلاثَ مراتٍ تُكفيك مِن كلِّ شيءٍ.",
+          "narrator": "عبدالله بن خبيب",
+          "source": "صحيح أبي داود 5082",
+          "grade": "حسن",
+          "sourceEn": "Sunan Abi Dawud 5082",
+          "link": "https://sunnah.com/abudawud:5082"
         },
+        {
+          "text": "عن عُقبةَ بنِ عامرٍ، قالَ: أمرَني رسولُ اللَّهِ صلَّى اللَّهُ علَيهِ وسلَّمَ أن أقرأَ بالمعوِّذاتِ دُبُرَ كلِّ صلاةٍ",
+          "narrator": "عقبة بن عامر",
+          "source": "صحيح أبي داود 1523",
+          "grade": "صحيح",
+          "sourceEn": "Sunan Abi Dawud 1523",
+          "link": "https://sunnah.com/abudawud:1523"
+        },
+        {
+          "text": "أنَّ النَّبيَّ صلَّى اللهُ عليه وسلَّم كان إذا أوى إلى فِراشِه كُلَّ لَيلةٍ جَمَع كَفَّيه، ثُمَّ نَفَثَ فيهما، فقَرَأ فيهما: {قُل هو اللهُ أحَدٌ}، و{قُل أعوذُ بِرَبِّ الفَلَقِ}، و{قُل أعوذُ بِرَبِّ النَّاسِ}، ثُمَّ يَمسَحُ بهما ما استَطاعَ مِن جَسَدِه، يَبدَأُ بهما على رَأسِه ووَجهِه وما أقبَلَ مِن جَسَدِه، يَفعَلُ ذلك ثَلاثَ مَرَّاتٍ.",
+          "narrator": "عائشة أم المؤمنين",
+          "source": "صحيح البخاري 5017",
+          "grade": "[صحيح]",
+          "sourceEn": "Sahih al-Bukhari 5017",
+          "link": "https://sunnah.com/bukhari:5017"
+        }
+      ]
+    },
+    {
+      "id": "surah_al_falaq",
+      "title": "سورة الفلق",
+      "text": "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ\n﴿ قُلۡ أَعُوذُ بِرَبِّ ٱلۡفَلَقِ ۝ مِن شَرِّ مَا خَلَقَ ۝ وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ ۝ وَمِن شَرِّ ٱلنَّفَّٰثَٰتِ فِي ٱلۡعُقَدِ ۝ وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ ﴾",
+      "translation": "Say, \"I seek refuge in the Lord of daybreak From the evil of that which He created And from the evil of darkness when it settles And from the evil of the blowers in knots And from the evil of an envier when he envies.\"",
+      "translationFrom": [
         {
           "name": "Quran 113",
           "link": "https://quran.com/113"
+        }
+      ],
+      "hadiths": [
+        {
+          "text": "خرجنا في ليلةِ مَطَرٍ وظُلْمَةٍ شديدةٍ نطلبُ رسولَ اللهِ صلى الله عليه وسلم لِيُصليَ لنا ، فأدركناه ، فقال : أصليتم ؟ فلم أقلْ شيئًا ، فقال : قلْ . فلم أقلْ شيئًا ، ثم قال : قلْ. فلم أقلْ شيئًا ، ثم قال : قلْ : فقلتُ : يا رسولَ اللهِ، ما أقولُ ؟ قال : قل هو الله أحد والمُعَوِّذَتين حينَ تُمسي وحينَ تُصبحُ ثلاثَ مراتٍ تُكفيك مِن كلِّ شيءٍ.",
+          "narrator": "عبدالله بن خبيب",
+          "source": "صحيح أبي داود 5082",
+          "grade": "حسن",
+          "sourceEn": "Sunan Abi Dawud 5082",
+          "link": "https://sunnah.com/abudawud:5082"
         },
+        {
+          "text": "عن عُقبةَ بنِ عامرٍ، قالَ: أمرَني رسولُ اللَّهِ صلَّى اللَّهُ علَيهِ وسلَّمَ أن أقرأَ بالمعوِّذاتِ دُبُرَ كلِّ صلاةٍ",
+          "narrator": "عقبة بن عامر",
+          "source": "صحيح أبي داود 1523",
+          "grade": "صحيح",
+          "sourceEn": "Sunan Abi Dawud 1523",
+          "link": "https://sunnah.com/abudawud:1523"
+        },
+        {
+          "text": "أنَّ النَّبيَّ صلَّى اللهُ عليه وسلَّم كان إذا أوى إلى فِراشِه كُلَّ لَيلةٍ جَمَع كَفَّيه، ثُمَّ نَفَثَ فيهما، فقَرَأ فيهما: {قُل هو اللهُ أحَدٌ}، و{قُل أعوذُ بِرَبِّ الفَلَقِ}، و{قُل أعوذُ بِرَبِّ النَّاسِ}، ثُمَّ يَمسَحُ بهما ما استَطاعَ مِن جَسَدِه، يَبدَأُ بهما على رَأسِه ووَجهِه وما أقبَلَ مِن جَسَدِه، يَفعَلُ ذلك ثَلاثَ مَرَّاتٍ.",
+          "narrator": "عائشة أم المؤمنين",
+          "source": "صحيح البخاري 5017",
+          "grade": "[صحيح]",
+          "sourceEn": "Sahih al-Bukhari 5017",
+          "link": "https://sunnah.com/bukhari:5017"
+        }
+      ]
+    },
+    {
+      "id": "surah_an_nas",
+      "title": "سورة الناس",
+      "text": "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ\n﴿ قُلۡ أَعُوذُ بِرَبِّ ٱلنَّاسِ ۝ مَلِكِ ٱلنَّاسِ ۝ إِلَٰهِ ٱلنَّاسِ ۝ مِن شَرِّ ٱلۡوَسۡوَاسِ ٱلۡخَنَّاسِ ۝ ٱلَّذِي يُوَسۡوِسُ فِي صُدُورِ ٱلنَّاسِ ۝ مِنَ ٱلۡجِنَّةِ وَٱلنَّاسِ ﴾",
+      "translation": "Say, \"I seek refuge in the Lord of mankind, The Sovereign of mankind, The God of mankind, From the evil of the retreating whisperer - Who whispers [evil] into the breasts of mankind - From among the jinn and mankind\".",
+      "translationFrom": [
         {
           "name": "Quran 114",
           "link": "https://quran.com/114"
@@ -2736,7 +2804,23 @@
       ],
       "items": [
         {
-          "dhikr": "al_ikhlas_wal_muawwidhatayn",
+          "dhikr": "surah_al_ikhlas",
+          "count": 3,
+          "section": "other",
+          "virtue": "تكفيك من كل شيء",
+          "reference": "صحيح أبي داود 5082",
+          "referenceEn": "Sunan Abi Dawud 5082"
+        },
+        {
+          "dhikr": "surah_al_falaq",
+          "count": 3,
+          "section": "other",
+          "virtue": "تكفيك من كل شيء",
+          "reference": "صحيح أبي داود 5082",
+          "referenceEn": "Sunan Abi Dawud 5082"
+        },
+        {
+          "dhikr": "surah_an_nas",
           "count": 3,
           "section": "other",
           "virtue": "تكفيك من كل شيء",
@@ -2947,7 +3031,23 @@
       ],
       "items": [
         {
-          "dhikr": "al_ikhlas_wal_muawwidhatayn",
+          "dhikr": "surah_al_ikhlas",
+          "count": 3,
+          "section": "other",
+          "virtue": "تكفيك من كل شيء",
+          "reference": "صحيح أبي داود 5082",
+          "referenceEn": "Sunan Abi Dawud 5082"
+        },
+        {
+          "dhikr": "surah_al_falaq",
+          "count": 3,
+          "section": "other",
+          "virtue": "تكفيك من كل شيء",
+          "reference": "صحيح أبي داود 5082",
+          "referenceEn": "Sunan Abi Dawud 5082"
+        },
+        {
+          "dhikr": "surah_an_nas",
           "count": 3,
           "section": "other",
           "virtue": "تكفيك من كل شيء",
@@ -3201,7 +3301,19 @@
           ]
         },
         {
-          "dhikr": "al_ikhlas_wal_muawwidhatayn",
+          "dhikr": "surah_al_ikhlas",
+          "count": 1,
+          "reference": "صحيح أبي داود 1523",
+          "referenceEn": "Sunan Abi Dawud 1523"
+        },
+        {
+          "dhikr": "surah_al_falaq",
+          "count": 1,
+          "reference": "صحيح أبي داود 1523",
+          "referenceEn": "Sunan Abi Dawud 1523"
+        },
+        {
+          "dhikr": "surah_an_nas",
           "count": 1,
           "reference": "صحيح أبي داود 1523",
           "referenceEn": "Sunan Abi Dawud 1523"
@@ -3283,7 +3395,19 @@
           "referenceEn": "Sahih al-Bukhari 5362"
         },
         {
-          "dhikr": "al_ikhlas_wal_muawwidhatayn",
+          "dhikr": "surah_al_ikhlas",
+          "count": 3,
+          "reference": "صحيح البخاري 5017",
+          "referenceEn": "Sahih al-Bukhari 5017"
+        },
+        {
+          "dhikr": "surah_al_falaq",
+          "count": 3,
+          "reference": "صحيح البخاري 5017",
+          "referenceEn": "Sahih al-Bukhari 5017"
+        },
+        {
+          "dhikr": "surah_an_nas",
           "count": 3,
           "reference": "صحيح البخاري 5017",
           "referenceEn": "Sahih al-Bukhari 5017"
