@@ -39,13 +39,25 @@ internal object DayChangeCheck {
 
 /**
  * When the home screen must load prayer times again because the saved place changed: the first
- * place, a switch between automatic and a chosen city, another chosen city, or an automatic move
- * far enough to matter ([LocationIdentity.needsRestart]), whoever saved it (city search, "Use my
- * location", the background work). An automatic place saved while the screen's own load is
- * running is that load's own position: its result is on the way, so it doesn't count.
+ * place, a switch between automatic and a chosen city, another chosen city, an automatic move
+ * far enough to matter ([LocationIdentity.needsRestart]), or the country code arriving/changing
+ * for the saved place (which can change the automatic calculation method), whoever saved it (city
+ * search, "Use my location", async place-name lookup, the background work). An automatic place
+ * saved while the screen's own load is running is that load's own position: its result is on the
+ * way, so it doesn't count.
  */
 internal object PlaceChange {
-    fun needsReload(previous: LocationIdentity?, current: LocationIdentity?, loadRunning: Boolean): Boolean =
-        LocationIdentity.needsRestart(previous, current) &&
-            !(loadRunning && current?.mode == LocationMode.AUTOMATIC)
+    fun needsReload(
+        previous: LocationIdentity?,
+        current: LocationIdentity?,
+        loadRunning: Boolean,
+        previousCountryCode: String? = null,
+        currentCountryCode: String? = null
+    ): Boolean {
+        if (current == null) return false
+        val identityChanged = LocationIdentity.needsRestart(previous, current) &&
+            !(loadRunning && current.mode == LocationMode.AUTOMATIC)
+        val countryChanged = previous != null && previousCountryCode != currentCountryCode
+        return identityChanged || countryChanged
+    }
 }

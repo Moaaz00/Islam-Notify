@@ -94,6 +94,38 @@ class HomeRefreshRulesTest {
         assertFalse(PlaceChange.needsReload(cairo, null, loadRunning = false))
     }
 
+    @Test
+    fun `country code arriving or changing for the same place reloads times`() {
+        val cairo = LocationIdentity(LocationMode.AUTOMATIC, 30.04, 31.24)
+        assertTrue(
+            PlaceChange.needsReload(
+                previous = cairo,
+                current = cairo,
+                loadRunning = false,
+                previousCountryCode = null,
+                currentCountryCode = "EG"
+            )
+        )
+        assertTrue(
+            PlaceChange.needsReload(
+                previous = cairo,
+                current = cairo,
+                loadRunning = false,
+                previousCountryCode = "EG",
+                currentCountryCode = "SA"
+            )
+        )
+        assertFalse(
+            PlaceChange.needsReload(
+                previous = cairo,
+                current = cairo,
+                loadRunning = false,
+                previousCountryCode = "EG",
+                currentCountryCode = "EG"
+            )
+        )
+    }
+
     private companion object {
         val CAIRO: ZoneId = ZoneId.of("Africa/Cairo")
     }

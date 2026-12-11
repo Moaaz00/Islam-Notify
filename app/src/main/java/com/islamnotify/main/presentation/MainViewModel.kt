@@ -213,22 +213,21 @@ class MainViewModel @Inject constructor(
     }
 
     fun refreshData() {
-
+        if (_isRefreshing.value) return
         viewModelScope.launch {
             _isRefreshing.value = true
+            try {
+                fetchPrayerData()
+                refreshHijriDate()
 
-            fetchPrayerData()
-
-            refreshHijriDate()
-
-            // Only reschedule when notifications are already on; startNotificationWork()
-            // would otherwise re-enable the (disabled) notification toggle.
-            if (notificationWork.isEnabled().first()) {
-                startNotificationWork()
+                // Only reschedule when notifications are already on; startNotificationWork()
+                // would otherwise re-enable the (disabled) notification toggle.
+                if (notificationWork.isEnabled().first()) {
+                    startNotificationWork()
+                }
+            } finally {
+                _isRefreshing.value = false
             }
-
-            delay(700)
-            _isRefreshing.value = false
         }
     }
 
@@ -300,9 +299,18 @@ class MainViewModel @Inject constructor(
     private fun reloadWhenPlaceChanges() {
         viewModelScope.launch {
             var previous = savedLocation.value?.let(LocationIdentity::of)
+            var previousCountryCode = savedLocation.value?.countryCode
             savedLocation.collect { saved ->
                 val current = saved?.let(LocationIdentity::of)
-                if (PlaceChange.needsReload(previous, current, loadRunning = loadJob?.isActive == true)) {
+                val currentCountryCode = saved?.countryCode
+                if (PlaceChange.needsReload(
+                        previous = previous,
+                        current = current,
+                        loadRunning = loadJob?.isActive == true,
+                        previousCountryCode = previousCountryCode,
+                        currentCountryCode = currentCountryCode
+                    )
+                ) {
                     // A load still running was for the old place: its result must not win.
                     loadJob?.cancel()
                     if (HomeHeaderStates.hasTimes(_uiState.value)) {
@@ -312,6 +320,7 @@ class MainViewModel @Inject constructor(
                     }
                 }
                 previous = current
+                previousCountryCode = currentCountryCode
             }
         }
     }
