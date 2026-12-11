@@ -12,6 +12,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import com.islamnotify.R
+import com.islamnotify.alarm.domain.AlarmKind
 import com.islamnotify.alarm.domain.PrayerAlarm
 import com.islamnotify.alarm.presentation.AlarmRingingActivity
 import com.islamnotify.alarm.presentation.AlarmText
@@ -112,27 +113,55 @@ class AlarmNotifications @Inject constructor(
         return ringingBuilder(
             title = ctx.getString(R.string.alarm_default_title),
             text = null,
+            subText = null,
             fullScreen = true,
             onlyAlertOnce = false
         )
             .addAction(0, ctx.getString(R.string.alarm_stop), serviceAction(AlarmRingingService.ACTION_STOP))
             .build()
+            .apply { flags = flags or Notification.FLAG_INSISTENT }
     }
 
     fun ringing(state: AlarmRingingSession.State, onlyAlertOnce: Boolean = true): Notification {
         val ctx = localized()
         val now = ZonedDateTime.now()
-        val title = ctx.getString(
-            R.string.alarm_ringing_title,
-            AlarmText.ringTitle(ctx, state.alarms),
-            AlarmText.time(ctx, ZonedDateTime.ofInstant(Instant.ofEpochMilli(state.startedAt), ZoneId.systemDefault()))
+        val timeText = AlarmText.time(
+            ctx,
+            ZonedDateTime.ofInstant(Instant.ofEpochMilli(state.startedAt), ZoneId.systemDefault())
         )
-        val text = when {
-            state.inCall -> ctx.getString(R.string.alarm_in_call_text)
-            state.info != null -> AlarmText.infoLine(ctx, state.info, now)
-            else -> state.alarms.firstOrNull()?.let { AlarmText.rule(ctx, it) }
+        // Fixed-time alarms highlight the clock time as the primary line and show "Fixed time"
+        // (with any custom name) in the secondary top header; prayer alarms keep their existing layout.
+        val fixedOnly = state.alarms.isNotEmpty() && state.alarms.all { it.kind == AlarmKind.FIXED }
+        val title: String
+        val text: String?
+        val subText: String?
+        if (fixedOnly) {
+            val customName = state.alarms.mapNotNull { it.name.takeIf(String::isNotBlank) }
+                .distinct()
+                .joinToString(" · ")
+                .takeIf { it.isNotBlank() }
+            val fixedLabel = ctx.getString(R.string.alarm_fixed_time)
+            subText = if (customName != null) "$customName · $fixedLabel" else fixedLabel
+            title = timeText
+            text = when {
+                state.inCall -> ctx.getString(R.string.alarm_in_call_text)
+                state.info != null -> AlarmText.infoLine(ctx, state.info, now)
+                else -> null
+            }
+        } else {
+            subText = null
+            title = ctx.getString(
+                R.string.alarm_ringing_title,
+                AlarmText.ringTitle(ctx, state.alarms),
+                timeText
+            )
+            text = when {
+                state.inCall -> ctx.getString(R.string.alarm_in_call_text)
+                state.info != null -> AlarmText.infoLine(ctx, state.info, now)
+                else -> state.alarms.firstOrNull()?.let { AlarmText.rule(ctx, it) }
+            }
         }
-        val builder = ringingBuilder(title, text, fullScreen = true, onlyAlertOnce = onlyAlertOnce)
+        val builder = ringingBuilder(title, text, subText, fullScreen = true, onlyAlertOnce = onlyAlertOnce)
         if (state.canSnooze) {
             builder.addAction(
                 0,
@@ -141,12 +170,13 @@ class AlarmNotifications @Inject constructor(
             )
         }
         builder.addAction(0, ctx.getString(R.string.alarm_stop), serviceAction(AlarmRingingService.ACTION_STOP))
-        return builder.build()
+        return builder.build().apply { flags = flags or Notification.FLAG_INSISTENT }
     }
 
     private fun ringingBuilder(
         title: String,
         text: String?,
+        subText: String?,
         fullScreen: Boolean,
         onlyAlertOnce: Boolean
     ): NotificationCompat.Builder {
@@ -156,6 +186,7 @@ class AlarmNotifications @Inject constructor(
             .setColor(ContextCompat.getColor(context, R.color.light_green))
             .setContentTitle(title)
             .setContentText(text)
+            .setSubText(subText)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -163,9 +194,14 @@ class AlarmNotifications @Inject constructor(
             .setOngoing(true)
             .setAutoCancel(false)
             .setOnlyAlertOnce(onlyAlertOnce)
-            // No setSilent() and no group: either makes Android treat it as a silent group child,
-            // which suppresses the heads-up and the full-screen intent. The channel is already
-            // silent and without vibration (the service plays the sound and vibrates itself).
+            // Sole member of its own group with GROUP_ALERT_ALL: stops Android's auto-bundling
+            // (ranker_group) from collapsing the ringing alarm with prayer/athkar notifications
+            // while still letting the alarm alert and pop up as a heads-up / full-screen intent.
+            .setGroup(GROUP_RINGING)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_ALL)
+            // Android 14+ lets users swipe ongoing notifications away: re-post while still ringing
+            // so Snooze/Stop stay reachable in the shade until acted on.
+            .setDeleteIntent(serviceAction(AlarmRingingService.ACTION_REPOST_NOTIFICATION))
             .setContentIntent(screen)
         if (fullScreen) builder.setFullScreenIntent(screen, true)
         return builder
@@ -283,4 +319,5 @@ class AlarmNotifications @Inject constructor(
     }
 
     private val GROUP_ALARMS = "com.islamnotify.group.ALARMS"
+    private val GROUP_RINGING = "com.islamnotify.group.ALARM_RINGING"
 }
