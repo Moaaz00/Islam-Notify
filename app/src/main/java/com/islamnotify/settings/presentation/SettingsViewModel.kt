@@ -27,6 +27,7 @@ import com.islamnotify.sounds.domain.SoundsWork
 import com.islamnotify.ui.theme.AppThemeTypes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -140,6 +141,8 @@ class SettingsViewModel @Inject constructor(
                             )
                         }
                     }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("SettingsViewModel", "Prayer config observation failed", e)
                 crashReporter.recordNonFatal(e)
