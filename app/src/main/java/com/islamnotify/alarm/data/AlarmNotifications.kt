@@ -194,9 +194,8 @@ class AlarmNotifications @Inject constructor(
             .setOngoing(true)
             .setAutoCancel(false)
             .setOnlyAlertOnce(onlyAlertOnce)
-            // Sole member of its own group with GROUP_ALERT_ALL: stops Android's auto-bundling
-            // (ranker_group) from collapsing the ringing alarm with prayer/athkar notifications
-            // while still letting the alarm alert and pop up as a heads-up / full-screen intent.
+            // Request a separate group for the ringing alarm. Android controls its final
+            // placement in the shade, including automatic regrouping on newer versions.
             .setGroup(GROUP_RINGING)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_ALL)
             // Android 14+ lets users swipe ongoing notifications away: re-post while still ringing

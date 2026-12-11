@@ -148,7 +148,8 @@ class AlarmRingingService : Service() {
             ACTION_STOP -> scope.launch { mutex.withLock { endRing(Outcome.STOP) } }
             ACTION_REPOST_NOTIFICATION -> scope.launch {
                 mutex.withLock {
-                    val state = session.state.value?.takeIf { !it.ending } ?: return@withLock
+                    val state = session.state.value ?: return@withLock stopIfIdle()
+                    if (state.ending) return@withLock
                     val notification = notifications.ringing(state, onlyAlertOnce = true)
                     if (!enterForeground(notification)) notifications.updateRinging(notification)
                 }
