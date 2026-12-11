@@ -10,6 +10,20 @@ import org.junit.Test
 class SoundAlarmPlanTest {
 
     @Test
+    fun `adjusting a trigger into the past removes its old registration`() {
+        assertEquals(SoundAlarmUpdate.REGISTER, soundAlarmUpdate(triggerAt = 101, now = 100, prayerTimesChanged = true))
+        assertEquals(SoundAlarmUpdate.CANCEL, soundAlarmUpdate(triggerAt = 99, now = 100, prayerTimesChanged = true))
+        assertEquals(SoundAlarmUpdate.CANCEL, soundAlarmUpdate(triggerAt = 100, now = 100, prayerTimesChanged = true))
+    }
+
+    @Test
+    fun `ordinary rebuilds allow an already due sound to finish delivery`() {
+        assertEquals(SoundAlarmUpdate.KEEP, soundAlarmUpdate(triggerAt = 99, now = 100, prayerTimesChanged = false))
+        assertEquals(SoundAlarmUpdate.REGISTER, soundAlarmUpdate(triggerAt = 101, now = 100, prayerTimesChanged = false))
+    }
+
+
+    @Test
     fun `each state needs its own alarm, silent needs none`() {
         assertEquals(SoundAlarmAction.AZAN, SoundStates.AZAN.alarmAction())
         assertEquals(SoundAlarmAction.IQAMA, SoundStates.IQAMA.alarmAction())

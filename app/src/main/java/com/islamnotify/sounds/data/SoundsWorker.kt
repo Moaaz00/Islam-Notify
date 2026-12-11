@@ -19,7 +19,8 @@ import com.islamnotify.prayer_times.domain.LocationPrayerResult
 import com.islamnotify.prayer_times.domain.PrayerDataUseCase
 import com.islamnotify.prayer_times.domain.model.PrayerEntities
 import com.islamnotify.prayer_times.domain.model.PrayerTypes
-import com.islamnotify.sounds.domain.SoundAlarmAction
+import com.islamnotify.sounds.domain.SoundAlarmUpdate
+import com.islamnotify.sounds.domain.soundAlarmUpdate
 import com.islamnotify.sounds.domain.SoundStates
 import com.islamnotify.sounds.domain.SoundsConfig
 import com.islamnotify.sounds.domain.staleAlarmActions
@@ -47,6 +48,7 @@ class SoundsWorker @AssistedInject constructor(
 
     companion object {
         const val TAG = "SoundsFlow"
+        const val PRAYER_TIMES_CHANGED = "prayer_times_changed"
     }
 
     override suspend fun doWork(): Result {
@@ -205,16 +207,14 @@ class SoundsWorker @AssistedInject constructor(
     private fun removeStaleSoundAlarms(soundsConfig: SoundsConfig) {
         PrayerTypes.entries.forEach { prayerType ->
             soundsConfig.stateFor(prayerType)?.staleAlarmActions()?.forEach { stale ->
-                cancelSoundAlarm(stale, prayerType)
+                cancelSoundAlarm(SoundAlarmIntents.intentAction(stale), prayerType)
             }
         }
     }
 
-    private fun cancelSoundAlarm(action: SoundAlarmAction, prayerType: PrayerTypes) {
+    private fun cancelSoundAlarm(action: String, prayerType: PrayerTypes) {
         // Same request code and action as sendSoundAlarm: that is what identifies the alarm.
-        val intent = Intent(context, AlarmReceiver::class.java).apply {
-            setAction(SoundAlarmIntents.intentAction(action))
-        }
+        val intent = Intent(context, AlarmReceiver::class.java).setAction(action)
         PendingIntent.getBroadcast(
             context,
             prayerType.name.hashCode(),
@@ -223,7 +223,7 @@ class SoundsWorker @AssistedInject constructor(
         )?.let {
             alarmManager.cancel(it)
             it.cancel()
-            deliveryLog.cancelled(DeliveryKey.sound(SoundAlarmIntents.intentAction(action), prayerType.name))
+            deliveryLog.cancelled(DeliveryKey.sound(action, prayerType.name))
         }
     }
 
@@ -234,9 +234,11 @@ class SoundsWorker @AssistedInject constructor(
         prayerType: PrayerTypes
     ) {
 
-        if (millis <= System.currentTimeMillis()) {
-            Log.d(TAG, "sendSoundAlarm: the time for ${prayerType.name} has passed")
-            return
+        val timingChange = inputData.getBoolean(PRAYER_TIMES_CHANGED, false)
+        when (soundAlarmUpdate(millis, System.currentTimeMillis(), timingChange)) {
+            SoundAlarmUpdate.CANCEL -> return cancelSoundAlarm(action, prayerType)
+            SoundAlarmUpdate.KEEP -> return
+            SoundAlarmUpdate.REGISTER -> Unit
         }
 
         val intent = Intent(context, AlarmReceiver::class.java).apply {

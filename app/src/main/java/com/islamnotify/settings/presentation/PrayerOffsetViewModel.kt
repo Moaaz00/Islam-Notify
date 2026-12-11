@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.islamnotify.notification.domain.NotificationWork
 import com.islamnotify.prayer_times.domain.PrayerDataUseCase
 import com.islamnotify.prayer_times.domain.model.PrayerConfig
+import com.islamnotify.sounds.domain.SoundsWork
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,7 +18,8 @@ import javax.inject.Inject
 @HiltViewModel
 class PrayerOffsetViewModel @Inject constructor(
     private val prayerDataUseCase: PrayerDataUseCase,
-    private val notificationWork: NotificationWork
+    private val notificationWork: NotificationWork,
+    private val soundsWork: SoundsWork
 ) : ViewModel() {
 
     private val _config = MutableStateFlow(PrayerConfig())
@@ -33,6 +35,7 @@ class PrayerOffsetViewModel @Inject constructor(
         _config.update { transform(it) }
         viewModelScope.launch {
             prayerDataUseCase.savePrayerConfig { transform(it) }
+            soundsWork.onPrayerTimesChanged()
             // Only reschedule when notifications are already on; startWork() would
             // otherwise re-enable the (disabled) notification toggle.
             if (notificationWork.isEnabled().first()) {

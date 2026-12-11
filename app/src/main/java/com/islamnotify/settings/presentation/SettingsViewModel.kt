@@ -253,6 +253,7 @@ class SettingsViewModel @Inject constructor(
             prayerDataUseCase.savePrayerConfig {
                 it.copy(manualCalculationMethod = method)
             }
+            soundsWork.onPrayerTimesChanged()
             // Only reschedule when notifications are already on; startWork() would
             // otherwise re-enable the (disabled) notification toggle.
             if (_uiState.value.isNotificationEnabled) {
@@ -309,6 +310,7 @@ class SettingsViewModel @Inject constructor(
             prayerDataUseCase.savePrayerConfig {
                 it.copy(isAutoCalculationMethodEnabled = enabled)
             }
+            soundsWork.onPrayerTimesChanged()
             // Switching auto/manual changes the active calculation method and thus the
             // prayer times, so the pending alarms must be rescheduled — but only when
             // notifications are already on (startWork() would otherwise re-enable them).

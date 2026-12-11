@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.Flow
 
 interface SoundsWork {
     fun startScheduling()
+    /** Rebuilds enabled sounds after a saved method, DST or minute adjustment changes. */
+    suspend fun onPrayerTimesChanged()
     fun cancel()
     fun getSoundsConfig(): Flow<SoundsConfig>
     suspend fun saveConfig(transform: (SoundsConfig) -> SoundsConfig)

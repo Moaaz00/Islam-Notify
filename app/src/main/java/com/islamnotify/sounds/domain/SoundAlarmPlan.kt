@@ -5,6 +5,15 @@ import com.islamnotify.prayer_times.domain.model.PrayerTypes
 /** The kinds of sound alarm a prayer can have; each is a separate alarm. */
 enum class SoundAlarmAction { AZAN, IQAMA, NOTIFY }
 
+/** A timing edit can move a still-pending alarm into the past. Other rebuilds leave late deliveries alone. */
+internal enum class SoundAlarmUpdate { REGISTER, CANCEL, KEEP }
+
+internal fun soundAlarmUpdate(triggerAt: Long, now: Long, prayerTimesChanged: Boolean): SoundAlarmUpdate = when {
+    triggerAt > now -> SoundAlarmUpdate.REGISTER
+    prayerTimesChanged -> SoundAlarmUpdate.CANCEL
+    else -> SoundAlarmUpdate.KEEP
+}
+
 /** The alarm a prayer in this state needs; null when it is silent. */
 fun SoundStates.alarmAction(): SoundAlarmAction? = when (this) {
     SoundStates.AZAN -> SoundAlarmAction.AZAN

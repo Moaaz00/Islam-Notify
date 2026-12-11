@@ -24,6 +24,7 @@ class SoundSwitchesTest {
             calls += "save"
         }
 
+        override suspend fun onPrayerTimesChanged() = error("not used")
         override fun cancel() = error("not used")
         override fun getSoundsConfig(): Flow<SoundsConfig> = config
         override suspend fun toggleSoundState(prayerType: PrayerTypes): SoundStates? = error("not used")

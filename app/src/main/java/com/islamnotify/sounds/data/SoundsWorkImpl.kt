@@ -15,6 +15,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.await
+import androidx.work.workDataOf
 import com.islamnotify.android.AlarmReceiver
 import com.islamnotify.common.domain.CrashReporter
 import com.islamnotify.prayer_times.domain.model.PrayerTypes
@@ -23,6 +24,7 @@ import com.islamnotify.sounds.domain.SoundStates
 import com.islamnotify.sounds.domain.SoundsConfig
 import com.islamnotify.sounds.domain.SoundsWork
 import com.islamnotify.sounds.utils.SoundsUtils
+import com.islamnotify.warnings.domain.AlertFeatures
 import com.islamnotify.warnings.domain.DeliveryLog
 import com.islamnotify.warnings.domain.DeliverySource
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -46,6 +48,7 @@ class SoundsWorkImpl @Inject constructor(
         const val WORK_REQUEST_TAG = "SOUNDS_ONE_TIME_WORK_REQUEST_TAG"
         const val TAG = "SoundsFlow"
         const val RESCHEDULE_WORK_NAME = "SOUNDS_RESCHEDULE_AFTER_CHANGE"
+        const val PRAYER_TIMING_WORK_NAME = "SOUNDS_RESCHEDULE_AFTER_TIMING_CHANGE"
         const val RESCHEDULE_DELAY_MS = 1_000L
     }
 
@@ -61,6 +64,12 @@ class SoundsWorkImpl @Inject constructor(
         Log.d(TAG, "startWork: worker is requested")
     }
 
+    override suspend fun onPrayerTimesChanged() {
+        if (AlertFeatures.prayerSoundsOn(getSoundsConfig().first())) {
+            rescheduleAfterChange(prayerTimesChanged = true)
+        }
+    }
+
     override fun cancel() {
         try {
             val workManager = WorkManager.getInstance(context)
@@ -69,6 +78,7 @@ class SoundsWorkImpl @Inject constructor(
             workManager.cancelUniqueWork(WORK_REQUEST_TAG)
             workManager.cancelUniqueWork(SoundsUtils.MIDNIGHT_WORK_REQUEST_TAG)
             workManager.cancelUniqueWork(RESCHEDULE_WORK_NAME)
+            workManager.cancelUniqueWork(PRAYER_TIMING_WORK_NAME)
             Log.d(TAG, "cancel: WorkManager tasks cancelled")
 
             // 2. Cancel Midnight AlarmManager Request
@@ -149,13 +159,16 @@ class SoundsWorkImpl @Inject constructor(
      * No cancel-all is needed: [SoundsWorker] removes the alarms that no longer match the saved
      * states. Its own unique name, so the undelayed [startScheduling] can't replace it.
      */
-    private suspend fun rescheduleAfterChange() {
+    private suspend fun rescheduleAfterChange(prayerTimesChanged: Boolean = false) {
         val request = OneTimeWorkRequestBuilder<SoundsWorker>()
+            .setInputData(workDataOf(SoundsWorker.PRAYER_TIMES_CHANGED to prayerTimesChanged))
             .setInitialDelay(RESCHEDULE_DELAY_MS, TimeUnit.MILLISECONDS)
             .build()
         try {
+            // A sound-button tap must not replace a timing rebuild that needs to remove old triggers.
+            val workName = if (prayerTimesChanged) PRAYER_TIMING_WORK_NAME else RESCHEDULE_WORK_NAME
             WorkManager.getInstance(context)
-                .enqueueUniqueWork(RESCHEDULE_WORK_NAME, ExistingWorkPolicy.REPLACE, request)
+                .enqueueUniqueWork(workName, ExistingWorkPolicy.REPLACE, request)
                 .await()
         } catch (e: CancellationException) {
             throw e
