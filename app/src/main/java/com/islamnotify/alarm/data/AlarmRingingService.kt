@@ -146,6 +146,13 @@ class AlarmRingingService : Service() {
             }
             ACTION_SNOOZE -> scope.launch { mutex.withLock { endRing(Outcome.SNOOZE) } }
             ACTION_STOP -> scope.launch { mutex.withLock { endRing(Outcome.STOP) } }
+            ACTION_REPOST_NOTIFICATION -> scope.launch {
+                mutex.withLock {
+                    val state = session.state.value?.takeIf { !it.ending } ?: return@withLock
+                    val notification = notifications.ringing(state, onlyAlertOnce = true)
+                    if (!enterForeground(notification)) notifications.updateRinging(notification)
+                }
+            }
             else -> stopIfIdle()
         }
         // Not sticky: if the system kills the ring, the saved "ringing since" is reported as
@@ -488,6 +495,7 @@ class AlarmRingingService : Service() {
         const val ACTION_START = "com.islamnotify.alarm.action.START_RING"
         const val ACTION_SNOOZE = "com.islamnotify.alarm.action.SNOOZE"
         const val ACTION_STOP = "com.islamnotify.alarm.action.STOP"
+        const val ACTION_REPOST_NOTIFICATION = "com.islamnotify.alarm.action.REPOST_NOTIFICATION"
         private const val TAG = "AlarmFlow"
         private const val WAKE_LOCK_TAG = "IslamNotify:AlarmRing"
         private const val REFRESH_MS = 30_000L

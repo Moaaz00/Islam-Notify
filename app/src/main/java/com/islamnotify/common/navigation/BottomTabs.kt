@@ -71,11 +71,11 @@ enum class BottomTab(
     }
 }
 
-/** The bar itself. Shown by NavigationRoot only while a tab's root screen is on top. */
+/** The bar itself. Shown by NavigationRoot only while the tab pager root is on top. */
 @Composable
 fun AppBottomBar(
     tabs: List<BottomTab>,
-    currentDestination: NavDestination?,
+    selectedTab: BottomTab,
     onTabSelected: (BottomTab) -> Unit
 ) {
     val labels = tabs.map { stringResource(it.label) }
@@ -99,7 +99,7 @@ fun AppBottomBar(
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 tabs.forEachIndexed { index, tab ->
                     NavigationBarItem(
-                        selected = currentDestination.isOnTab(tab),
+                        selected = tab == selectedTab,
                         onClick = { onTabSelected(tab) },
                         icon = { Icon(painter = tab.painter(), contentDescription = null) },
                         label = {

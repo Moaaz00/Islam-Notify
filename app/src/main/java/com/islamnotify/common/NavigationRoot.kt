@@ -2,6 +2,7 @@ package com.islamnotify.common
 
 import android.content.Context
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.annotation.Keep
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -21,6 +23,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -38,6 +42,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,11 +74,10 @@ import com.islamnotify.alarm.presentation.AlarmsRoute
 import com.islamnotify.common.domain.CrashReporterProvider
 import com.islamnotify.common.navigation.AppBottomBar
 import com.islamnotify.common.navigation.BottomTab
-import com.islamnotify.common.navigation.isTabRoot
-import com.islamnotify.common.navigation.navigateToTab
-import com.islamnotify.common.navigation.openTabFromLink
 import com.islamnotify.calendar.presentation.CalendarRoute
 import com.islamnotify.athkar.presentation.athkarGraph
+import com.islamnotify.athkar.presentation.home.AthkarHomeScreen
+import kotlinx.coroutines.launch
 import com.islamnotify.location.presentation.locationGraph
 import com.islamnotify.location.presentation.navigateFromResumed
 import com.islamnotify.location.presentation.placePreview
@@ -114,21 +118,27 @@ fun NavigationRoot(
     val navController = rememberNavController()
 
     // ===== Bottom navigation (Home · Alarms · Calendar · Athkar) =====
+    // The four tab roots live inside a single HorizontalPager at Screen.Main so swiping between
+    // tabs follows the layout direction (LTR/RTL) and keeps each tab's ViewModel/scroll state alive.
     val navContext = LocalContext.current
     val tabs = remember { BottomTab.visible(navContext) }
+    val pagerState = rememberPagerState(initialPage = 0) { tabs.size }
+    val pagerScope = rememberCoroutineScope()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val graphReady = backStackEntry != null
+    val onTabRoot = currentDestination?.hasRoute<Screen.Main>() == true
+    val currentTab = tabs.getOrElse(pagerState.currentPage) { BottomTab.HOME }
 
     // Match system status-bar and navigation-bar icon contrast to the current screen's top/bottom
     // surface and the app's in-app theme (independent of the phone's system dark mode).
-    val hasColoredHeader = currentDestination == null ||
-        currentDestination.hasRoute<Screen.Main>() ||
-        currentDestination.hasRoute<Screen.Calendar>() ||
-        currentDestination.hasRoute<Screen.Athkar>() ||
-        currentDestination.hasRoute<Screen.AthkarList>() ||
-        currentDestination.hasRoute<Screen.AthkarOccasions>() ||
-        currentDestination.hasRoute<Screen.AthkarEdit>()
+    val hasColoredHeader = when {
+        currentDestination == null -> true
+        onTabRoot -> currentTab != BottomTab.ALARMS
+        else -> currentDestination.hasRoute<Screen.AthkarList>() ||
+            currentDestination.hasRoute<Screen.AthkarOccasions>() ||
+            currentDestination.hasRoute<Screen.AthkarEdit>()
+    }
     SystemBarsEffect(
         SystemBarsSpec.of(
             sdkInt = Build.VERSION.SDK_INT,
@@ -150,7 +160,13 @@ fun NavigationRoot(
         try {
             when {
                 tab == null -> navController.navigate(route)
-                tab in tabs -> navController.openTabFromLink(tab)
+                tab in tabs -> {
+                    // Drop any pushed screens (e.g. Settings + dialog) back to the tab container,
+                    // then switch the pager directly to the linked tab.
+                    navController.popBackStack<Screen.Main>(inclusive = false)
+                    val targetPage = tabs.indexOf(tab)
+                    if (targetPage >= 0) pagerState.scrollToPage(targetPage)
+                }
                 else -> Unit // a tab hidden in this build (unfinished feature): ignore the link
             }
         } catch (e: IllegalArgumentException) {
@@ -164,8 +180,13 @@ fun NavigationRoot(
         // Screens keep handling their own system-bar insets; the Scaffold only adds the bar.
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
-            if (currentDestination.isTabRoot(tabs)) {
-                AppBottomBar(tabs, currentDestination) { navController.navigateToTab(it) }
+            if (onTabRoot) {
+                AppBottomBar(tabs, currentTab) { tab ->
+                    val targetPage = tabs.indexOf(tab)
+                    if (targetPage >= 0 && targetPage != pagerState.currentPage) {
+                        pagerScope.launch { pagerState.animateScrollToPage(targetPage) }
+                    }
+                }
             }
         }
     ) { innerPadding ->
@@ -204,47 +225,93 @@ fun NavigationRoot(
         }
     ) {
         composable<Screen.Main> {
-            val viewModel: MainViewModel = hiltViewModel()
+            // Back from any non-Home tab returns to Home, matching the bottom-bar convention.
+            BackHandler(enabled = pagerState.currentPage != 0) {
+                pagerScope.launch { pagerState.animateScrollToPage(0) }
+            }
 
-            // Collect your state here, NOT in the root
-            val uiState = viewModel.uiState.collectAsState()
-            val countDown = viewModel.countDown.collectAsState()
-            val nextPrayer = viewModel.nextPrayer.collectAsState()
-            val date = viewModel.hijriDate.collectAsState()
-            val isRefreshing = viewModel.isRefreshing.collectAsState()
-            // The location sheet, from the header's chip. Closed before leaving home for city search
-            // or a place preview, so it neither vanishes mid-animation nor reappears on Back.
-            var showLocationSheet by rememberSaveable { mutableStateOf(false) }
+            // Nested-pager behaviour on Calendar: Calendar's month grid HorizontalPager receives
+            // horizontal drags first (changing months), while dragging on Calendar's header or day
+            // panel below switches between tabs.
+            HorizontalPager(
+                state = pagerState,
+                beyondViewportPageCount = 1,
+                modifier = Modifier.fillMaxSize()
+            ) { page ->
+                when (tabs[page]) {
+                    BottomTab.HOME -> {
+                        val viewModel: MainViewModel = hiltViewModel()
 
+                        // Collect your state here, NOT in the root
+                        val uiState = viewModel.uiState.collectAsState()
+                        val countDown = viewModel.countDown.collectAsState()
+                        val nextPrayer = viewModel.nextPrayer.collectAsState()
+                        val date = viewModel.hijriDate.collectAsState()
+                        val isRefreshing = viewModel.isRefreshing.collectAsState()
+                        // The location sheet, from the header's chip. Closed before leaving home
+                        // for city search or a place preview, so it neither vanishes mid-animation
+                        // nor reappears on Back.
+                        var showLocationSheet by rememberSaveable { mutableStateOf(false) }
 
-            MainScreenContent(
-                viewModel = viewModel,
-                uiState = uiState.value,
-                countDown = countDown.value,
-                nextPrayer = nextPrayer.value,
-                date = date.value,
-                isRefreshing = isRefreshing.value,
-                onRefresh = { viewModel.refreshData() },
-                onSettingsClick = {
-                    navController.navigate(Screen.Settings)
-                },
-                onOpenLocation = openLocationSettings,
-                onChooseCity = { navController.navigate(Screen.CitySearch) },
-                onLocationChipClick = { showLocationSheet = true }
-            )
+                        MainScreenContent(
+                            viewModel = viewModel,
+                            uiState = uiState.value,
+                            countDown = countDown.value,
+                            nextPrayer = nextPrayer.value,
+                            date = date.value,
+                            isRefreshing = isRefreshing.value,
+                            onRefresh = { viewModel.refreshData() },
+                            onSettingsClick = {
+                                navController.navigate(Screen.Settings)
+                            },
+                            onOpenLocation = openLocationSettings,
+                            onChooseCity = { navController.navigate(Screen.CitySearch) },
+                            onLocationChipClick = { showLocationSheet = true }
+                        )
 
-            if (showLocationSheet) {
-                LocationSheet(
-                    onDismiss = { showLocationSheet = false },
-                    onChooseCity = {
-                        showLocationSheet = false
-                        navController.navigateFromResumed(Screen.CitySearch)
-                    },
-                    onRecentPlace = { place ->
-                        showLocationSheet = false
-                        navController.navigateFromResumed(placePreview(place))
+                        if (showLocationSheet) {
+                            LocationSheet(
+                                onDismiss = { showLocationSheet = false },
+                                onChooseCity = {
+                                    showLocationSheet = false
+                                    navController.navigateFromResumed(Screen.CitySearch)
+                                },
+                                onRecentPlace = { place ->
+                                    showLocationSheet = false
+                                    navController.navigateFromResumed(placePreview(place))
+                                }
+                            )
+                        }
                     }
-                )
+
+                    BottomTab.ALARMS -> {
+                        AlarmsRoute(
+                            onAdd = { kind, preset ->
+                                navController.navigate(Screen.AlarmEdit(kind = kind.name, preset = preset?.name))
+                            },
+                            onEdit = { id -> navController.navigate(Screen.AlarmEdit(id = id)) },
+                            onOpenHome = {
+                                val homeIndex = tabs.indexOf(BottomTab.HOME)
+                                if (homeIndex >= 0) {
+                                    pagerScope.launch { pagerState.animateScrollToPage(homeIndex) }
+                                }
+                            },
+                            onOpenLocation = openLocationSettings
+                        )
+                    }
+
+                    BottomTab.CALENDAR -> {
+                        CalendarRoute(onBack = null)
+                    }
+
+                    BottomTab.ATHKAR -> {
+                        AthkarHomeScreen(
+                            onOpenList = { navController.navigate(Screen.AthkarList(it)) },
+                            onOpenOccasions = { navController.navigate(Screen.AthkarOccasions) },
+                            onListCreated = { navController.navigate(Screen.AthkarEdit(it)) }
+                        )
+                    }
+                }
             }
         }
 
@@ -543,27 +610,12 @@ fun NavigationRoot(
         }
 
 
-        // ===== Prayer Alarms =====
-        composable<Screen.Alarms> {
-            AlarmsRoute(
-                onAdd = { kind, preset ->
-                    navController.navigate(Screen.AlarmEdit(kind = kind.name, preset = preset?.name))
-                },
-                onEdit = { id -> navController.navigate(Screen.AlarmEdit(id = id)) },
-                onOpenHome = { navController.navigateToTab(BottomTab.HOME) },
-                onOpenLocation = openLocationSettings
-            )
-        }
+        // ===== Prayer Alarms (pushed editor; tab root is hosted by the bottom-bar pager) =====
         composable<Screen.AlarmEdit> {
             AlarmEditRoute(onClose = { navController.popBackStack() })
         }
 
-        // Calendar tab: a tab root, so no back arrow (the bar's Scaffold handles the bottom inset).
-        composable<Screen.Calendar> {
-            CalendarRoute(onBack = null)
-        }
-
-        // ===== Athkar ===== (tab root Screen.Athkar and its screens)
+        // ===== Athkar ===== (pushed screens; tab root is hosted by the bottom-bar pager)
         athkarGraph(navController)
 
         // ===== Location ===== (city search)

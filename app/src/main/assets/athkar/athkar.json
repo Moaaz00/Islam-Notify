@@ -334,19 +334,87 @@
       ]
     },
     {
-      "id": "al_ikhlas_wal_muawwidhatayn",
-      "title": "سورة الإخلاص والمعوذتين",
-      "text": "سورة الإخلاص و المعوذتين",
-      "translation": "Say, \"He is Allāh, [who is] One, Allāh, the Eternal Refuge. He neither begets nor is born, Nor is there to Him any equivalent.\"\n\nSay, \"I seek refuge in the Lord of daybreak From the evil of that which He created And from the evil of darkness when it settles And from the evil of the blowers in knots And from the evil of an envier when he envies.\"\n\nSay, \"I seek refuge in the Lord of mankind, The Sovereign of mankind, The God of mankind, From the evil of the retreating whisperer - Who whispers [evil] into the breasts of mankind - From among the jinn and mankind\".",
+      "id": "surah_al_ikhlas",
+      "title": "سورة الإخلاص",
+      "text": "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ\n﴿ قُلۡ هُوَ ٱللَّهُ أَحَدٌ ۝ ٱللَّهُ ٱلصَّمَدُ ۝ لَمۡ يَلِدۡ وَلَمۡ يُولَدۡ ۝ وَلَمۡ يَكُن لَّهُۥ كُفُوًا أَحَدُۢ ﴾",
+      "translation": "Say, \"He is Allāh, [who is] One, Allāh, the Eternal Refuge. He neither begets nor is born, Nor is there to Him any equivalent.\"",
       "translationFrom": [
         {
           "name": "Quran 112",
           "link": "https://quran.com/112"
+        }
+      ],
+      "hadiths": [
+        {
+          "text": "خرجنا في ليلةِ مَطَرٍ وظُلْمَةٍ شديدةٍ نطلبُ رسولَ اللهِ صلى الله عليه وسلم لِيُصليَ لنا ، فأدركناه ، فقال : أصليتم ؟ فلم أقلْ شيئًا ، فقال : قلْ . فلم أقلْ شيئًا ، ثم قال : قلْ. فلم أقلْ شيئًا ، ثم قال : قلْ : فقلتُ : يا رسولَ اللهِ، ما أقولُ ؟ قال : قل هو الله أحد والمُعَوِّذَتين حينَ تُمسي وحينَ تُصبحُ ثلاثَ مراتٍ تُكفيك مِن كلِّ شيءٍ.",
+          "narrator": "عبدالله بن خبيب",
+          "source": "صحيح أبي داود 5082",
+          "grade": "حسن",
+          "sourceEn": "Sunan Abi Dawud 5082",
+          "link": "https://sunnah.com/abudawud:5082"
         },
+        {
+          "text": "عن عُقبةَ بنِ عامرٍ، قالَ: أمرَني رسولُ اللَّهِ صلَّى اللَّهُ علَيهِ وسلَّمَ أن أقرأَ بالمعوِّذاتِ دُبُرَ كلِّ صلاةٍ",
+          "narrator": "عقبة بن عامر",
+          "source": "صحيح أبي داود 1523",
+          "grade": "صحيح",
+          "sourceEn": "Sunan Abi Dawud 1523",
+          "link": "https://sunnah.com/abudawud:1523"
+        },
+        {
+          "text": "أنَّ النَّبيَّ صلَّى اللهُ عليه وسلَّم كان إذا أوى إلى فِراشِه كُلَّ لَيلةٍ جَمَع كَفَّيه، ثُمَّ نَفَثَ فيهما، فقَرَأ فيهما: {قُل هو اللهُ أحَدٌ}، و{قُل أعوذُ بِرَبِّ الفَلَقِ}، و{قُل أعوذُ بِرَبِّ النَّاسِ}، ثُمَّ يَمسَحُ بهما ما استَطاعَ مِن جَسَدِه، يَبدَأُ بهما على رَأسِه ووَجهِه وما أقبَلَ مِن جَسَدِه، يَفعَلُ ذلك ثَلاثَ مَرَّاتٍ.",
+          "narrator": "عائشة أم المؤمنين",
+          "source": "صحيح البخاري 5017",
+          "grade": "[صحيح]",
+          "sourceEn": "Sahih al-Bukhari 5017",
+          "link": "https://sunnah.com/bukhari:5017"
+        }
+      ]
+    },
+    {
+      "id": "surah_al_falaq",
+      "title": "سورة الفلق",
+      "text": "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ\n﴿ قُلۡ أَعُوذُ بِرَبِّ ٱلۡفَلَقِ ۝ مِن شَرِّ مَا خَلَقَ ۝ وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ ۝ وَمِن شَرِّ ٱلنَّفَّٰثَٰتِ فِي ٱلۡعُقَدِ ۝ وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ ﴾",
+      "translation": "Say, \"I seek refuge in the Lord of daybreak From the evil of that which He created And from the evil of darkness when it settles And from the evil of the blowers in knots And from the evil of an envier when he envies.\"",
+      "translationFrom": [
         {
           "name": "Quran 113",
           "link": "https://quran.com/113"
+        }
+      ],
+      "hadiths": [
+        {
+          "text": "خرجنا في ليلةِ مَطَرٍ وظُلْمَةٍ شديدةٍ نطلبُ رسولَ اللهِ صلى الله عليه وسلم لِيُصليَ لنا ، فأدركناه ، فقال : أصليتم ؟ فلم أقلْ شيئًا ، فقال : قلْ . فلم أقلْ شيئًا ، ثم قال : قلْ. فلم أقلْ شيئًا ، ثم قال : قلْ : فقلتُ : يا رسولَ اللهِ، ما أقولُ ؟ قال : قل هو الله أحد والمُعَوِّذَتين حينَ تُمسي وحينَ تُصبحُ ثلاثَ مراتٍ تُكفيك مِن كلِّ شيءٍ.",
+          "narrator": "عبدالله بن خبيب",
+          "source": "صحيح أبي داود 5082",
+          "grade": "حسن",
+          "sourceEn": "Sunan Abi Dawud 5082",
+          "link": "https://sunnah.com/abudawud:5082"
         },
+        {
+          "text": "عن عُقبةَ بنِ عامرٍ، قالَ: أمرَني رسولُ اللَّهِ صلَّى اللَّهُ علَيهِ وسلَّمَ أن أقرأَ بالمعوِّذاتِ دُبُرَ كلِّ صلاةٍ",
+          "narrator": "عقبة بن عامر",
+          "source": "صحيح أبي داود 1523",
+          "grade": "صحيح",
+          "sourceEn": "Sunan Abi Dawud 1523",
+          "link": "https://sunnah.com/abudawud:1523"
+        },
+        {
+          "text": "أنَّ النَّبيَّ صلَّى اللهُ عليه وسلَّم كان إذا أوى إلى فِراشِه كُلَّ لَيلةٍ جَمَع كَفَّيه، ثُمَّ نَفَثَ فيهما، فقَرَأ فيهما: {قُل هو اللهُ أحَدٌ}، و{قُل أعوذُ بِرَبِّ الفَلَقِ}، و{قُل أعوذُ بِرَبِّ النَّاسِ}، ثُمَّ يَمسَحُ بهما ما استَطاعَ مِن جَسَدِه، يَبدَأُ بهما على رَأسِه ووَجهِه وما أقبَلَ مِن جَسَدِه، يَفعَلُ ذلك ثَلاثَ مَرَّاتٍ.",
+          "narrator": "عائشة أم المؤمنين",
+          "source": "صحيح البخاري 5017",
+          "grade": "[صحيح]",
+          "sourceEn": "Sahih al-Bukhari 5017",
+          "link": "https://sunnah.com/bukhari:5017"
+        }
+      ]
+    },
+    {
+      "id": "surah_an_nas",
+      "title": "سورة الناس",
+      "text": "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ\n﴿ قُلۡ أَعُوذُ بِرَبِّ ٱلنَّاسِ ۝ مَلِكِ ٱلنَّاسِ ۝ إِلَٰهِ ٱلنَّاسِ ۝ مِن شَرِّ ٱلۡوَسۡوَاسِ ٱلۡخَنَّاسِ ۝ ٱلَّذِي يُوَسۡوِسُ فِي صُدُورِ ٱلنَّاسِ ۝ مِنَ ٱلۡجِنَّةِ وَٱلنَّاسِ ﴾",
+      "translation": "Say, \"I seek refuge in the Lord of mankind, The Sovereign of mankind, The God of mankind, From the evil of the retreating whisperer - Who whispers [evil] into the breasts of mankind - From among the jinn and mankind\".",
+      "translationFrom": [
         {
           "name": "Quran 114",
           "link": "https://quran.com/114"
@@ -2736,6 +2804,37 @@
       ],
       "items": [
         {
+          "dhikr": "surah_al_ikhlas",
+          "count": 3,
+          "section": "other",
+          "virtue": "تكفيك من كل شيء",
+          "reference": "صحيح أبي داود 5082",
+          "referenceEn": "Sunan Abi Dawud 5082"
+        },
+        {
+          "dhikr": "surah_al_falaq",
+          "count": 3,
+          "section": "other",
+          "virtue": "تكفيك من كل شيء",
+          "reference": "صحيح أبي داود 5082",
+          "referenceEn": "Sunan Abi Dawud 5082"
+        },
+        {
+          "dhikr": "surah_an_nas",
+          "count": 3,
+          "section": "other",
+          "virtue": "تكفيك من كل شيء",
+          "reference": "صحيح أبي داود 5082",
+          "referenceEn": "Sunan Abi Dawud 5082"
+        },
+        {
+          "dhikr": "asbahna_wa_asbaha_al_mulku_lillah",
+          "count": 1,
+          "section": "other",
+          "reference": "صحيح مسلم 2723",
+          "referenceEn": "Sahih Muslim 2723b"
+        },
+        {
           "dhikr": "sayyid_al_istighfar",
           "count": 1,
           "section": "istighfar",
@@ -2744,35 +2843,65 @@
           "referenceEn": "Sahih al-Bukhari 6306"
         },
         {
-          "dhikr": "astaghfirullah_al_hayy_al_qayyum",
+          "dhikr": "raditu_billahi_rabba",
           "count": 3,
-          "section": "istighfar",
-          "virtue": "غُفِرَ له وإن كان فر من الزحف",
-          "reference": "صحيح الترغيب 1623",
-          "referenceEn": "Sunan Abi Dawud 1517"
+          "section": "other",
+          "virtue": "كان حقا على الله أن يرضيه يوم القيامة",
+          "reference": "تخريج المسند لشعيب 23111"
         },
         {
-          "dhikr": "ya_hayyu_ya_qayyum",
-          "count": 1,
-          "section": "duas",
-          "virtue": "من الأدعية الجامعة",
-          "reference": "صحيح الترغيب 661"
+          "dhikr": "allahumma_inni_asbahtu_ushhiduka",
+          "count": 4,
+          "section": "other",
+          "virtue": "أعتقه الله من النار",
+          "reference": "مجموع فتاوى ابن باز 26/29",
+          "referenceEn": "Sunan Abi Dawud 5069"
         },
         {
-          "dhikr": "allahumma_inni_asaluka_min_al_khayr_kullih",
+          "dhikr": "allahumma_bika_asbahna",
           "count": 1,
-          "section": "duas",
-          "virtue": "من الأدعية الجامعة",
-          "reference": "صحيح الجامع 1276",
-          "referenceEn": "Sunan Ibn Majah 3846"
+          "section": "other",
+          "reference": "الكلم الطيب 20",
+          "referenceEn": "Jami` at-Tirmidhi 3391"
         },
         {
-          "dhikr": "rabbana_atina_fid_dunya_hasana",
+          "dhikr": "hasbiyallahu_la_ilaha_illa_hu",
+          "count": 7,
+          "section": "other",
+          "virtue": "كفاه الله ما أهمه من أمر الدنيا والآخرة",
+          "reference": "تخريج زاد المعاد 2/342",
+          "referenceEn": "Sunan Abi Dawud 5081"
+        },
+        {
+          "dhikr": "bismillah_alladhi_la_yadurr",
+          "count": 3,
+          "section": "other",
+          "virtue": "لم يضره شيء",
+          "reference": "الترمذي 3388",
+          "referenceEn": "Jami` at-Tirmidhi 3388"
+        },
+        {
+          "dhikr": "asbahna_ala_fitrat_al_islam",
           "count": 1,
-          "section": "duas",
-          "virtue": "من الأدعية الجامعة",
-          "reference": "صحيح البخاري 4522",
-          "referenceEn": "Sahih al-Bukhari 4522"
+          "section": "other",
+          "reference": "تخريج المسند لشعيب 21144",
+          "referenceEn": "Musnad Ahmad 21144"
+        },
+        {
+          "dhikr": "subhanallah_wabihamdihi_adada_khalqihi",
+          "count": 3,
+          "section": "tasbih",
+          "virtue": "من الأذكار المضاعفة (لو وُزِنَت بما قُلْتِ لوزنَتْهنَّ)",
+          "reference": "مسلم 2726",
+          "referenceEn": "Sahih Muslim 2726a"
+        },
+        {
+          "dhikr": "subhanallah_adada_ma_khalaq",
+          "count": 1,
+          "section": "tasbih",
+          "virtue": "أفضلَ من ذِكرِك باللَّيلِ والنَّهارِ",
+          "reference": "صحيح الترغيب 1575",
+          "referenceEn": "Sahih Ibn Hibban 830"
         },
         {
           "dhikr": "allahumma_inni_asaluka_al_afiya",
@@ -2781,6 +2910,13 @@
           "virtue": "من الأدعية الجامعة",
           "reference": "صحيح أبي داود 5074",
           "referenceEn": "Sunan Abi Dawud 5074"
+        },
+        {
+          "dhikr": "ya_hayyu_ya_qayyum",
+          "count": 1,
+          "section": "duas",
+          "virtue": "من الأدعية الجامعة",
+          "reference": "صحيح الترغيب 661"
         },
         {
           "dhikr": "allahumma_inni_audhu_bika_an_ushrika_bik",
@@ -2799,6 +2935,22 @@
           "referenceEn": "Sunan Abi Dawud 1555"
         },
         {
+          "dhikr": "rabbana_atina_fid_dunya_hasana",
+          "count": 1,
+          "section": "duas",
+          "virtue": "من الأدعية الجامعة",
+          "reference": "صحيح البخاري 4522",
+          "referenceEn": "Sahih al-Bukhari 4522"
+        },
+        {
+          "dhikr": "allahumma_inni_asaluka_min_al_khayr_kullih",
+          "count": 1,
+          "section": "duas",
+          "virtue": "من الأدعية الجامعة",
+          "reference": "صحيح الجامع 1276",
+          "referenceEn": "Sunan Ibn Majah 3846"
+        },
+        {
           "dhikr": "allahumma_aslih_li_dini",
           "count": 1,
           "section": "duas",
@@ -2807,65 +2959,12 @@
           "referenceEn": "Sahih Muslim 2720"
         },
         {
-          "dhikr": "subhanallah_adada_ma_khalaq",
-          "count": 1,
-          "section": "tasbih",
-          "virtue": "أفضلَ من ذِكرِك باللَّيلِ والنَّهارِ",
-          "reference": "صحيح الترغيب 1575",
-          "referenceEn": "Sahih Ibn Hibban 830"
-        },
-        {
-          "dhikr": "subhanallah_wabihamdihi_adada_khalqihi",
-          "count": 3,
-          "section": "tasbih",
-          "virtue": "من الأذكار المضاعفة (لو وُزِنَت بما قُلْتِ لوزنَتْهنَّ)",
-          "reference": "مسلم 2726",
-          "referenceEn": "Sahih Muslim 2726a"
-        },
-        {
           "dhikr": "subhanallah_wabihamdihi",
           "count": 100,
           "section": "tasbih",
           "virtue": "حطت خطاياه وإن كان مثل زبد البحر, و غرِست له نخلة في الجنة لكل تسبيحة, ولم يأت أحد يوم القيامة بأفضل مما جاء به, إلا أحد قال مثل ما قال أو زاد عليه.",
           "reference": "مسلم 2692",
           "referenceEn": "Sahih Muslim 2692"
-        },
-        {
-          "dhikr": "asbahna_wa_asbaha_al_mulku_lillah",
-          "count": 1,
-          "section": "other",
-          "reference": "صحيح مسلم 2723",
-          "referenceEn": "Sahih Muslim 2723b"
-        },
-        {
-          "dhikr": "allahumma_bika_asbahna",
-          "count": 1,
-          "section": "other",
-          "reference": "الكلم الطيب 20",
-          "referenceEn": "Jami` at-Tirmidhi 3391"
-        },
-        {
-          "dhikr": "allahumma_inni_asbahtu_ushhiduka",
-          "count": 4,
-          "section": "other",
-          "virtue": "أعتقه الله من النار",
-          "reference": "مجموع فتاوى ابن باز 26/29",
-          "referenceEn": "Sunan Abi Dawud 5069"
-        },
-        {
-          "dhikr": "asbahna_ala_fitrat_al_islam",
-          "count": 1,
-          "section": "other",
-          "reference": "تخريج المسند لشعيب 21144",
-          "referenceEn": "Musnad Ahmad 21144"
-        },
-        {
-          "dhikr": "al_ikhlas_wal_muawwidhatayn",
-          "count": 3,
-          "section": "other",
-          "virtue": "تكفيك من كل شيء",
-          "reference": "صحيح أبي داود 5082",
-          "referenceEn": "Sunan Abi Dawud 5082"
         },
         {
           "dhikr": "la_ilaha_illallah_wahdahu",
@@ -2886,35 +2985,20 @@
           ]
         },
         {
-          "dhikr": "bismillah_alladhi_la_yadurr",
-          "count": 3,
-          "section": "other",
-          "virtue": "لم يضره شيء",
-          "reference": "الترمذي 3388",
-          "referenceEn": "Jami` at-Tirmidhi 3388"
-        },
-        {
-          "dhikr": "hasbiyallahu_la_ilaha_illa_hu",
-          "count": 7,
-          "section": "other",
-          "virtue": "كفاه الله ما أهمه من أمر الدنيا والآخرة",
-          "reference": "تخريج زاد المعاد 2/342",
-          "referenceEn": "Sunan Abi Dawud 5081"
-        },
-        {
-          "dhikr": "raditu_billahi_rabba",
-          "count": 3,
-          "section": "other",
-          "virtue": "كان حقا على الله أن يرضيه يوم القيامة",
-          "reference": "تخريج المسند لشعيب 23111"
-        },
-        {
           "dhikr": "as_salat_ala_an_nabi",
           "count": 1,
           "section": "other",
           "virtue": "من صلى علي واحدة، صلى الله عليه عشرا. ومن أكثر الصلاة علي النبي كُفِيَ همه وغُفِرَ ذنبه.",
           "reference": "صحيح مسلم 408",
           "referenceEn": "Sahih Muslim 408"
+        },
+        {
+          "dhikr": "astaghfirullah_al_hayy_al_qayyum",
+          "count": 3,
+          "section": "istighfar",
+          "virtue": "غُفِرَ له وإن كان فر من الزحف",
+          "reference": "صحيح الترغيب 1623",
+          "referenceEn": "Sunan Abi Dawud 1517"
         }
       ]
     },
@@ -2947,6 +3031,47 @@
       ],
       "items": [
         {
+          "dhikr": "surah_al_ikhlas",
+          "count": 3,
+          "section": "other",
+          "virtue": "تكفيك من كل شيء",
+          "reference": "صحيح أبي داود 5082",
+          "referenceEn": "Sunan Abi Dawud 5082"
+        },
+        {
+          "dhikr": "surah_al_falaq",
+          "count": 3,
+          "section": "other",
+          "virtue": "تكفيك من كل شيء",
+          "reference": "صحيح أبي داود 5082",
+          "referenceEn": "Sunan Abi Dawud 5082"
+        },
+        {
+          "dhikr": "surah_an_nas",
+          "count": 3,
+          "section": "other",
+          "virtue": "تكفيك من كل شيء",
+          "reference": "صحيح أبي داود 5082",
+          "referenceEn": "Sunan Abi Dawud 5082"
+        },
+        {
+          "dhikr": "akhir_ayatayn_al_baqara",
+          "count": 1,
+          "section": "other",
+          "virtue": "من قرأهما في ليلة، كفتاه",
+          "reference": "صحيح البخاري 4008",
+          "referenceEn": "Sahih al-Bukhari 4008"
+        },
+        {
+          "dhikr": "asbahna_wa_asbaha_al_mulku_lillah",
+          "text": "أمسَينا وأمسى المُلكُ للَّهِ، والحَمدُ للَّهِ، لا إلَهَ إلَّا اللهُ وحدَه لا شَريكَ له، له المُلكُ وله الحَمدُ وهو على كُلِّ شيءٍ قديرٌ، رَبِّ أسألُكَ خَيرَ ما في هذه اللَّيلةِ وخَيرَ ما بَعدَها، وأعوذُ بكَ مِن شَرِّ ما في هذه اللَّيلةِ وشَرِّ ما بَعدَها، رَبِّ أعوذُ بكَ مِنَ الكَسَلِ وسوءِ الكِبَرِ، رَبِّ أعوذُ بكَ مِن عَذابٍ في النَّارِ وعَذابٍ في القَبرِ",
+          "translation": "We have ended another day and with it, all dominion is Allah's. Praise is to Allah. None has the right to be worshipped but Allah alone, Who has no partner. To Allah belongs the dominion, and to Him is the praise and He is Able to do all things. My Lord, I ask You for the good things of this night and of the nights that come after it and I seek refuge in You from the evil of this night and of the nights that come after it. My Lord, I seek refuge in You from laziness and helpless old age. My Lord, I seek refuge in You from the punishment of Hell-fire, and from the punishment of the grave.",
+          "count": 1,
+          "section": "other",
+          "reference": "صحيح مسلم 2723",
+          "referenceEn": "Sahih Muslim 2723b"
+        },
+        {
           "dhikr": "sayyid_al_istighfar",
           "count": 1,
           "section": "istighfar",
@@ -2955,35 +3080,70 @@
           "referenceEn": "Sahih al-Bukhari 6306"
         },
         {
-          "dhikr": "astaghfirullah_al_hayy_al_qayyum",
+          "dhikr": "raditu_billahi_rabba",
           "count": 3,
-          "section": "istighfar",
-          "virtue": "غُفِرَ له وإن كان فر من الزحف",
-          "reference": "صحيح الترغيب 1623",
-          "referenceEn": "Sunan Abi Dawud 1517"
+          "section": "other",
+          "virtue": "كان حقا على الله أن يرضيه يوم القيامة",
+          "reference": "تخريج المسند لشعيب 23111"
         },
         {
-          "dhikr": "ya_hayyu_ya_qayyum",
-          "count": 1,
-          "section": "duas",
-          "virtue": "من الأدعية الجامعة",
-          "reference": "صحيح الترغيب 661"
+          "dhikr": "allahumma_inni_asbahtu_ushhiduka",
+          "text": "اللهمَّ إني أمسيتُ أشهدُكَ وأشهدُ حملةَ عرشِكَ، وملائكتَكَ وجميعَ خلقِك بأنَّك أنت اللهُ لا إلهَ إلا أنتَ وحدك لا شريكَ لك، وأنَّ محمَّدًا عبدُك ورسولُك",
+          "translation": "O Allah, I have ended another day and call upon You and upon the bearers of Your Throne, upon Your angels and all creation to bear witness that surely You are Allah, there is none worthy of worship but You alone, You have no partners, and that Muhammad is Your slave and Your Messenger.",
+          "count": 4,
+          "section": "other",
+          "virtue": "أعتقه الله من النار",
+          "reference": "مجموع فتاوى ابن باز 26/29",
+          "referenceEn": "Sunan Abi Dawud 5069"
         },
         {
-          "dhikr": "allahumma_inni_asaluka_min_al_khayr_kullih",
+          "dhikr": "allahumma_bika_asbahna",
+          "text": "اللَّهمَّ بِكَ أمسَينا وبِكَ أصبَحنا وبِكَ نَحيا وبِكَ نموتُ ، وإليكَ المصيرُ",
+          "translation": "O Allah, You bring us the end of the day as You bring us its beginning, You bring us life and you bring us death, and to You is our fate.",
           "count": 1,
-          "section": "duas",
-          "virtue": "من الأدعية الجامعة",
-          "reference": "صحيح الجامع 1276",
-          "referenceEn": "Sunan Ibn Majah 3846"
+          "section": "other",
+          "reference": "الكلم الطيب 20",
+          "referenceEn": "Jami` at-Tirmidhi 3391"
         },
         {
-          "dhikr": "rabbana_atina_fid_dunya_hasana",
+          "dhikr": "hasbiyallahu_la_ilaha_illa_hu",
+          "count": 7,
+          "section": "other",
+          "virtue": "كفاه الله ما أهمه من أمر الدنيا والآخرة",
+          "reference": "تخريج زاد المعاد 2/342",
+          "referenceEn": "Sunan Abi Dawud 5081"
+        },
+        {
+          "dhikr": "bismillah_alladhi_la_yadurr",
+          "count": 3,
+          "section": "other",
+          "virtue": "لم يضره شيء",
+          "reference": "الترمذي 3388",
+          "referenceEn": "Jami` at-Tirmidhi 3388"
+        },
+        {
+          "dhikr": "asbahna_ala_fitrat_al_islam",
+          "text": "أمسينا على فِطْرةِ الإسلامِ، وكَلمةِ الإخلاصِ، وسُنَّةِ نَبيِّنا محمَّدٍ صلَّى اللهُ عليه وسلَّمَ، ومِلَّةِ أَبينا إبراهيمَ حَنيفًا مُسلِمًا، وما كان منَ المُشرِكينَ",
           "count": 1,
-          "section": "duas",
-          "virtue": "من الأدعية الجامعة",
-          "reference": "صحيح البخاري 4522",
-          "referenceEn": "Sahih al-Bukhari 4522"
+          "section": "other",
+          "reference": "تخريج المسند لشعيب 21144",
+          "referenceEn": "Musnad Ahmad 21144"
+        },
+        {
+          "dhikr": "subhanallah_wabihamdihi_adada_khalqihi",
+          "count": 3,
+          "section": "tasbih",
+          "virtue": "من الأذكار المضاعفة (لو وُزِنَت بما قُلْتِ لوزنَتْهنَّ)",
+          "reference": "مسلم 2726",
+          "referenceEn": "Sahih Muslim 2726a"
+        },
+        {
+          "dhikr": "subhanallah_adada_ma_khalaq",
+          "count": 1,
+          "section": "tasbih",
+          "virtue": "أفضلَ من ذِكرِك باللَّيلِ والنَّهارِ",
+          "reference": "صحيح الترغيب 1575",
+          "referenceEn": "Sahih Ibn Hibban 830"
         },
         {
           "dhikr": "allahumma_inni_asaluka_al_afiya",
@@ -2992,6 +3152,13 @@
           "virtue": "من الأدعية الجامعة",
           "reference": "صحيح أبي داود 5074",
           "referenceEn": "Sunan Abi Dawud 5074"
+        },
+        {
+          "dhikr": "ya_hayyu_ya_qayyum",
+          "count": 1,
+          "section": "duas",
+          "virtue": "من الأدعية الجامعة",
+          "reference": "صحيح الترغيب 661"
         },
         {
           "dhikr": "allahumma_inni_audhu_bika_an_ushrika_bik",
@@ -3010,6 +3177,22 @@
           "referenceEn": "Sunan Abi Dawud 1555"
         },
         {
+          "dhikr": "rabbana_atina_fid_dunya_hasana",
+          "count": 1,
+          "section": "duas",
+          "virtue": "من الأدعية الجامعة",
+          "reference": "صحيح البخاري 4522",
+          "referenceEn": "Sahih al-Bukhari 4522"
+        },
+        {
+          "dhikr": "allahumma_inni_asaluka_min_al_khayr_kullih",
+          "count": 1,
+          "section": "duas",
+          "virtue": "من الأدعية الجامعة",
+          "reference": "صحيح الجامع 1276",
+          "referenceEn": "Sunan Ibn Majah 3846"
+        },
+        {
           "dhikr": "allahumma_aslih_li_dini",
           "count": 1,
           "section": "duas",
@@ -3018,72 +3201,12 @@
           "referenceEn": "Sahih Muslim 2720"
         },
         {
-          "dhikr": "subhanallah_adada_ma_khalaq",
-          "count": 1,
-          "section": "tasbih",
-          "virtue": "أفضلَ من ذِكرِك باللَّيلِ والنَّهارِ",
-          "reference": "صحيح الترغيب 1575",
-          "referenceEn": "Sahih Ibn Hibban 830"
-        },
-        {
-          "dhikr": "subhanallah_wabihamdihi_adada_khalqihi",
-          "count": 3,
-          "section": "tasbih",
-          "virtue": "من الأذكار المضاعفة (لو وُزِنَت بما قُلْتِ لوزنَتْهنَّ)",
-          "reference": "مسلم 2726",
-          "referenceEn": "Sahih Muslim 2726a"
-        },
-        {
           "dhikr": "subhanallah_wabihamdihi",
           "count": 100,
           "section": "tasbih",
           "virtue": "حطت خطاياه وإن كان مثل زبد البحر, و غرِست له نخلة في الجنة لكل تسبيحة, ولم يأت أحد يوم القيامة بأفضل مما جاء به, إلا أحد قال مثل ما قال أو زاد عليه.",
           "reference": "مسلم 2692",
           "referenceEn": "Sahih Muslim 2692"
-        },
-        {
-          "dhikr": "asbahna_wa_asbaha_al_mulku_lillah",
-          "text": "أمسَينا وأمسى المُلكُ للَّهِ، والحَمدُ للَّهِ، لا إلَهَ إلَّا اللهُ وحدَه لا شَريكَ له، له المُلكُ وله الحَمدُ وهو على كُلِّ شيءٍ قديرٌ، رَبِّ أسألُكَ خَيرَ ما في هذه اللَّيلةِ وخَيرَ ما بَعدَها، وأعوذُ بكَ مِن شَرِّ ما في هذه اللَّيلةِ وشَرِّ ما بَعدَها، رَبِّ أعوذُ بكَ مِنَ الكَسَلِ وسوءِ الكِبَرِ، رَبِّ أعوذُ بكَ مِن عَذابٍ في النَّارِ وعَذابٍ في القَبرِ",
-          "translation": "We have ended another day and with it, all dominion is Allah's. Praise is to Allah. None has the right to be worshipped but Allah alone, Who has no partner. To Allah belongs the dominion, and to Him is the praise and He is Able to do all things. My Lord, I ask You for the good things of this night and of the nights that come after it and I seek refuge in You from the evil of this night and of the nights that come after it. My Lord, I seek refuge in You from laziness and helpless old age. My Lord, I seek refuge in You from the punishment of Hell-fire, and from the punishment of the grave.",
-          "count": 1,
-          "section": "other",
-          "reference": "صحيح مسلم 2723",
-          "referenceEn": "Sahih Muslim 2723b"
-        },
-        {
-          "dhikr": "allahumma_bika_asbahna",
-          "text": "اللَّهمَّ بِكَ أمسَينا وبِكَ أصبَحنا وبِكَ نَحيا وبِكَ نموتُ ، وإليكَ المصيرُ",
-          "translation": "O Allah, You bring us the end of the day as You bring us its beginning, You bring us life and you bring us death, and to You is our fate.",
-          "count": 1,
-          "section": "other",
-          "reference": "الكلم الطيب 20",
-          "referenceEn": "Jami` at-Tirmidhi 3391"
-        },
-        {
-          "dhikr": "allahumma_inni_asbahtu_ushhiduka",
-          "text": "اللهمَّ إني أمسيتُ أشهدُكَ وأشهدُ حملةَ عرشِكَ، وملائكتَكَ وجميعَ خلقِك بأنَّك أنت اللهُ لا إلهَ إلا أنتَ وحدك لا شريكَ لك، وأنَّ محمَّدًا عبدُك ورسولُك",
-          "translation": "O Allah, I have ended another day and call upon You and upon the bearers of Your Throne, upon Your angels and all creation to bear witness that surely You are Allah, there is none worthy of worship but You alone, You have no partners, and that Muhammad is Your slave and Your Messenger.",
-          "count": 4,
-          "section": "other",
-          "virtue": "أعتقه الله من النار",
-          "reference": "مجموع فتاوى ابن باز 26/29",
-          "referenceEn": "Sunan Abi Dawud 5069"
-        },
-        {
-          "dhikr": "asbahna_ala_fitrat_al_islam",
-          "text": "أمسينا على فِطْرةِ الإسلامِ، وكَلمةِ الإخلاصِ، وسُنَّةِ نَبيِّنا محمَّدٍ صلَّى اللهُ عليه وسلَّمَ، ومِلَّةِ أَبينا إبراهيمَ حَنيفًا مُسلِمًا، وما كان منَ المُشرِكينَ",
-          "count": 1,
-          "section": "other",
-          "reference": "تخريج المسند لشعيب 21144",
-          "referenceEn": "Musnad Ahmad 21144"
-        },
-        {
-          "dhikr": "al_ikhlas_wal_muawwidhatayn",
-          "count": 3,
-          "section": "other",
-          "virtue": "تكفيك من كل شيء",
-          "reference": "صحيح أبي داود 5082",
-          "referenceEn": "Sunan Abi Dawud 5082"
         },
         {
           "dhikr": "la_ilaha_illallah_wahdahu",
@@ -3104,29 +3227,6 @@
           ]
         },
         {
-          "dhikr": "bismillah_alladhi_la_yadurr",
-          "count": 3,
-          "section": "other",
-          "virtue": "لم يضره شيء",
-          "reference": "الترمذي 3388",
-          "referenceEn": "Jami` at-Tirmidhi 3388"
-        },
-        {
-          "dhikr": "hasbiyallahu_la_ilaha_illa_hu",
-          "count": 7,
-          "section": "other",
-          "virtue": "كفاه الله ما أهمه من أمر الدنيا والآخرة",
-          "reference": "تخريج زاد المعاد 2/342",
-          "referenceEn": "Sunan Abi Dawud 5081"
-        },
-        {
-          "dhikr": "raditu_billahi_rabba",
-          "count": 3,
-          "section": "other",
-          "virtue": "كان حقا على الله أن يرضيه يوم القيامة",
-          "reference": "تخريج المسند لشعيب 23111"
-        },
-        {
           "dhikr": "as_salat_ala_an_nabi",
           "count": 1,
           "section": "other",
@@ -3135,12 +3235,12 @@
           "referenceEn": "Sahih Muslim 408"
         },
         {
-          "dhikr": "akhir_ayatayn_al_baqara",
-          "count": 1,
-          "section": "other",
-          "virtue": "من قرأهما في ليلة، كفتاه",
-          "reference": "صحيح البخاري 4008",
-          "referenceEn": "Sahih al-Bukhari 4008"
+          "dhikr": "astaghfirullah_al_hayy_al_qayyum",
+          "count": 3,
+          "section": "istighfar",
+          "virtue": "غُفِرَ له وإن كان فر من الزحف",
+          "reference": "صحيح الترغيب 1623",
+          "referenceEn": "Sunan Abi Dawud 1517"
         }
       ]
     },
@@ -3151,17 +3251,16 @@
       "nameEn": "After-prayer athkar",
       "items": [
         {
-          "dhikr": "al_ikhlas_wal_muawwidhatayn",
-          "count": 1,
-          "reference": "صحيح أبي داود 1523",
-          "referenceEn": "Sunan Abi Dawud 1523"
+          "dhikr": "astaghfirullah",
+          "count": 3,
+          "reference": "صحيح مسلم 591",
+          "referenceEn": "Sahih Muslim 591"
         },
         {
-          "dhikr": "ayat_al_kursi",
+          "dhikr": "allahumma_anta_as_salam",
           "count": 1,
-          "virtue": "مَن قرأَ آيةَ الكرسيِّ دبُرَ كلِّ صلاةٍ مَكْتوبةٍ، لم يمنَعهُ مِن دخولِ الجنَّةِ، إلَّا الموتُ",
-          "reference": "بلوغ المرام 97",
-          "referenceEn": "HadeethEnc 10950"
+          "reference": "صحيح مسلم 591",
+          "referenceEn": "Sahih Muslim 591"
         },
         {
           "dhikr": "subhanallah",
@@ -3192,25 +3291,6 @@
           "referenceEn": "Sahih Muslim 597a"
         },
         {
-          "dhikr": "astaghfirullah",
-          "count": 3,
-          "reference": "صحيح مسلم 591",
-          "referenceEn": "Sahih Muslim 591"
-        },
-        {
-          "dhikr": "allahumma_anta_as_salam",
-          "count": 1,
-          "reference": "صحيح مسلم 591",
-          "referenceEn": "Sahih Muslim 591"
-        },
-        {
-          "dhikr": "allahumma_ainni_ala_dhikrik",
-          "count": 1,
-          "virtue": "من الأدعية الجامعة",
-          "reference": "صحيح أبي داود 1522",
-          "referenceEn": "Sunan Abi Dawud 1522"
-        },
-        {
           "dhikr": "la_ilaha_illallah_yuhyi_wa_yumit",
           "count": 10,
           "reference": "صحيح أبي داود 5077",
@@ -3219,6 +3299,38 @@
             "fajr",
             "maghrib"
           ]
+        },
+        {
+          "dhikr": "surah_al_ikhlas",
+          "count": 1,
+          "reference": "صحيح أبي داود 1523",
+          "referenceEn": "Sunan Abi Dawud 1523"
+        },
+        {
+          "dhikr": "surah_al_falaq",
+          "count": 1,
+          "reference": "صحيح أبي داود 1523",
+          "referenceEn": "Sunan Abi Dawud 1523"
+        },
+        {
+          "dhikr": "surah_an_nas",
+          "count": 1,
+          "reference": "صحيح أبي داود 1523",
+          "referenceEn": "Sunan Abi Dawud 1523"
+        },
+        {
+          "dhikr": "ayat_al_kursi",
+          "count": 1,
+          "virtue": "مَن قرأَ آيةَ الكرسيِّ دبُرَ كلِّ صلاةٍ مَكْتوبةٍ، لم يمنَعهُ مِن دخولِ الجنَّةِ، إلَّا الموتُ",
+          "reference": "بلوغ المرام 97",
+          "referenceEn": "HadeethEnc 10950"
+        },
+        {
+          "dhikr": "allahumma_ainni_ala_dhikrik",
+          "count": 1,
+          "virtue": "من الأدعية الجامعة",
+          "reference": "صحيح أبي داود 1522",
+          "referenceEn": "Sunan Abi Dawud 1522"
         },
         {
           "dhikr": "subhanaka_allahumma_wabihamdik",
@@ -3236,17 +3348,17 @@
       "nameEn": "Sleep athkar",
       "items": [
         {
+          "dhikr": "bismika_rabbi_wadatu_janbi",
+          "count": 1,
+          "reference": "صحيح البخاري 6320",
+          "referenceEn": "Sahih al-Bukhari 6320"
+        },
+        {
           "dhikr": "alhamdulillah_alladhi_kafani",
           "count": 1,
           "virtue": "من قالها فقد حمد الله بجميع محامد الخلق كلهم",
           "reference": "السلسلة الصحيحة 3444",
           "referenceEn": "Silsilah as-Sahihah 3103"
-        },
-        {
-          "dhikr": "bismika_rabbi_wadatu_janbi",
-          "count": 1,
-          "reference": "صحيح البخاري 6320",
-          "referenceEn": "Sahih al-Bukhari 6320"
         },
         {
           "dhikr": "bismika_allahumma_amutu_wa_ahya",
@@ -3283,7 +3395,19 @@
           "referenceEn": "Sahih al-Bukhari 5362"
         },
         {
-          "dhikr": "al_ikhlas_wal_muawwidhatayn",
+          "dhikr": "surah_al_ikhlas",
+          "count": 3,
+          "reference": "صحيح البخاري 5017",
+          "referenceEn": "Sahih al-Bukhari 5017"
+        },
+        {
+          "dhikr": "surah_al_falaq",
+          "count": 3,
+          "reference": "صحيح البخاري 5017",
+          "referenceEn": "Sahih al-Bukhari 5017"
+        },
+        {
+          "dhikr": "surah_an_nas",
           "count": 3,
           "reference": "صحيح البخاري 5017",
           "referenceEn": "Sahih al-Bukhari 5017"
@@ -4174,14 +4298,14 @@
       "items": [
         {
           "dhikr": "subhanallah_adada_ma_khalaq",
-          "count": 1,
+          "count": 10,
           "virtue": "أفضلَ من ذِكرِك باللَّيلِ والنَّهارِ",
           "reference": "صحيح الترغيب 1575",
           "referenceEn": "Sahih Ibn Hibban 830"
         },
         {
           "dhikr": "subhanallah_wabihamdihi_adada_khalqihi",
-          "count": 3,
+          "count": 10,
           "virtue": "من الأذكار المضاعفة (لو وُزِنَت بما قُلْتِ لوزنَتْهنَّ)",
           "reference": "مسلم 2726",
           "referenceEn": "Sahih Muslim 2726a"
@@ -4195,7 +4319,7 @@
         },
         {
           "dhikr": "subhanallah_wabihamdihi_subhanallah_al_azim",
-          "count": 1,
+          "count": 100,
           "virtue": "كلمتان خفيفتان على اللسان، ثقيلتان في الميزان، حبيبتان إلى الرحمن.",
           "reference": "صحيح البخاري 6406",
           "referenceEn": "Sahih al-Bukhari 6406"
@@ -4208,21 +4332,21 @@
         },
         {
           "dhikr": "as_salat_ala_an_nabi",
-          "count": 1,
+          "count": 100,
           "virtue": "من صلى علي واحدة، صلى الله عليه عشرا. ومن أكثر الصلاة علي النبي كُفِيَ همه وغُفِرَ ذنبه.",
           "reference": "صحيح مسلم 408",
           "referenceEn": "Sahih Muslim 408"
         },
         {
           "dhikr": "sayyid_al_istighfar",
-          "count": 1,
+          "count": 10,
           "virtue": "ومَن قالها مِنَ النَّهارِ موقِنًا بها، فماتَ مِن يَومِه قَبلَ أن يُمسيَ، فهو مِن أهلِ الجَنَّةِ، ومَن قالها مِنَ اللَّيلِ وهو موقِنٌ بها، فماتَ قَبلَ أن يُصبِحَ، فهو مِن أهلِ الجَنَّةِ.",
           "reference": "البخاري 6306",
           "referenceEn": "Sahih al-Bukhari 6306"
         },
         {
           "dhikr": "astaghfirullah_al_hayy_al_qayyum",
-          "count": 3,
+          "count": 10,
           "virtue": "غُفِرَ له وإن كان فر من الزحف",
           "reference": "صحيح الترغيب 1623",
           "referenceEn": "Sunan Abi Dawud 1517"

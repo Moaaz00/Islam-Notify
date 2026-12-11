@@ -51,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -238,12 +239,16 @@ private fun AlarmCard(
     var menu by remember { mutableStateOf(false) }
     val contentAlpha = if (alarm.enabled) 1f else 0.5f
 
+    val cardShape = RoundedCornerShape(14.dp)
+
     Box {
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = cardShape,
             color = MaterialTheme.colorScheme.surface,
             modifier = Modifier
                 .fillMaxWidth()
+                // Clip before combinedClickable so the press/long-press ripple follows the card corners.
+                .clip(cardShape)
                 .combinedClickable(onClick = onClick, onLongClick = { menu = true })
         ) {
             Row(

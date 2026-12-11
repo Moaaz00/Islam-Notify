@@ -14,9 +14,12 @@ import com.islamnotify.common.domain.CrashReporter
 import com.islamnotify.events.domain.EventFlags
 import com.islamnotify.events.domain.EventsPreferenceKeys
 import com.islamnotify.events.domain.EventsWork
+import com.islamnotify.location.domain.LocationRepository
 import com.islamnotify.main.domain.MainPreferencesConfig
 import com.islamnotify.main.domain.MainPreferencesRepository
 import com.islamnotify.notification.domain.NotificationWork
+import com.islamnotify.prayer_times.data.PrayerDataStore
+import com.islamnotify.prayer_times.domain.CalculationMethods
 import com.islamnotify.prayer_times.domain.PrayerDataUseCase
 import com.islamnotify.prayer_times.domain.model.PrayerConfig
 import com.islamnotify.sounds.domain.SoundSwitches
@@ -24,15 +27,20 @@ import com.islamnotify.sounds.domain.SoundsWork
 import com.islamnotify.ui.theme.AppThemeTypes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -48,10 +56,13 @@ import com.islamnotify.sounds.data.PrayerSounds
 import com.islamnotify.sounds.domain.PrayerSoundTypes
 import java.util.Locale
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val prayerDataUseCase: PrayerDataUseCase,
+    private val prayerDataStore: PrayerDataStore,
+    private val locationRepository: LocationRepository,
     private val notificationWork: NotificationWork,
     val eventsWork: EventsWork,
     val preferencesRepository: MainPreferencesRepository,
@@ -101,47 +112,57 @@ class SettingsViewModel @Inject constructor(
         _uiState.update { it.copy(language = language, currentLanguageOption = currentLanguageOption) }
 
 
-        // Launch Prayer Config independently
+        // Observe location + prayer config live so changing the city in Location settings updates
+        // the Auto Calculation Method preview immediately without reopening Settings.
         viewModelScope.launch {
             try {
-                // Consider adding a timeout here if the repository doesn't have one
-                val prayerConfig = prayerDataUseCase.getPrayerConfig()
-                _uiState.update {
-                    Log.d(
-                        "Auto Calc Method",
-                        "SettingsViewModel init: Auto = ${prayerConfig.autoCalculationMethod}, manual = ${prayerConfig.method}"
-                    )
-                    it.copy(
-                        isAutoCalcEnabled = prayerConfig.isAutoCalculationMethodEnabled,
-                        autoCalcMethod = prayerConfig.autoCalculationMethod?.toDisplayString(
-                            localizedContext
-                        ),
-                        calculationMethod = prayerConfig.manualCalculationMethod.toDisplayString(
-                            localizedContext
-                        ),
-                        currentManualMethod = prayerConfig.manualCalculationMethod,
-                        showNextSunrise = prayerConfig.showNextSunrise,
-                        showNextDuha = prayerConfig.showNextDuha,
-                        showNextIqama = prayerConfig.showNextIqama,
-                        showNextMidnight = prayerConfig.showNextMidnight,
-                        showNextLastThird = prayerConfig.showNextLastThird
-                    )
-                }
+                locationRepository.observeSavedLocation()
+                    .flatMapLatest { saved ->
+                        prayerDataStore.getPrayerConfig(saved?.countryCode).map { cfg ->
+                            val liveAuto = saved?.let { CalculationMethods.forCountry(it.countryCode) }
+                                ?: cfg.autoCalculationMethod
+                            cfg.copy(autoCalculationMethod = liveAuto)
+                        }
+                    }
+                    .distinctUntilChanged()
+                    .collect { prayerConfig ->
+                        val locCtx = context.getLocalizedContext()
+                        _uiState.update {
+                            it.copy(
+                                isAutoCalcEnabled = prayerConfig.isAutoCalculationMethodEnabled,
+                                autoCalcMethod = prayerConfig.autoCalculationMethod?.toDisplayString(locCtx),
+                                calculationMethod = prayerConfig.manualCalculationMethod.toDisplayString(locCtx),
+                                currentManualMethod = prayerConfig.manualCalculationMethod,
+                                showNextSunrise = prayerConfig.showNextSunrise,
+                                showNextDuha = prayerConfig.showNextDuha,
+                                showNextIqama = prayerConfig.showNextIqama,
+                                showNextMidnight = prayerConfig.showNextMidnight,
+                                showNextLastThird = prayerConfig.showNextLastThird
+                            )
+                        }
+                    }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                Log.e("SettingsViewModel", "Prayer config fetch failed", e)
+                Log.e("SettingsViewModel", "Prayer config observation failed", e)
                 crashReporter.recordNonFatal(e)
             }
         }
 
-        // viewModelScope.launch Calendar Config independently
+        // Observe Calendar Config live
         viewModelScope.launch {
-            val config = calendarRepository.getConfig()
-            _uiState.update {
-                it.copy(
-                    currentHijriOffset = config.hijriOffset,
-                    hijriDateAdjustment = formatHijriSubtitle(config.hijriOffset, localizedContext)
-                )
-            }
+            calendarRepository.observeConfig()
+                .map { it.hijriOffset }
+                .distinctUntilChanged()
+                .collect { offset ->
+                    val locCtx = context.getLocalizedContext()
+                    _uiState.update {
+                        it.copy(
+                            currentHijriOffset = offset,
+                            hijriDateAdjustment = formatHijriSubtitle(offset, locCtx)
+                        )
+                    }
+                }
         }
 
         // Collect Sounds Flow (Reactive: UI updates whenever sound settings change)
@@ -209,6 +230,10 @@ class SettingsViewModel @Inject constructor(
         }
         viewModelScope.launch {
             calendarRepository.saveConfig { it.copy(hijriOffset = offset) }
+            // Keep the ongoing prayer notification's Hijri date header in sync (only when enabled).
+            if (_uiState.value.isNotificationEnabled) {
+                notificationWork.startWork()
+            }
         }
     }
 

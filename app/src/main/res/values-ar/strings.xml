@@ -200,7 +200,7 @@
     <string name="settings_notify_sound_subtitle">اختر صوت التنبيه</string>
 
 
-    <string name="settings_enable_notification_title">أشعار بمواقيت الصلاة</string>
+    <string name="settings_enable_notification_title">إشعار بمواقيت الصلاة</string>
     <string name="settings_enable_notification_subtitle">عرض مواقيت الصلاة والعد التنازلي للصلاة القادمة</string>
 
     <string name="settings_notification_prayer_adjustments_title">تعديل الصلوات</string>

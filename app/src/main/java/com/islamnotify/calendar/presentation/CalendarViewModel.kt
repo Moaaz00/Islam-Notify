@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.islamnotify.calendar.domain.CalendarRepository
 import com.islamnotify.calendar.domain.DateConfig
 import com.islamnotify.calendar.domain.model.CalendarMode
+import com.islamnotify.common.data.PrayerInputsReader
 import com.islamnotify.common.domain.CrashReporter
 import com.islamnotify.prayer_times.domain.DatePrayerResult
 import com.islamnotify.prayer_times.domain.PrayerDataUseCase
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -58,6 +60,7 @@ sealed interface DayPrayerState {
 class CalendarViewModel @Inject constructor(
     private val calendarRepository: CalendarRepository,
     private val prayerDataUseCase: PrayerDataUseCase,
+    private val prayerInputsReader: PrayerInputsReader,
     private val crashReporter: CrashReporter,
     private val savedStateHandle: SavedStateHandle
 ) : ViewModel() {
@@ -91,11 +94,21 @@ class CalendarViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    /** Bumped on resume so a changed location, method or offset is picked up. */
+    /** Bumped on resume so a clock/day change is picked up even without a settings write. */
     private val refreshTick = MutableStateFlow(0)
 
+    /** Reacts live to saved location, calculation method, offsets, or DST changes. */
+    private val prayerInputsFingerprint: Flow<String?> = prayerInputsReader.changes()
+        .map { it?.fingerprint }
+        .distinctUntilChanged()
+
     val prayerState: StateFlow<DayPrayerState> =
-        combine(selectedEpochDay, _today, refreshTick) { day, today, _ -> LocalDate.ofEpochDay(day) to today }
+        combine(
+            selectedEpochDay,
+            _today,
+            refreshTick,
+            prayerInputsFingerprint
+        ) { day, today, _, _ -> LocalDate.ofEpochDay(day) to today }
             .flatMapLatest { (date, today) -> prayerStateFor(date, today) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DayPrayerState.Loading)
 
