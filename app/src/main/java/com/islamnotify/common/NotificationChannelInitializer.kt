@@ -108,23 +108,16 @@ class NotificationChannelInitializer @Inject constructor(
             }
 
             // ===== Prayer Alarms channels =====
-            // Ringing alarm: high importance with a bundled 100 ms silent WAV so OEMs (Samsung One
-            // UI) classify the channel as noisy and display the heads-up popup when the screen is
-            // on, while AlarmRingingService plays the actual alarm audio and vibration itself.
-            val oldRingChannel =
-                notificationManager.getNotificationChannel(AlarmNotifications.OLD_RING_CHANNEL_ID)
+            // Ringing alarm: high importance for the full-screen intent. Silent and without channel
+            // vibration, because AlarmRingingService plays the sound and vibrates itself.
+            // New id: earlier versions created ALARM_NOTIFICATION_CHANNEL with vibration, and a
+            // channel's settings can't change after creation, so that one is deleted below.
             val alarmChannel = NotificationChannel(
                 AlarmNotifications.RING_CHANNEL_ID,
                 localizedContext.getString(R.string.alarm_notification_channel_name),
-                minOf(
-                    oldRingChannel?.importance ?: NotificationManager.IMPORTANCE_HIGH,
-                    NotificationManager.IMPORTANCE_HIGH
-                )
+                NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                setSound(
-                    AlarmNotifications.ringChannelSoundUri(context),
-                    AlarmNotifications.ringChannelAudioAttributes()
-                )
+                setSound(null, null)
                 enableVibration(false)
                 vibrationPattern = null
                 lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
@@ -141,11 +134,8 @@ class NotificationChannelInitializer @Inject constructor(
                 vibrationPattern = null
                 lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
             }
-            notificationManager.apply {
+            context.getSystemService(NotificationManager::class.java).apply {
                 deleteNotificationChannel(AppUtils.ALARM_NOTIFICATION_CHANNEL) // no-op if absent
-                if (oldRingChannel != null) {
-                    deleteNotificationChannel(AlarmNotifications.OLD_RING_CHANNEL_ID)
-                }
                 createNotificationChannels(listOf(alarmChannel, alarmStatusChannel))
             }
 

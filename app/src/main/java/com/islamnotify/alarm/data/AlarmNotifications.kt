@@ -6,8 +6,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
-import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -40,23 +38,11 @@ class AlarmNotifications @Inject constructor(
         const val RING_NOTIFICATION_ID = 7000
 
         /**
-         * Channel of the ringing alarm (high importance, for the full-screen intent and heads-up).
-         * V2 uses a bundled 100 ms silent WAV as channel sound instead of setSound(null, null):
-         * Samsung One UI treats IMPORTANCE_HIGH channels with null sound + no vibration as
-         * non-noisy and suppresses the heads-up popup when the screen is on. Old IDs are deleted
-         * on channel setup.
+         * Channel of the ringing alarm (high importance, for the full-screen intent). A new id: the
+         * old AppUtils.ALARM_NOTIFICATION_CHANNEL was created with vibration by earlier versions
+         * and is deleted in NotificationChannelInitializer.
          */
-        const val OLD_RING_CHANNEL_ID = "ALARM_RINGING_CHANNEL"
-        const val RING_CHANNEL_ID = "ALARM_RINGING_CHANNEL_V2"
-
-        /** Bundled pure-silence WAV used so OEMs (Samsung One UI) allow heads-up popups. */
-        fun ringChannelSoundUri(context: Context): Uri =
-            "android.resource://${context.packageName}/${R.raw.alarm_channel_silence}".toUri()
-
-        fun ringChannelAudioAttributes(): AudioAttributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
+        const val RING_CHANNEL_ID = "ALARM_RINGING_CHANNEL"
 
         /** Channel for "Snoozed until…" and "Missed alarm" (default importance, silent). */
         const val STATUS_CHANNEL_ID = "ALARM_STATUS_NOTIFICATION_CHANNEL"
@@ -216,10 +202,6 @@ class AlarmNotifications @Inject constructor(
             // so Snooze/Stop stay reachable in the shade until acted on.
             .setDeleteIntent(serviceAction(AlarmRingingService.ACTION_REPOST_NOTIFICATION))
             .setContentIntent(screen)
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            // Pre-Oreo has no channels: a silent sound URI ensures OEMs still show heads-up.
-            builder.setSound(ringChannelSoundUri(context))
-        }
         if (fullScreen) builder.setFullScreenIntent(screen, true)
         return builder
     }
@@ -233,22 +215,17 @@ class AlarmNotifications @Inject constructor(
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(android.app.NotificationManager::class.java)
         if (manager.getNotificationChannel(RING_CHANNEL_ID) == null) {
-            val oldRing = manager.getNotificationChannel(OLD_RING_CHANNEL_ID)
             manager.createNotificationChannel(
                 android.app.NotificationChannel(
                     RING_CHANNEL_ID,
                     context.getString(R.string.alarm_notification_channel_name),
-                    minOf(
-                        oldRing?.importance ?: android.app.NotificationManager.IMPORTANCE_HIGH,
-                        android.app.NotificationManager.IMPORTANCE_HIGH
-                    )
+                    android.app.NotificationManager.IMPORTANCE_HIGH
                 ).apply {
-                    setSound(ringChannelSoundUri(context), ringChannelAudioAttributes())
+                    setSound(null, null)
                     enableVibration(false)
                     lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
                 }
             )
-            if (oldRing != null) manager.deleteNotificationChannel(OLD_RING_CHANNEL_ID)
         }
         if (manager.getNotificationChannel(STATUS_CHANNEL_ID) == null) {
             manager.createNotificationChannel(
