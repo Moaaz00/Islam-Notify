@@ -12,6 +12,7 @@ import com.islamnotify.calendar.domain.DateConfig
 import com.islamnotify.common.AppUtils
 import com.islamnotify.common.AppUtils.getLocalizedContext
 import com.islamnotify.common.data.LocationIdentity
+import com.islamnotify.common.data.PrayerInputsReader
 import com.islamnotify.common.domain.CrashReporter
 import com.islamnotify.events.domain.EventsWork
 import com.islamnotify.events.util.EventsUtils
@@ -43,6 +44,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -63,6 +66,7 @@ class MainViewModel @Inject constructor(
     private val locationRepository: LocationRepository,
     private val statusMonitor: StatusMonitor,
     private val prayerDataUseCase: PrayerDataUseCase,
+    private val prayerInputsReader: PrayerInputsReader,
     private val notificationWork: NotificationWork,
     private val mainPreferencesRepository: MainPreferencesRepository,
     eventsWork: EventsWork,
@@ -179,6 +183,8 @@ class MainViewModel @Inject constructor(
         populateData()
         observeNextPrayerChanges()
         reloadWhenPlaceChanges()
+        reloadWhenPrayerSettingsChange()
+        refreshWhenHijriOffsetChanges()
 
         viewModelScope.launch(Dispatchers.IO) {
             refreshHijriDate()
@@ -322,6 +328,36 @@ class MainViewModel @Inject constructor(
                 previous = current
                 previousCountryCode = currentCountryCode
             }
+        }
+    }
+
+    /**
+     * Recomputes prayer times and next-prayer selection live when calculation method, minute
+     * offsets, DST, or next-prayer visibility flags change in Settings. Ignores the initial
+     * emission (handled by [populateData]) and ignores cached-time writes via distinctUntilChanged.
+     */
+    private fun reloadWhenPrayerSettingsChange() {
+        viewModelScope.launch {
+            prayerInputsReader.changes()
+                .map { it?.config?.copy(autoCalculationMethod = null) }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { config ->
+                    if (config == null) return@collect
+                    loadJob?.cancel()
+                    loadJob = viewModelScope.launch { fetchPrayerData() }
+                }
+        }
+    }
+
+    /** Rebuilds the Home Hijri date line immediately when the Hijri offset changes in Settings. */
+    private fun refreshWhenHijriOffsetChanges() {
+        viewModelScope.launch {
+            calendarRepository.observeConfig()
+                .map { it.hijriOffset }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { refreshHijriDate() }
         }
     }
 
