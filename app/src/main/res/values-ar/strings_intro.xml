@@ -25,7 +25,7 @@
 
     <string name="intro_location_title">حدّد موقعك</string>
     <string name="intro_location_text">تُحسب مواقيت الصلاة حسب مدينتك.</string>
-    <string name="intro_location_note">يُستخدم موقعك لحساب مواقيت الصلاة فقط.</string>
+    <string name="intro_location_note">تُحسب مواقيت الصلاة على جهازك. قد يرسل أندرويد إحداثياتك التقريبية إلى مزوّد الخدمة لمعرفة اسم مدينتك.</string>
     <string name="intro_location_automatic_title">استخدم موقعي</string>
     <string name="intro_location_automatic_text">تتحدّث المواقيت تلقائيًا عند السفر.</string>
     <string name="intro_location_recommended">مُستحسن</string>

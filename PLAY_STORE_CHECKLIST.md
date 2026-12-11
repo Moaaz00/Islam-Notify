@@ -12,32 +12,15 @@ Tracking the 7 steps to publish. Status legend: ✅ decided/done · 🔲 pending
 - ⚠️ Constraint: to keep non-trader status the app must stay **free — no ads, no in-app purchases, no monetization**. If that ever changes, must switch to trader and publish a physical address (use a private mailbox/CMRA address, not home).
 - TODO: create a dedicated public **support email** (not personal).
 
-## 2. Write and host the privacy policy ✅
-Mandatory (app uses location + Firebase). Must be at a public URL and MUST match the Data Safety form (step 5).
-**DONE: published on Google Sites (Published site = Public), email noor.3la.noorcontact@gmail.com. Paste the live URL into Console at step 5 + link in-app.**
+## 2. Update the privacy policy
 
-**Verified data behavior from the code:**
-- **Location (fine + coarse):** collected for prayer-time calc + city name. Prayer calc is on-device (adhan2). Coordinates cached only in local DataStore; never sent to any server WE control; never attached to crash reports. → Data Safety: collected for App functionality, NOT shared.
-  - ⚠️ Nuance: city name uses Android's system `Geocoder`, which on GMS devices sends coordinates to **Google over the network** (OS-level platform processing, not our backend; ephemeral; only the returned city string is kept). Disclose in policy: "uses Android's geocoding service which may transmit coordinates to Google; the app itself stores/transmits nothing to its own servers." Not classed as third-party "sharing".
-- **Prayer times:** computed 100% locally (no API; the aladhan Retrofit code is commented out).
-- **Firebase Crashlytics + Analytics:** the ONLY data leaving the device → crash traces, device model/OS, install ID, usage events, IP-derived approximate region. Goes to Google. → Data Safety: crash logs + diagnostics, collected + shared with Google.
-- **None of:** account/login, ads, in-app purchases, data selling, user profiles.
+Settings → Preferences → Privacy policy contains English and Arabic policy text that works offline. The public policy was previously hosted on Google Sites. Publish the updated `PRIVACY_POLICY_paste-ready.txt` there and verify that the URL registered in Play Console opens while signed out.
 
-**Policy must include:** the two categories above, Firebase/Google named + linked, retention, encryption-in-transit, not-targeting-children, support email contact, deletion (uninstall clears on-device; Firebase per Google defaults).
+The app requests approximate location or lets the user pick a city without location permission. Android may send coordinates or typed city queries to its geocoding provider. The app saves locations, settings, alarms and athkar data locally. Android may back up eligible files. Release builds include Firebase Crashlytics and Analytics.
 
-**Draft written → `PRIVACY_POLICY.md`** (repo root). Placeholders to fill: [EFFECTIVE DATE], [SUPPORT EMAIL], [DEVELOPER NAME].
-TODO: fill placeholders → host on GitHub Pages / Google Sites → paste URL into Console + link in-app Settings.
+## 3. Foreground-service and full-screen alarm declarations
 
-## 3. Foreground-service declaration + in-app location disclosure 🔨
-**Foreground service — ONE now:** `.sounds.data.SoundsMediaService`, type `mediaPlayback`, plays the athan (alarms AlarmService was deleted). Uses Media3 MediaSession → correct fit for mediaPlayback.
-- Play Console → App content → **Foreground service permissions**: declare the use case ("plays the athan / call-to-prayer audio at prayer times with a media notification") + provide a short **demo video** of the athan playing with its notification.
-- TODO: ensure a way to trigger the athan on demand for the recording (tap a prayer / preview in settings).
-
-**Location disclosure — VERIFIED compliant (traced the flow):** first launch → IntroActivity (MainActivity's auto-request was commented out, now deleted). Intro `PermissionsSlide` shows the disclosure BEFORE the OS dialog; location request fires only on the "Grant" button tap (`IntroActivity.requestLocation`); Next is locked until granted; swipe disabled. In-app + affirmative action + describes data/purpose = meets prominent-disclosure requirements. Foreground-only, on-device → lenient category.
-- ✅ DONE: strengthened wording (EN + AR `intro_perm_location_subtitle`) → "Islam Notify uses your location on your device to calculate accurate prayer times. It is not shared."
-- ✅ DONE: deleted the dead `locationPermissionLauncher` + `checkPermissionsAndFetch()` in MainActivity. Debug build passes.
-
-**Status:** app-side work done. Remaining = submit the FGS declaration + video in the Console at upload (step 5).
+Both `SoundsMediaService` (athan and prayer audio) and `AlarmRingingService` (user-configured alarms) use the media playback service type. In Play Console, review the declared uses and demonstration video against this build. For `USE_FULL_SCREEN_INTENT`, complete the declaration and explain when a user-configured alarm presents its ringing screen. See [Google Play’s declaration requirements](https://support.google.com/googleplay/android-developer/answer/13392821).
 
 ## 4. Build the signed release .aab ✅ built — smoke-test pending
 - Keystore VERIFIED: `google_play_upload_keystore` (upload key, 2632 B) resolves from local.properties; all 4 RELEASE_* keys set. (Path shows `C\:/…` = escaped colon in .properties, normal.)
@@ -49,7 +32,7 @@ TODO: fill placeholders → host on GitHub Pages / Google Sites → paste URL in
 
 ## 5. Console declarations 🔨 (App content + Data safety, in Play Console)
 **5a. Data Safety** — MUST match PRIVACY_POLICY.md. Key definitions: "Collected"=transmitted off device; "Shared"=to a 3rd party (transfer to a service provider/processor like Firebase does NOT count as sharing).
-- Location (approximate + precise): Collected = Yes; Shared = No; Purpose = App functionality; user can decline. (Declare collected — consistent with policy — even though app doesn't send it to our server; geocoder = platform processing.)
+- Location and city search: review the geocoder and Analytics data flows against the current Data safety definitions and active release tracks. Automatic location uses coarse permission only. City search sends typed text to the Android geocoder. Analytics may derive a region from IP.
 - Crash logs (Crashlytics): Collected = Yes; Shared = No (Google = service provider).
 - Diagnostics / device-or-other-IDs (Analytics): Collected = Yes; Shared = No (default). Check Firebase data-sharing settings.
 - Security: encrypted in transit = Yes; deletion path = uninstall clears on-device + email contact.
@@ -57,9 +40,9 @@ TODO: fill placeholders → host on GitHub Pages / Google Sites → paste URL in
 **5b. Content rating** — IARC questionnaire → "Everyone" (no violence/UGC/etc.).
 **5c. Target audience** — 13+/adults, NOT children (avoids Families policy).
 **5d. Ads** — No.
-**5e. Foreground service** — mediaPlayback (athan). Submit use-case description + demo video (already recorded).
+**5e. Foreground service and full-screen intent** — cover both prayer audio and ringing alarms as described in step 3.
 **5f. App access** — all features work without login (no special access).
-**5g. Exact alarm** — USE_EXACT_ALARM has NO separate form (unlike SCHEDULE_EXACT_ALARM); core-function (prayer timing) justifies it. Keep justification ready if asked.
+**5g. Exact alarms** — document the user-configured alarm feature for the restricted `USE_EXACT_ALARM` permission and check the Console for current requirements.
 **5h. Not applicable:** government/financial/health/news = No.
 
 ## 6. Closed test — 12 testers / 14 continuous days 🔲 (LONG POLE — start early)

@@ -47,14 +47,15 @@ Console → **Create app**.
 - ⬜ App category: **Lifestyle**. Contact email (public).
 
 ### 3B. App content — Policy → App content  ← most of our prep lands here
-- ⬜ **Privacy policy**: paste the Google Sites URL.
+- ⬜ **Privacy policy**: publish the updated policy text, confirm the Google Sites URL opens when signed out, and enter it in Play Console.
 - ⬜ **App access**: "All functionality available without special access" (no login).
 - ⬜ **Ads**: **No**.
 - ⬜ **Content rating**: complete IARC questionnaire → Everyone.
 - ⬜ **Target audience**: 13+/adults; **not** children.
 - ⬜ **Data safety**: fill using `DATA_SAFETY_CHEATSHEET.md`.
 - ⬜ **Advertising ID**: see the AD_ID decision below.
-- ⬜ **Foreground service permissions**: declare **mediaPlayback** (athan) → paste use-case description + attach demo video.
+- ⬜ **Foreground service permissions**: declare media playback for prayer audio and user-configured ringing alarms. Provide the use cases and demonstration video.
+- ⬜ **Full-screen intent**: complete the declaration for the ringing screen shown for a user-configured alarm.
 - ⬜ Government/financial/health/news apps: **No** to all.
 
 ### 3C. Pricing & distribution — Monetize / countries

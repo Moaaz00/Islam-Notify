@@ -275,8 +275,8 @@
     <string name="dialog_perm_notification_rationale">Needed to show prayer times and event reminders. Allow it?</string>
     <string name="dialog_perm_notification_permanent">Needed to show prayer times and event reminders. You can allow it from app settings.</string>
     <string name="dialog_perm_location_title">Allow location</string>
-    <string name="dialog_perm_location_rationale">Prayer times are calculated from your location on your device. It is never shared. Allow it?</string>
-    <string name="dialog_perm_location_permanent">Prayer times are calculated from your location on your device. It is never shared. You can allow it from app settings.</string>
+    <string name="dialog_perm_location_rationale">The app uses your approximate location for prayer times. Android may send your coordinates to its provider to look up your city. Allow location access?</string>
+    <string name="dialog_perm_location_permanent">The app uses your approximate location for prayer times. Android may send your coordinates to its provider to look up your city. You can allow location access in app settings.</string>
     <string name="dialog_perm_battery_title">Never Miss an Azan</string>
     <string name="dialog_perm_battery_rationale">Prevents the device from delaying the Azan sounds. Allow it?</string>
     <string name="dialog_perm_battery_permanent">Prevents the device from delaying the Azan sounds. You can allow it from app settings.</string>

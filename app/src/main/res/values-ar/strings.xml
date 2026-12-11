@@ -275,8 +275,8 @@
     <string name="dialog_perm_notification_rationale">مطلوب لعرض مواقيت الصلاة وتذكيرات المناسبات. هل تسمح به؟</string>
     <string name="dialog_perm_notification_permanent">مطلوب لعرض مواقيت الصلاة وتذكيرات المناسبات. يمكنك السماح به من إعدادات التطبيق.</string>
     <string name="dialog_perm_location_title">السماح بالموقع</string>
-    <string name="dialog_perm_location_rationale">تُحسب مواقيت الصلاة من موقعك على جهازك، ولا يُشارك مع أحد. هل تسمح به؟</string>
-    <string name="dialog_perm_location_permanent">تُحسب مواقيت الصلاة من موقعك على جهازك، ولا يُشارك مع أحد. يمكنك السماح به من إعدادات التطبيق.</string>
+    <string name="dialog_perm_location_rationale">يستخدم التطبيق موقعك التقريبي لحساب مواقيت الصلاة. قد يرسل أندرويد إحداثياتك إلى مزوّد الخدمة لمعرفة اسم مدينتك. هل تسمح بإذن الموقع؟</string>
+    <string name="dialog_perm_location_permanent">يستخدم التطبيق موقعك التقريبي لحساب مواقيت الصلاة. قد يرسل أندرويد إحداثياتك إلى مزوّد الخدمة لمعرفة اسم مدينتك. يمكنك منح إذن الموقع من إعدادات التطبيق.</string>
     <string name="dialog_perm_battery_title">لا يفوتك أذان</string>
     <string name="dialog_perm_battery_rationale">يمنع الجهاز من تأخير تشغيل صوت الأذان. هل تسمح به؟</string>
     <string name="dialog_perm_battery_permanent">يمنع الجهاز من تأخير تشغيل صوت الأذان. يمكنك السماح به من إعدادات التطبيق.</string>

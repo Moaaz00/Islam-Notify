@@ -3,15 +3,20 @@ package com.islamnotify.settings.presentation
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -51,6 +56,31 @@ fun MasterSettingsScreen(
     alarmSettings: @Composable () -> Unit = {}
 ) {
     val context = LocalContext.current
+
+    var showPrivacyPolicy by rememberSaveable { mutableStateOf(false) }
+    if (showPrivacyPolicy) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyPolicy = false },
+            title = { Text(stringResource(R.string.settings_privacy_policy)) },
+            text = {
+                SelectionContainer {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        for (paragraph in stringArrayResource(R.array.privacy_policy_paragraphs)) {
+                            Text(paragraph)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPrivacyPolicy = false }) {
+                    Text(stringResource(R.string.warnings_close))
+                }
+            }
+        )
+    }
 
     var showNotificationPermDialog by remember { mutableStateOf(false) }
     var isNotificationPermPermanentlyDeclined by remember { mutableStateOf(false) }
@@ -287,9 +317,13 @@ fun MasterSettingsScreen(
                     ) { onEvent(SettingsEvent.OnClickLanguage) }
                     SettingsNavigationItem(
                         title = stringResource(R.string.settings_theme_title),
-                        subtitle = settingsUiState.value.theme,
-                        showDivider = false
+                        subtitle = settingsUiState.value.theme
                     ) { onEvent(SettingsEvent.OnClickTheme) }
+                    SettingsNavigationItem(
+                        title = stringResource(R.string.settings_privacy_policy),
+                        showDivider = false,
+                        onClick = { showPrivacyPolicy = true }
+                    )
                 }
             }
         }

@@ -30,7 +30,7 @@
     <!-- 3 · Location -->
     <string name="intro_location_title">Set your location</string>
     <string name="intro_location_text">Prayer times are calculated for your city.</string>
-    <string name="intro_location_note">Your location is used only to calculate prayer times.</string>
+    <string name="intro_location_note">Prayer times are calculated on your device. Android may send your approximate coordinates to its provider to find your city.</string>
     <string name="intro_location_automatic_title">Use my location</string>
     <string name="intro_location_automatic_text">Times update automatically when you travel.</string>
     <string name="intro_location_recommended">Recommended</string>
