@@ -32,8 +32,8 @@ android {
         //   patch: bug fixes only · minor: new user-visible feature (patch→0)
         //   major: redesign/breaking change (minor,patch→0)
         // versionCode is derived so it always increases with the name; never set it by hand.
-        val major = 2
-        val minor = 2
+        val major = 3
+        val minor = 0
         val patch = 0
         versionName = "$major.$minor.$patch"
         versionCode = major * 10000 + minor * 100 + patch
@@ -53,6 +53,13 @@ android {
                 keyAlias = localProperties.getProperty("RELEASE_KEY_ALIAS")
                 keyPassword = localProperties.getProperty("RELEASE_KEY_PASSWORD")
             }
+        }
+    }
+
+    // The app can switch between Arabic and English after installation.
+    bundle {
+        language {
+            enableSplit = false
         }
     }
 
