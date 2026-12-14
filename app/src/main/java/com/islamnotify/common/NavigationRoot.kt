@@ -44,6 +44,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +64,7 @@ import androidx.navigation.compose.dialog
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.islamnotify.settings.presentation.AlarmSettingsSection
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import com.islamnotify.ui.theme.isDark
@@ -103,6 +105,11 @@ import com.islamnotify.events.domain.EventFlags
 import com.islamnotify.events.domain.EventsPreferenceKeys
 import com.islamnotify.prayer_times.domain.model.PrayerConfig
 
+// Save the temporary page mapping alongside rememberPagerState across activity recreation.
+private data class TabSlide(val from: BottomTab, val to: BottomTab) : java.io.Serializable {
+    fun pages(tabs: List<BottomTab>) = tabs.filter { it == from || it == to }
+}
+
 /**
  * @param pendingRoute a deep-link route MainActivity resolved from its Intent (see
  *   [com.islamnotify.common.navigation.DeepLinkHandler]); opened once, then [onRouteConsumed].
@@ -120,21 +127,39 @@ fun NavigationRoot(
     // tabs follows the layout direction (LTR/RTL) and keeps each tab's ViewModel/scroll state alive.
     val navContext = LocalContext.current
     val tabs = remember { BottomTab.visible(navContext) }
-    val pagerState = rememberPagerState(initialPage = 0) { tabs.size }
+    var slide by rememberSaveable { mutableStateOf<TabSlide?>(null) }
+    val activeSlide = slide
+    // Keep the original order so the pager handles both LTR and RTL. During a tap even
+    // prefetch can only see the two endpoints. Stable page keys preserve each tab's state.
+    val pages = remember(tabs, activeSlide) {
+        activeSlide?.pages(tabs) ?: tabs
+    }
+    val pagerState = rememberPagerState { pages.size }
 
-    // Taps jump directly to the destination, even during a fling. Only gestures slide between tabs.
+    fun jumpToTab(tab: BottomTab) {
+        slide = null
+        pagerState.requestScrollToPage(tabs.indexOf(tab))
+    }
+
     fun selectTab(tab: BottomTab) {
-        val page = tabs.indexOf(tab)
-        if (page >= 0 && (page != pagerState.currentPage || pagerState.isScrollInProgress)) {
-            pagerState.requestScrollToPage(page)
+        if (tab == slide?.to) return
+        // Read the latest mapping even if a second tap arrives before recomposition.
+        val visibleTabs = slide?.pages(tabs) ?: tabs
+        val from = visibleTabs.getOrNull(pagerState.currentPage) ?: return
+        if (tab == from) {
+            if (slide != null || pagerState.isScrollInProgress) jumpToTab(tab)
+            return
         }
+        val next = TabSlide(from, tab)
+        slide = next
+        pagerState.requestScrollToPage(next.pages(tabs).indexOf(from))
     }
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val graphReady = backStackEntry != null
     val onTabRoot = currentDestination?.hasRoute<Screen.Main>() == true
-    val currentTab = tabs.getOrElse(pagerState.currentPage) { BottomTab.HOME }
+    val currentTab = activeSlide?.to ?: tabs.getOrElse(pagerState.currentPage) { BottomTab.HOME }
 
     // Match system status-bar and navigation-bar icon contrast to the current screen's top/bottom
     // surface and the app's in-app theme (independent of the phone's system dark mode).
@@ -170,8 +195,7 @@ fun NavigationRoot(
                     // Drop any pushed screens (e.g. Settings + dialog) back to the tab container,
                     // then switch the pager directly to the linked tab.
                     navController.popBackStack<Screen.Main>(inclusive = false)
-                    val targetPage = tabs.indexOf(tab)
-                    if (targetPage >= 0) pagerState.scrollToPage(targetPage)
+                    jumpToTab(tab)
                 }
                 else -> Unit // a tab hidden in this build (unfinished feature): ignore the link
             }
@@ -227,8 +251,27 @@ fun NavigationRoot(
     ) {
         composable<Screen.Main> {
             // Back from any non-Home tab returns to Home, matching the bottom-bar convention.
-            BackHandler(enabled = pagerState.currentPage != 0) {
-                selectTab(BottomTab.HOME)
+            BackHandler(enabled = currentTab != BottomTab.HOME || activeSlide != null) {
+                jumpToTab(BottomTab.HOME)
+            }
+
+            LaunchedEffect(activeSlide) {
+                if (activeSlide == null) return@LaunchedEffect
+                try {
+                    // Wait for the new keyed layout, including after a rotation mid-slide.
+                    snapshotFlow { pagerState.layoutInfo.visiblePagesInfo }.first { visible ->
+                        visible.isNotEmpty() && visible.all { pages.getOrNull(it.index)?.name == it.key }
+                    }
+                    if (slide == activeSlide) {
+                        pagerState.animateScrollToPage(
+                            pages.indexOf(activeSlide.to),
+                            animationSpec = tween(durationMillis = 250)
+                        )
+                    }
+                } finally {
+                    // Always restore swiping on cancellation, unless a newer action took over.
+                    if (slide == activeSlide) jumpToTab(activeSlide.to)
+                }
             }
 
             // Nested-pager behaviour on Calendar: Calendar's month grid HorizontalPager receives
@@ -236,9 +279,11 @@ fun NavigationRoot(
             // panel below switches between tabs.
             HorizontalPager(
                 state = pagerState,
+                key = { pages[it].name },
+                userScrollEnabled = activeSlide == null,
                 modifier = Modifier.fillMaxSize()
             ) { page ->
-                when (tabs[page]) {
+                when (pages[page]) {
                     BottomTab.HOME -> {
                         val viewModel: MainViewModel = hiltViewModel()
 
@@ -290,7 +335,7 @@ fun NavigationRoot(
                                 navController.navigate(Screen.AlarmEdit(kind = kind.name, preset = preset?.name))
                             },
                             onEdit = { id -> navController.navigate(Screen.AlarmEdit(id = id)) },
-                            onOpenHome = { selectTab(BottomTab.HOME) },
+                            onOpenHome = { jumpToTab(BottomTab.HOME) },
                             onOpenLocation = openLocationSettings
                         )
                     }
