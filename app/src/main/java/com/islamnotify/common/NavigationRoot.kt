@@ -42,7 +42,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -77,7 +76,6 @@ import com.islamnotify.common.navigation.BottomTab
 import com.islamnotify.calendar.presentation.CalendarRoute
 import com.islamnotify.athkar.presentation.athkarGraph
 import com.islamnotify.athkar.presentation.home.AthkarHomeScreen
-import kotlinx.coroutines.launch
 import com.islamnotify.location.presentation.locationGraph
 import com.islamnotify.location.presentation.navigateFromResumed
 import com.islamnotify.location.presentation.placePreview
@@ -123,7 +121,15 @@ fun NavigationRoot(
     val navContext = LocalContext.current
     val tabs = remember { BottomTab.visible(navContext) }
     val pagerState = rememberPagerState(initialPage = 0) { tabs.size }
-    val pagerScope = rememberCoroutineScope()
+
+    // Taps jump directly to the destination, even during a fling. Only gestures slide between tabs.
+    fun selectTab(tab: BottomTab) {
+        val page = tabs.indexOf(tab)
+        if (page >= 0 && (page != pagerState.currentPage || pagerState.isScrollInProgress)) {
+            pagerState.requestScrollToPage(page)
+        }
+    }
+
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val graphReady = backStackEntry != null
@@ -181,12 +187,7 @@ fun NavigationRoot(
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
             if (onTabRoot) {
-                AppBottomBar(tabs, currentTab) { tab ->
-                    val targetPage = tabs.indexOf(tab)
-                    if (targetPage >= 0 && targetPage != pagerState.currentPage) {
-                        pagerScope.launch { pagerState.animateScrollToPage(targetPage) }
-                    }
-                }
+                AppBottomBar(tabs, currentTab, onTabSelected = ::selectTab)
             }
         }
     ) { innerPadding ->
@@ -227,7 +228,7 @@ fun NavigationRoot(
         composable<Screen.Main> {
             // Back from any non-Home tab returns to Home, matching the bottom-bar convention.
             BackHandler(enabled = pagerState.currentPage != 0) {
-                pagerScope.launch { pagerState.animateScrollToPage(0) }
+                selectTab(BottomTab.HOME)
             }
 
             // Nested-pager behaviour on Calendar: Calendar's month grid HorizontalPager receives
@@ -235,7 +236,6 @@ fun NavigationRoot(
             // panel below switches between tabs.
             HorizontalPager(
                 state = pagerState,
-                beyondViewportPageCount = 1,
                 modifier = Modifier.fillMaxSize()
             ) { page ->
                 when (tabs[page]) {
@@ -290,12 +290,7 @@ fun NavigationRoot(
                                 navController.navigate(Screen.AlarmEdit(kind = kind.name, preset = preset?.name))
                             },
                             onEdit = { id -> navController.navigate(Screen.AlarmEdit(id = id)) },
-                            onOpenHome = {
-                                val homeIndex = tabs.indexOf(BottomTab.HOME)
-                                if (homeIndex >= 0) {
-                                    pagerScope.launch { pagerState.animateScrollToPage(homeIndex) }
-                                }
-                            },
+                            onOpenHome = { selectTab(BottomTab.HOME) },
                             onOpenLocation = openLocationSettings
                         )
                     }
