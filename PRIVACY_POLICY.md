@@ -1,170 +1,73 @@
-# Privacy Policy for Islam Notify
+# Islam Notify Privacy Policy
 
-**Effective date:** 15 July 2026
-**Last updated:** 11 December 2026
+Effective 15 July 2026 · Updated 14 December 2026
 
-This Privacy Policy explains how the **Islam Notify** mobile application handles information when you use it. Islam Notify is a free Android application that provides Islamic prayer time notifications, the athan (call to prayer) sound, prayer alarms, events, a Hijri calendar, and athkar lists.
+Islam Notify calculates prayer times on your phone. You can choose a city without giving the app access to your device location. You do not need an account. There are no ads, and we do not sell your information or share it for advertising.
 
-We have designed Islam Notify to keep your personal information on your device wherever possible. We do **not** operate any server that stores your data, we do **not** require an account, and we do **not** sell your information or use it for advertising.
+## 1. Who is responsible
 
-If you have any questions about this policy, contact us at **noor.3la.noorcontact@gmail.com**.
+The independent developer of Islam Notify is responsible for the information processed through the app. For privacy questions or requests, email noor.3la.noorcontact@gmail.com.
 
----
+## 2. How the app works
 
-## Summary (the short version)
+### 2.1 Your city and prayer times
 
-- **Location:** Used to calculate your prayer times and show your city name. Prayer times are calculated **on your device**. Android’s geocoding service may receive coordinates or city search text to look up places. Android may back up eligible app data as described in Section 5.
-- **Crash & diagnostic data:** We use Google Firebase (Crashlytics and Analytics) to receive pseudonymous crash reports and basic diagnostics so we can fix bugs and keep the App stable.
-- **No accounts, no ads, no sale of data, no user tracking profiles.**
+Choose a city manually or allow Android to provide your approximate location. In automatic mode, the app can refresh your location to keep the timetable current as you travel. Islam Notify does not request precise or background location permission.
 
-The sections below explain this in full.
+The app saves your selected or detected place, its coordinates, recent places and calculated prayer times on your device. This lets it show a timetable when you reopen the app or when a fresh location is unavailable. We do not operate a server that receives your location for prayer calculations.
 
----
+To find a city or display a place name, Android’s location lookup service may send your search text or coordinates to its provider. The provider varies by device and may be Google. A manual search can send the words you type even when location permission is off.
 
-## 1. Who we are
+### 2.2 Reliability and app usage
 
-Islam Notify is published by an independent developer. For any privacy question, data request, or complaint, you can reach us at:
+The published app uses two Google Firebase services. The developer can view reports from these services.
 
-- **Email:** noor.3la.noorcontact@gmail.com
+Firebase Crashlytics sends error reports, technical details about where a failure occurred, diagnostic messages, device and software information and installation identifiers. We use these reports to investigate problems such as an alarm that failed to start.
 
-For the purposes of the EU/UK General Data Protection Regulation (GDPR), the developer is the "data controller" for the limited data described in this policy.
+Google Analytics for Firebase collects app interactions, session information, device and operating system details, language and an identifier for the installation. We use these reports to understand how people use the app. Analytics may estimate your city or region from your internet connection’s IP address, even when device location permission is off. This estimate is separate from the coordinates used for prayer times.
 
----
+### 2.3 Your alarms, sounds and Athkar
 
-## 2. Information we collect and how we use it
+Your settings, alarms, reminders, Athkar lists and reading progress are stored in the app’s private storage. If you import a sound, the app copies the selected file into its sound library. You can remove the copy in the sound picker.
 
-### 2.1 Location information
+## 3. When information leaves your phone
 
-With your permission, the App uses your approximate location (`ACCESS_COARSE_LOCATION`) to calculate prayer times and identify your city. You can instead choose a city without granting device location access. Prayer times are calculated on your device in either mode.
+Google processes diagnostics and usage information, and your device’s location provider handles place searches as described above. Depending on your settings, Android may back up eligible app files and databases to your Google Account or transfer them to another device. This can include saved places and personal settings.
 
-The App saves the selected or detected place, its coordinates, and recent places in app storage so you can reuse them offline. When looking up a city name, Android’s geocoding service may send coordinates to the device’s geocoding provider. When searching by name, it may send the text you type to that provider. The provider varies by device and may be Google. The App does not operate its own location server.
+If you email us, we receive your email address and the information you choose to send. We use it to respond to your request. We may disclose information when required by law.
 
-You can change or revoke location access in Android **Settings → Apps → Islam Notify → Permissions**.
+## 4. Alerts and your lock screen
 
-### 2.2 Crash and diagnostic data (Google Firebase)
+Android schedules alarms and reminders and restores schedules after a restart. The app uses notifications, vibration and background audio to deliver alerts. With full-screen access, a ringing alarm can appear while your phone is locked. People nearby may see the alarm name. You can manage notifications and lock-screen access in Android settings.
 
-The App uses **Google Firebase Crashlytics** and **Google Firebase Analytics** to help us detect and fix crashes and to understand the App's overall stability.
+## 5. Your choices and how long data is kept
 
-**What may be collected by these Google services:**
-- crash reports and stack traces,
-- the state of the App at the time of a crash,
-- device information such as device model, operating-system version, and language,
-- a randomly generated installation identifier used by Crashlytics/Analytics,
-- basic usage and diagnostic events, and
-- an approximate, coarse region derived from your **IP address** (this is a standard function of analytics services and is unrelated to the device location described in Section 2.1).
+You can switch to a chosen city and revoke location access under Android Settings → Apps → Islam Notify → Permissions. Revoking permission leaves previously saved places on the phone. Clearing app storage or uninstalling removes the local copy, including your alarms and reading progress. Manage backups separately in your device settings.
 
-**Why:** solely to diagnose crashes, improve reliability, and understand aggregate app health. We do **not** use this data to identify you personally or to build an advertising profile.
+Clearing local data does not erase information already sent to service providers. Google keeps Crashlytics crash traces and associated identifiers for 90 days before beginning deletion. Analytics retention depends on the project’s data retention settings and Google’s policies. Place search records and backups follow the relevant provider’s policies.
 
-**Processor:** This data is collected and processed by **Google** as our service provider, in accordance with [Google's Privacy Policy](https://policies.google.com/privacy) and the [Firebase Privacy and Security documentation](https://firebase.google.com/support/privacy). Crash reporting is enabled in the published version of the App.
+## 6. Security and processing outside your country
 
-### 2.3 Alarms, athkar and sounds
+Android restricts other apps’ access to private app storage. Firebase encrypts data in transit. Google and its service providers may process information in other countries, including the United States. See the links below for details about Google’s safeguards.
 
-Settings, alarms, athkar lists and reading progress are stored in app files and databases. If you choose an audio file for an alert, the App copies that file into its sound library. You can remove imported sounds in the sound picker. Android backup may include eligible app data as described in Section 5.
+## 7. Children
 
-### 2.4 Information we do NOT collect
-
-For clarity, Islam Notify does **not**:
-- require you to create an account or provide your name, email, or phone number;
-- access your contacts, photos, device calendar, camera, or microphone;
-- contain third-party advertising or advertising identifiers;
-- contain in-app purchases;
-- sell or rent your personal information to anyone;
-- track you across other apps or websites.
-
----
-
-## 3. How your information is shared
-
-We do not share your personal information with third parties, **except**:
-
-- **Google Firebase (Crashlytics & Analytics)** — receives the crash and diagnostic data described in Section 2.2, acting as our service provider.
-- **Android geocoding provider** — may receive coordinates or city search text for place lookups as described in Section 2.1.
-- **Android backup** — may copy eligible app data to your Google Account backup or transfer it to another device, depending on your system settings.
-- **Legal requirements** — we may disclose information if required to do so by law, regulation, or valid legal process. (In practice we hold almost no data that could be disclosed, as most data never leaves your device.)
-
-We do **not** sell your personal information, and we do **not** share it for advertising or marketing.
-
----
-
-## 4. Device permissions we use
-
-The App uses the following permissions for these features.
-
-| Permission | Why the App uses it |
-|---|---|
-| `ACCESS_COARSE_LOCATION` | Use your approximate position to calculate prayer times and show your city name. |
-| `POST_NOTIFICATIONS` | Show prayer-time, alarm, event and athkar notifications. |
-| `USE_EXACT_ALARM` / `SCHEDULE_EXACT_ALARM` | Schedule time-sensitive prayer alerts, alarms and reminders. |
-| `USE_FULL_SCREEN_INTENT` | Show an alarm’s ringing screen when the phone is locked. |
-| `RECEIVE_BOOT_COMPLETED` | Restore scheduled alerts after a restart. |
-| `FOREGROUND_SERVICE_MEDIA_PLAYBACK` | Play the athan and alarms while the app is in the background. |
-| `WAKE_LOCK` | Allow the device to process and play a prayer alert even when idle. |
-| `VIBRATE` | Provide vibration for prayer alerts. |
-| `INTERNET` | Send crash/diagnostic data to Firebase and support city search and location lookup. |
-
----
-
-## 5. Data retention
-
-- **Local data and backups.** Clearing app storage or uninstalling removes the local copy of your data. When Android backup or device transfer is enabled, the operating system may include eligible app files and databases in your Google Account backup or restore them on another device. Backups have their own retention period. You can manage them in device settings.
-- **Firebase.** Crashlytics keeps crash stack traces and associated identifiers for 90 days before beginning deletion. Analytics retention depends on the project settings. Clearing app storage does not delete records already sent to these services. See Google’s documentation in Section 10.
-
----
-
-## 6. Data security
-
-Data transmitted to Google Firebase is encrypted in transit using industry-standard encryption (HTTPS/TLS). Data stored on your device is protected by Android's application sandbox. No method of transmission or storage is 100% secure, but because the App keeps most data on your device and collects no accounts or contact details, the amount of personal data at risk is minimal.
-
----
-
-## 7. Children's privacy
-
-Islam Notify is intended for a general audience and is **not directed at children under the age of 13** (or the equivalent minimum age in your jurisdiction). We do not knowingly collect personal information from children. If you believe a child has provided us with personal information, please contact us and we will take appropriate steps.
-
----
+Islam Notify is intended for a general audience and is not directed to children under 13. If you believe a child has provided personal information, please contact us.
 
 ## 8. Your privacy rights
 
-Because the App keeps most data on your device and does not require an account, you can exercise the most important controls directly:
+Depending on where you live, you may request access, correction, deletion or a copy of your information, object to processing, request restrictions or complain to your local data protection authority. Email noor.3la.noorcontact@gmail.com. We may need to verify your request. Because the app has no user accounts, we may be unable to link a particular installation’s reports to your email address.
 
-- **Access/revoke location:** Android **Settings → Apps → Islam Notify → Permissions**.
-- **Delete on-device data:** clear the App's data or uninstall the App.
+In the EEA and UK, the developer is the data controller. We rely on your consent for device location access and our legitimate interest in keeping the app stable and secure for crash diagnostics. You can withdraw location permission at any time.
 
-Depending on where you live, you **might** also have additional rights over the limited diagnostic data processed by Google on our behalf:
+## 9. Further information
 
-**EEA / UK (GDPR):** You have the right to access, correct, delete, restrict, or object to the processing of your personal data, and to data portability. Our legal bases for processing are your **consent** (for location access, which you grant through the Android permission prompt) and our **legitimate interests** (for crash diagnostics used to keep the App stable and secure). You may withdraw consent at any time by revoking the permission. You also have the right to lodge a complaint with your local data protection authority.
+Google Privacy Policy — https://policies.google.com/privacy
 
-**California (CCPA/CPRA):** We do **not** sell or "share" (as defined under California law) your personal information, and we do not use it for cross-context behavioral advertising. California residents may request access to or deletion of personal information we hold.
+Firebase privacy and security — https://firebase.google.com/support/privacy
 
-To make any request, email us at **noor.3la.noorcontact@gmail.com**. We may need to verify your request. Note that much of the diagnostic data is pseudonymous (tied only to a random installation identifier), which can limit our ability to locate data associated with a specific person.
+Google Analytics data collection — https://support.google.com/analytics/answer/11593727
 
----
+Android backup controls — https://support.google.com/android/answer/2819582
 
-## 9. International data transfers
-
-The App is available internationally. When crash/diagnostic data is processed by Google Firebase, it may be transferred to and processed on servers located in the United States or other countries where Google or its sub-processors operate. Google implements safeguards for such transfers as described in its privacy documentation (Section 10).
-
----
-
-## 10. Third-party services
-
-Further information about these services is available from Google.
-
-- **Google Firebase (Crashlytics & Analytics)** —
-  [Google Privacy Policy](https://policies.google.com/privacy) ·
-  [Firebase Privacy & Security](https://firebase.google.com/support/privacy)
-- [Android backup](https://support.google.com/android/answer/2819582)
-
----
-
-## 11. Changes to this policy
-
-We may update this Privacy Policy from time to time. When we do, we will revise the "Last updated" date at the top of this page and, where appropriate, provide notice within the App. Your continued use of the App after changes take effect constitutes acceptance of the updated policy.
-
----
-
-## 12. Contact us
-
-If you have any questions, concerns, or requests regarding this Privacy Policy or your data, please contact:
-
-Email: **noor.3la.noorcontact@gmail.com**
+We will update the date above when this policy changes.

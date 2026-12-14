@@ -2,12 +2,14 @@
 <resources>
     <string name="settings_privacy_policy">Privacy policy</string>
     <string-array name="privacy_policy_paragraphs">
-        <item>Privacy policy for Islam Notify · Updated 11 December 2026</item>
-        <item>Prayer times are calculated on your device. If you allow approximate location access, the app uses your coordinates to calculate prayer times and look up your city. You can also choose a city without granting location access. Android’s geocoding provider may receive your coordinates to identify your city, or the search text you enter to find a city.</item>
-        <item>The app saves your chosen or detected location and recent places for reuse. It also stores your settings, alarms, athkar lists and reading progress locally. If you import an audio file for an alert, the app copies the selected file into its sound library.</item>
-        <item>Android protects these records in app storage. Depending on your system settings, Android may copy eligible app files and databases to your Google Account backup or transfer them to another device. You can manage backups in your device settings.</item>
-        <item>The released app uses Google Firebase Crashlytics and Analytics to diagnose errors and understand app usage. Google receives crash traces, diagnostic logs, app interactions, installation identifiers, device and operating system information, and an approximate region derived from your IP address. Firebase encrypts data in transit. Google retains crash reports and usage data under its service retention policies and the project’s Analytics retention settings.</item>
-        <item>You can revoke location access in Android settings. Clearing app storage or uninstalling removes the local copy of your data. System backups and records already sent to Firebase have separate retention periods. Islam Notify has no accounts or advertising and does not sell your personal data.</item>
-        <item>For privacy questions or requests to access or delete data, contact the developer at noor.3la.noorcontact@gmail.com.</item>
+        <item>Islam Notify calculates prayer times on your phone. You can choose a city without granting location access. No account is needed. We show no ads and do not sell your data.</item>
+        <item>If you enable automatic location, the app uses your approximate position to update prayer times. We do not operate a location server. To find a place or display its name, Android may send your search text or coordinates to a provider such as Google.</item>
+        <item>Android protects your saved places, coordinates, timetable, settings, alarms, Athkar lists and reading progress in private app storage. Imported sounds are copied there too. Depending on your settings, Android may back up this data or transfer it to another device.</item>
+        <item>A ringing alarm can show its name on the lock screen. You can manage notifications, full-screen access and location permission in Android settings.</item>
+        <item>Google Firebase Crashlytics sends error reports and diagnostic logs to help us fix problems. Analytics reports app interactions and sessions. Both use installation identifiers and device and software details. Analytics may estimate your city or region from your IP address even if location access is off.</item>
+        <item>Firebase encrypts data in transit. Google keeps crash traces and associated identifiers for 90 days before starting deletion. Analytics retention depends on project settings and Google’s policies.</item>
+        <item>Clearing app storage or uninstalling removes local data. Backups and reports already sent to Google are managed separately.</item>
+        <item>For privacy questions or requests to access or delete information, email the developer at noor.3la.noorcontact@gmail.com.</item>
+        <item>Updated 14 December 2026</item>
     </string-array>
 </resources>
