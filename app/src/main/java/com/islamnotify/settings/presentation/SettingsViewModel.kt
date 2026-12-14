@@ -12,7 +12,6 @@ import com.islamnotify.calendar.domain.CalendarRepository
 import com.islamnotify.common.AppUtils.getLocalizedContext
 import com.islamnotify.common.domain.CrashReporter
 import com.islamnotify.events.domain.EventFlags
-import com.islamnotify.events.domain.EventsPreferenceKeys
 import com.islamnotify.events.domain.EventsWork
 import com.islamnotify.location.domain.LocationRepository
 import com.islamnotify.main.domain.MainPreferencesConfig
@@ -230,6 +229,7 @@ class SettingsViewModel @Inject constructor(
         }
         viewModelScope.launch {
             calendarRepository.saveConfig { it.copy(hijriOffset = offset) }
+            eventsWork.startWork()
             // Keep the ongoing prayer notification's Hijri date header in sync (only when enabled).
             if (_uiState.value.isNotificationEnabled) {
                 notificationWork.startWork()
@@ -346,7 +346,7 @@ class SettingsViewModel @Inject constructor(
         _uiState.update { it.copy(isNotificationEnabled = enabled) }
         viewModelScope.launch {
             if (enabled) {
-                notificationWork.startWork()
+                notificationWork.startWork(enable = true)
             } else {
                 notificationWork.cancel()
             }
@@ -356,7 +356,7 @@ class SettingsViewModel @Inject constructor(
     fun onToggleEventsNotification(enabled: Boolean) {
         _uiState.update { it.copy(isEventsEnabled = enabled) }
         viewModelScope.launch {
-            eventsWork.toggleFlag(EventsPreferenceKeys.IS_ALL_ENABLED, enabled)
+            eventsWork.setEnabled(enabled)
         }
     }
 
@@ -441,23 +441,7 @@ class SettingsViewModel @Inject constructor(
     fun onEventsSelectionChanged(flags: EventFlags) {
         _uiState.update { it.copy(eventFlags = flags) }
         viewModelScope.launch {
-            eventsWork.toggleFlag(EventsPreferenceKeys.MONDAY_FASTING, flags.mondayFasting)
-            eventsWork.toggleFlag(EventsPreferenceKeys.THURSDAY_FASTING, flags.thursdayFasting)
-            eventsWork.toggleFlag(EventsPreferenceKeys.WHITE_DAYS_FASTING, flags.whiteDaysFasting)
-            eventsWork.toggleFlag(EventsPreferenceKeys.ARFA_FASTING, flags.arafaFasting)
-            eventsWork.toggleFlag(EventsPreferenceKeys.TSUA_FASTING, flags.tasuaFasting)
-            eventsWork.toggleFlag(EventsPreferenceKeys.ASHORA_FASTING, flags.ashoraFasting)
-            eventsWork.toggleFlag(EventsPreferenceKeys.SHAWWAL_FASTING, flags.shawwalFasting)
-            eventsWork.toggleFlag(EventsPreferenceKeys.RAMADAN_EVENT, flags.ramadanEvent)
-            eventsWork.toggleFlag(EventsPreferenceKeys.RAMADAN_LAST_10_DAYS_EVENT, flags.ramdanLast10DaysEvent)
-            eventsWork.toggleFlag(EventsPreferenceKeys.DHU_AL_HIJJA_FIRST_10_DAYS_EVENT, flags.dhuAlHijjahFirst10DaysEvent)
-            eventsWork.toggleFlag(EventsPreferenceKeys.FRIDAY_EVENT, flags.fridayEvent)
-            eventsWork.toggleFlag(EventsPreferenceKeys.EID_AL_FITR_EVENT, flags.eidAlFitrEvent)
-            eventsWork.toggleFlag(EventsPreferenceKeys.EID_AL_ADHA_EVENT, flags.eidAlAdhaEvent)
-            eventsWork.toggleFlag(EventsPreferenceKeys.MUHARRAM_EVENT, flags.muharramEvent)
-            eventsWork.toggleFlag(EventsPreferenceKeys.RAJAB_EVENT, flags.rajabEvent)
-            eventsWork.toggleFlag(EventsPreferenceKeys.DHU_AL_QIDA_EVENT, flags.dhuAlQidaEvent)
-            eventsWork.toggleFlag(EventsPreferenceKeys.DHU_AL_HIJJA_EVENT, flags.dhuAlHijjahEvent)
+            eventsWork.saveSelection(flags)
         }
     }
 

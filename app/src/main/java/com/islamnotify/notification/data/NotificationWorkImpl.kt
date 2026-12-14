@@ -1,5 +1,6 @@
 package com.islamnotify.notification.data
 
+import kotlinx.coroutines.CancellationException
 import android.app.AlarmManager
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -11,7 +12,6 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.await
-import androidx.work.impl.awaitWithin
 import com.islamnotify.android.AlarmReceiver
 import com.islamnotify.common.AppUtils
 import com.islamnotify.common.domain.CrashReporter
@@ -20,8 +20,9 @@ import com.islamnotify.notification.domain.NotificationWorkResult
 import com.islamnotify.notification.util.NotificationUtils
 import com.islamnotify.prayer_times.domain.model.PrayerTypes
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
 class NotificationWorkImpl @Inject constructor(
     @param:ApplicationContext val context: Context,
@@ -37,11 +38,12 @@ class NotificationWorkImpl @Inject constructor(
     }
 
 
-    override suspend fun startWork(): NotificationWorkResult {
+    override suspend fun startWork(enable: Boolean): NotificationWorkResult {
         Log.d(TAG, "Repository's startWork() is starting")
         try {
-            notificationDataStore.enableNotification()
-            return notificationWorkHandler.doNotificationWork()
+            return notificationWorkHandler.doNotificationWork(enable)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Repository's startWork() error: ", e)
             crashReporter.recordNonFatal(e)
@@ -53,7 +55,7 @@ class NotificationWorkImpl @Inject constructor(
 
     override suspend fun startWorkInBackground(expedited: Boolean) {
         try {
-            notificationDataStore.enableNotification()
+            if (!isEnabled().first()) return
             val workManager = WorkManager.getInstance(context)
             val workRequest = OneTimeWorkRequestBuilder<NotificationWorker>()
                 .apply {
@@ -70,6 +72,8 @@ class NotificationWorkImpl @Inject constructor(
             ).await()
 
             Log.d(TAG, "Repository's startWorkInBackground(): worker is requested")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Repository's startWorkInBackground() error: ", e)
             crashReporter.recordNonFatal(e)
@@ -78,7 +82,7 @@ class NotificationWorkImpl @Inject constructor(
     }
 
 
-//    override suspend fun startWork(): NotificationWorkResult {
+//    override suspend fun startWork(enable: Boolean): NotificationWorkResult {
 //        Log.d("NotificationFlow", "Repository's startWork() is starting")
 //        try {
 //            notificationDataStore.enableNotification()
@@ -153,8 +157,7 @@ class NotificationWorkImpl @Inject constructor(
 
 //
 
-    override suspend fun cancel() {
-        notificationDataStore.disableNotification()
+    override suspend fun cancel() = notificationWorkHandler.cancelWork {
         cancelNotification()
         cancelPrayerAlarms()
         cancelMidnightAlarm()
@@ -241,5 +244,6 @@ class NotificationWorkImpl @Inject constructor(
         workManager.cancelUniqueWork(TAG_ONE_TIME_WORK_REQUEST)
         workManager.cancelUniqueWork(NotificationUtils.PRAYERS_WORK_REQUEST_TAG)
         workManager.cancelUniqueWork(NotificationUtils.MIDNIGHT_WORK_REQUEST_TAG)
+        NotificationUtils.midnightWorkNames.forEach { workManager.cancelUniqueWork(it) }
     }
 }

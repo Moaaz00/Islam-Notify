@@ -1,10 +1,12 @@
 package com.islamnotify.events.domain
 
-data class EventsData(
-    var title: String,
-    var subtitle: String,
-    var requestCode: Int,
-    var isToday: Boolean,
-    var triggerTime: Long,
-    var isEnabled: Boolean
+import com.islamnotify.prayer_times.domain.model.PrayerTypes
+
+internal data class EventsData(
+    val titleResId: Int,
+    val subtitleResId: Int,
+    val requestCode: Int,
+    val isToday: Boolean,
+    val trigger: PrayerTypes,
+    val isEnabled: Boolean
 )

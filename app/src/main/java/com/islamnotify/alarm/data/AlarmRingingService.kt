@@ -35,7 +35,6 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -81,7 +80,7 @@ class AlarmRingingService : Service() {
             stopIfIdle()
         }
     )
-    private val mutex = Mutex()
+    private val mutex get() = session.mutationMutex
     /** ACTION_START requests received but not yet handled; the service must not stop meanwhile. */
     private val pendingStarts = AtomicInteger(0)
     private var audio: AlarmAudio? = null
@@ -154,6 +153,10 @@ class AlarmRingingService : Service() {
                     if (!enterForeground(notification)) notifications.updateRinging(notification)
                 }
             }
+            ACTION_REMOVE_ALARM -> {
+                val id = intent.getLongExtra(AlarmRingReceiver.EXTRA_ALARM_ID, -1L)
+                scope.launch { mutex.withLock { removeChangedAlarm(id) } }
+            }
             else -> stopIfIdle()
         }
         // Not sticky: if the system kills the ring, the saved "ringing since" is reported as
@@ -182,6 +185,15 @@ class AlarmRingingService : Service() {
 
     // ------------------------------------------------------------------ start
 
+    private suspend fun availablePrayerTimes(): PrayerDaySource = try {
+        prayerTimes.currentSource() ?: NO_PRAYER_TIMES
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        crashReporter.recordNonFatal(e)
+        NO_PRAYER_TIMES
+    }
+
     private suspend fun addAlarm(id: Long) {
         val current = session.state.value
         if (current?.ids?.contains(id) == true) {
@@ -208,12 +220,20 @@ class AlarmRingingService : Service() {
 
         val now = System.currentTimeMillis()
         val ringing = alarm.copy(ringingSince = now)
-        if (!locked) repository.save(ringing)
+        if (!locked) {
+            repository.save(ringing)
+            // Repair an interrupted ring, including a one-time alarm edited while ringing.
+            try {
+                RingRecoveryWorker.enqueue(this, ringing.id, now)
+            } catch (e: Exception) {
+                crashReporter.recordNonFatal(e)
+            }
+        }
         notifications.cancelStatus(id)
 
         if (current == null) {
             // Before unlock prayer times can't be read: no info line and no prayer-end limit.
-            source = if (locked) NO_PRAYER_TIMES else prayerTimes.currentSource() ?: NO_PRAYER_TIMES
+            source = if (locked) NO_PRAYER_TIMES else availablePrayerTimes()
             publish(listOf(ringing), startedAt = now, previous = null)
             session.clearIncoming(id) // only now: until published, "incoming" keeps it active
             startRingingEffects(ringing)
@@ -250,9 +270,7 @@ class AlarmRingingService : Service() {
                     }
                 }
         }
-        audio = AlarmAudio(this, crashReporter) { inCall -> session.setInCall(inCall) }.also {
-            it.start(alarm.sound, alarm.vibrate, alarm.gentleStart)
-        }
+        playAlarm(alarm)
         // Keeps "in N min" and the snooze limit current while ringing.
         refreshJob = scope.launch {
             while (isActive) {
@@ -261,6 +279,12 @@ class AlarmRingingService : Service() {
                     session.state.value?.takeIf { !it.ending }?.let { publish(it.alarms, it.startedAt, previous = it) }
                 }
             }
+        }
+    }
+
+    private fun playAlarm(alarm: PrayerAlarm) {
+        audio = AlarmAudio(this, crashReporter) { inCall -> session.setInCall(inCall) }.also {
+            it.start(alarm.sound, alarm.vibrate, alarm.gentleStart)
         }
     }
 
@@ -310,6 +334,26 @@ class AlarmRingingService : Service() {
 
     // ------------------------------------------------------------------ end
 
+    private suspend fun removeChangedAlarm(id: Long) {
+        val state = session.state.value ?: return stopIfIdle()
+        val ringing = state.alarms.firstOrNull { it.id == id } ?: return
+        val current = repository.get(id)
+        if (current?.enabled == true && current.ringingSince == ringing.ringingSince) return
+
+        val remaining = state.alarms.filterNot { it.id == id }
+        if (remaining.isEmpty()) {
+            stopRinging()
+        } else {
+            publish(remaining, startedAt = state.startedAt, previous = state)
+            if (state.alarms.first().id == id) {
+                audio?.stop()
+                playAlarm(remaining.first())
+            }
+        }
+        if (current?.enabled == false) finishQuietly(current)
+        else if (current != null) scheduler.reschedule(id)
+    }
+
     private suspend fun endRing(outcome: Outcome) {
         val state = session.state.value ?: return stopIfIdle()
         if (state.ending) return
@@ -324,7 +368,7 @@ class AlarmRingingService : Service() {
                 // A ring that started before unlock: first bring Room up to date with what
                 // happened before unlock, and use the prayer times that can be read now.
                 lockedScheduler.applyPendingLockedOutcomes()
-                if (source === NO_PRAYER_TIMES) source = prayerTimes.currentSource() ?: NO_PRAYER_TIMES
+                if (source === NO_PRAYER_TIMES) source = availablePrayerTimes()
             }
             for (ringing in state.alarms) {
                 if (locked) {
@@ -343,6 +387,12 @@ class AlarmRingingService : Service() {
                     if (!alarm.enabled) {
                         // Switched off while ringing: just end it (no snooze, no notification).
                         finishQuietly(alarm)
+                        continue
+                    }
+                    if (alarm.ringingSince == null && alarm.nextRingAt == null) {
+                        // A timing edit reset the row while this occurrence was still ringing.
+                        session.release(alarm.id)
+                        scheduler.reschedule(alarm.id)
                         continue
                     }
                     // Re-checked now (the screen's numbers can be up to 30 s old).
@@ -497,6 +547,7 @@ class AlarmRingingService : Service() {
         const val ACTION_SNOOZE = "com.islamnotify.alarm.action.SNOOZE"
         const val ACTION_STOP = "com.islamnotify.alarm.action.STOP"
         const val ACTION_REPOST_NOTIFICATION = "com.islamnotify.alarm.action.REPOST_NOTIFICATION"
+        private const val ACTION_REMOVE_ALARM = "com.islamnotify.alarm.action.REMOVE_ALARM"
         private const val TAG = "AlarmFlow"
         private const val WAKE_LOCK_TAG = "IslamNotify:AlarmRing"
         private const val REFRESH_MS = 30_000L
@@ -508,6 +559,15 @@ class AlarmRingingService : Service() {
                 Intent(context, AlarmRingingService::class.java)
                     .setAction(ACTION_START)
                     .putExtra(AlarmRingReceiver.EXTRA_ALARM_ID, alarmId)
+            )
+        }
+
+        /** Remove a disabled, deleted or rescheduled alarm from the active ring. */
+        fun removeAlarm(context: Context, id: Long) {
+            context.startService(
+                Intent(context, AlarmRingingService::class.java)
+                    .setAction(ACTION_REMOVE_ALARM)
+                    .putExtra(AlarmRingReceiver.EXTRA_ALARM_ID, id)
             )
         }
 

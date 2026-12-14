@@ -1,5 +1,6 @@
 package com.islamnotify.alarm.presentation
 
+import androidx.compose.ui.platform.LocalConfiguration
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -308,13 +309,9 @@ fun AlarmEditRoute(onClose: () -> Unit, viewModel: AlarmEditViewModel = hiltView
                     onClick = { clearInputFocus(); showSnoozePicker = true }
                 )
                 Divider()
-                var nameText by rememberSaveable(state.loaded) { mutableStateOf(state.draft.name) }
                 OutlinedTextField(
-                    value = nameText,
-                    onValueChange = {
-                        nameText = it
-                        viewModel.setName(it)
-                    },
+                    value = state.draft.name,
+                    onValueChange = viewModel::setName,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { clearInputFocus() }),
@@ -367,13 +364,14 @@ fun AlarmEditRoute(onClose: () -> Unit, viewModel: AlarmEditViewModel = hiltView
         )
     }
     if (showSnoozePicker) {
+        val snoozeOffLabel = stringResource(R.string.alarm_snoozes_off)
         // The app's existing single-choice dialog.
         SingleSelectDialog(
             title = stringResource(R.string.alarm_snoozes_allowed),
             items = AlarmDefaults.MAX_SNOOZE_OPTIONS,
             selectedItem = state.draft.maxSnoozes,
             itemLabel = { count ->
-                if (count == 0) context.getString(R.string.alarm_snoozes_off) else count.toString()
+                if (count == 0) snoozeOffLabel else count.toString()
             },
             onDismiss = { showSnoozePicker = false },
             onConfirm = {
@@ -427,14 +425,13 @@ private fun Preview(preview: ZonedDateTime?) {
 
 @Composable
 private fun ringsLabel(preview: ZonedDateTime?): String {
-    val context = LocalContext.current
     if (preview == null) return stringResource(R.string.alarm_rings_unknown)
     val days = ChronoUnit.DAYS.between(ZonedDateTime.now().toLocalDate(), preview.toLocalDate())
     return when (days) {
         0L -> stringResource(R.string.alarm_rings_today)
         1L -> stringResource(R.string.alarm_rings_tomorrow)
         else -> {
-            val locale = context.resources.configuration.locales[0]
+            val locale = LocalConfiguration.current.locales[0]
             val date = DateTimeFormatter.ofPattern("EEE d MMM", locale)
                 .withDecimalStyle(DecimalStyle.of(locale))
                 .format(preview)

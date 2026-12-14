@@ -1,5 +1,6 @@
 package com.islamnotify.notification.domain
 
+import com.islamnotify.prayer_times.domain.model.PrayerDay
 import com.islamnotify.prayer_times.domain.model.PrayerEntities
 import com.islamnotify.prayer_times.domain.model.PrayerTypes
 import java.time.LocalTime
@@ -42,8 +43,21 @@ object PrayerNotificationCalculator {
         events: List<PrayerTypes>,
         now: ZonedDateTime
     ): PrayerNotificationState? {
+        return compute(events, now) { occurrencesOf(it, times, now) }
+    }
+
+    fun compute(days: List<PrayerDay>, events: List<PrayerTypes>, now: ZonedDateTime): PrayerNotificationState? =
+        compute(events, now) { type ->
+            days.mapNotNull { day -> day[type]?.let { EventOccurrence(type, it) } }
+        }
+
+    private fun compute(
+        events: List<PrayerTypes>,
+        now: ZonedDateTime,
+        occurrencesFor: (PrayerTypes) -> List<EventOccurrence>
+    ): PrayerNotificationState? {
         val nowMillis = now.toInstant().toEpochMilli()
-        val occurrences = events.flatMap { occurrencesOf(it, times, now) }
+        val occurrences = events.flatMap(occurrencesFor)
         if (occurrences.isEmpty()) return null
 
         // minByOrNull/maxByOrNull keep the first of equal elements: list order breaks ties.
@@ -55,7 +69,7 @@ object PrayerNotificationCalculator {
         val progress = ((nowMillis - previous.millis) * PROGRESS_MAX / span)
             .coerceIn(0L, PROGRESS_MAX.toLong()).toInt()
 
-        val rows = tableRows(hero, times, now, nowMillis) ?: return null
+        val rows = tableRows(hero, occurrencesFor, nowMillis) ?: return null
 
         return PrayerNotificationState(
             hero = hero,
@@ -72,12 +86,11 @@ object PrayerNotificationCalculator {
      */
     private fun tableRows(
         hero: EventOccurrence,
-        times: Map<PrayerTypes, LocalTime>,
-        now: ZonedDateTime,
+        occurrencesFor: (PrayerTypes) -> List<EventOccurrence>,
         nowMillis: Long
     ): List<TableRow>? {
         val boldType = rowOf(hero.type)
-        val boldOccurrences = occurrencesOf(boldType, times, now)
+        val boldOccurrences = occurrencesFor(boldType)
         val bold = if (hero.type in IQAMA_TYPES) {
             // The iqama's own prayer: the latest one at or before the iqama.
             boldOccurrences.filter { it.millis <= hero.millis }.maxByOrNull { it.millis }
@@ -87,12 +100,12 @@ object PrayerNotificationCalculator {
         } ?: return null
 
         // The Fajr that starts the bold row's prayer day.
-        val dayStart = occurrencesOf(PrayerTypes.FAJR, times, now)
+        val dayStart = occurrencesFor(PrayerTypes.FAJR)
             .filter { it.millis <= bold.millis }
             .maxByOrNull { it.millis } ?: return null
 
         return TABLE_TYPES.map { type ->
-            val occurrence = occurrencesOf(type, times, now)
+            val occurrence = occurrencesFor(type)
                 .filter { it.millis >= dayStart.millis }
                 .minByOrNull { it.millis } ?: return null
             val state = when {

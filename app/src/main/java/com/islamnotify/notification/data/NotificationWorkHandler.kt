@@ -1,5 +1,9 @@
 package com.islamnotify.notification.data
 
+import java.time.LocalDate
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationManager
@@ -19,7 +23,7 @@ import androidx.work.WorkManager
 import com.islamnotify.android.AlarmReceiver
 import com.islamnotify.calendar.domain.CalendarRepository
 import com.islamnotify.common.AppUtils
-import com.islamnotify.common.AppUtils.toPrayerDataList
+import com.islamnotify.prayer_times.domain.model.PrayerTypes
 import com.islamnotify.common.domain.CrashReporter
 import com.islamnotify.notification.domain.NotificationFailureCauses
 import com.islamnotify.notification.domain.NotificationWorkResult
@@ -40,7 +44,8 @@ class NotificationWorkHandler(
     val alarmManager: AlarmManager,
     val calendarRepository: CalendarRepository,
     val crashReporter: CrashReporter,
-    val deliveryLog: DeliveryLog
+    val deliveryLog: DeliveryLog,
+    private val preferences: NotificationDataStore
 ) {
 
     companion object {
@@ -50,29 +55,38 @@ class NotificationWorkHandler(
     private val renderer = PrayerNotificationRenderer(context)
 
 
-    suspend fun doNotificationWork(): NotificationWorkResult {
+    private val workMutex = Mutex()
+
+    suspend fun cancelWork(cancelSchedules: () -> Unit) = workMutex.withLock {
+        preferences.disableNotification()
+        cancelSchedules()
+    }
+
+    suspend fun doNotificationWork(enable: Boolean = false): NotificationWorkResult = workMutex.withLock {
+        if (enable) preferences.enableNotification()
+        if (!preferences.isNotificationEnabled().first()) return@withLock NotificationWorkResult.Error(null)
+
         // check for permissions
         val failureCauses = checkForPermissions()
 
         if (failureCauses.contains(NotificationFailureCauses.NOTIFICATION_PERMISSION_DENIED)) {
             Log.e(TAG, "doNotificationWork: notification permission denied. canceling work")
             crashReporter.log("NotificationWorkHandler: notification permission denied, work cancelled")
-            return NotificationWorkResult.Error(failureCauses)
+            return@withLock NotificationWorkResult.Error(failureCauses)
         }
 
-        //fetch prayer data
-        return when (val result = prayerDataUseCase.getPrayerDataWithLastLocation()) {
+        // Keep the daily recovery scheduled even if today's prayer data is unavailable.
+        scheduleMidnightAlarms()
+        when (val result = prayerDataUseCase.getPrayerDataWithLastLocation()) {
             is LocationPrayerResult.Success -> {
-                schedulePrayerAlarms(result.prayerData)
-                scheduleMidnightAlarms()
                 sendNotification(result.prayerData, result.locationData.locationName.orEmpty())
+                schedulePrayerAlarms(result.prayerData)
                 NotificationWorkResult.Success(failureCauses)
             }
 
             is LocationPrayerResult.LocationStale -> {
-                schedulePrayerAlarms(result.prayerData)
-                scheduleMidnightAlarms()
                 sendNotification(result.prayerData, result.locationData.locationName.orEmpty())
+                schedulePrayerAlarms(result.prayerData)
                 NotificationWorkResult.Success(failureCauses)
             }
 
@@ -113,7 +127,14 @@ class NotificationWorkHandler(
 
 
         // schedule alarms for all prayers
-        val prayerDataList: List<PrayerData> = prayerEntities.toPrayerDataList()
+        // Include after-midnight events from yesterday, and pre-arm tomorrow's first prayers.
+        val now = System.currentTimeMillis()
+        val prayerDataList = PrayerTypes.entries.mapNotNull { type ->
+            val next = prayerEntities.days.mapNotNull { it[type] }
+                .filter { it.toInstant().toEpochMilli() > now }
+                .minByOrNull { it.toInstant() } ?: return@mapNotNull null
+            PrayerData(type = type, time = next.toLocalTime().toString(), millis = next.toInstant().toEpochMilli())
+        }
         val intent = Intent(context, AlarmReceiver::class.java)
         intent.action = AppUtils.NOTIFICATION_ALARM_ACTION
 
@@ -124,7 +145,7 @@ class NotificationWorkHandler(
         }
 
         prayerDataList.forEach { prayerData ->
-            if (prayerData.millis > System.currentTimeMillis() + 2_000) {
+            if (prayerData.millis > System.currentTimeMillis()) {
                 scheduleSingleAlarm(prayerData, intent, canScheduleExactAlarms)
             }
         }
@@ -212,7 +233,7 @@ class NotificationWorkHandler(
                 .build()
 
             WorkManager.getInstance(context).enqueueUniqueWork(
-                NotificationUtils.MIDNIGHT_WORK_REQUEST_TAG,
+                NotificationUtils.midnightWorkName(LocalDate.now().plusDays(1)),
                 ExistingWorkPolicy.REPLACE,
                 oneTimeWorkRequest
             )
@@ -248,7 +269,7 @@ class NotificationWorkHandler(
     ) {
         val now = ZonedDateTime.now()
         val state = PrayerNotificationCalculator.compute(
-            times = PrayerNotificationCalculator.eventTimes(prayerEntities),
+            days = prayerEntities.days,
             events = prayerDataUseCase.getNextEventTypes(),
             now = now
         )
@@ -297,17 +318,18 @@ class NotificationWorkHandler(
      * cached prayer times and location, so it's cheap. Does nothing if the user dismissed the
      * notification (allowed on Android 14+); the next prayer alarm brings it back.
      */
-    suspend fun refreshNotification() {
+    suspend fun refreshNotification() = workMutex.withLock {
+        if (!preferences.isNotificationEnabled().first()) return@withLock
         if (!isNotificationShowing()) {
             Log.d(TAG, "refreshNotification: notification not showing, skipping")
-            return
+            return@withLock
         }
 
         val initialData = prayerDataUseCase.loadInitialData()
         val prayerData = initialData.prayerData
         if (prayerData == null) {
             Log.w(TAG, "refreshNotification: no cached prayer times")
-            return
+            return@withLock
         }
         sendNotification(prayerData, initialData.locationData?.locationName.orEmpty())
     }

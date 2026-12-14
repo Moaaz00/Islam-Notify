@@ -1,8 +1,11 @@
 package com.islamnotify.alarm.presentation
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -66,7 +69,7 @@ fun RingingScreen(
     onStop: () -> Unit
 ) {
     val context = LocalContext.current
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .drawWithCache {
@@ -94,7 +97,10 @@ fun RingingScreen(
             .padding(horizontal = 22.dp)
     ) {
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(Modifier.height(48.dp))
@@ -127,7 +133,7 @@ fun RingingScreen(
                 InfoPill(text = AlarmText.infoLine(context, info, now), urgent = info.urgent)
             }
 
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.weight(1f).heightIn(min = 16.dp))
 
             if (state.canSnooze) {
                 SnoozeControls(state, onShorterSnooze, onLongerSnooze, onSnooze)

@@ -14,5 +14,19 @@ data class PrayerEntities(
     var isha: PrayerData,
     var iqamaIsha: PrayerData,
     var midnight: PrayerData,
-    var lastThird: PrayerData
+    var lastThird: PrayerData,
+    val days: List<PrayerDay> = emptyList()
 )
+
+/** Keep the configured order for a tie (e.g. a zero-minute iqama offset). */
+fun PrayerEntities.nextEvent(types: List<PrayerTypes>, nowMillis: Long): NextPrayerData {
+    val next = types.flatMap { type ->
+        days.mapNotNull { day -> day[type]?.let { type to it } }
+    }.filter { it.second.toInstant().toEpochMilli() > nowMillis }
+        .minByOrNull { it.second.toInstant() } ?: return NextPrayerData()
+    return NextPrayerData(
+        type = next.first,
+        time = next.second.format(PrayerTimes.HH_MM),
+        millis = next.second.toInstant().toEpochMilli()
+    )
+}

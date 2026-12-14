@@ -1,5 +1,6 @@
 package com.islamnotify.alarm.data
 
+import kotlinx.coroutines.sync.Mutex
 import com.islamnotify.alarm.domain.AlarmDefaults
 import com.islamnotify.alarm.domain.PrayerAlarm
 import com.islamnotify.alarm.domain.RingInfo
@@ -20,6 +21,8 @@ import javax.inject.Singleton
  */
 @Singleton
 class AlarmRingingSession @Inject constructor() {
+    // Serialize editor and list mutations with the ringing service's database updates.
+    internal val mutationMutex = Mutex()
 
     data class State(
         /** Alarms ringing together (usually one; two when they share a minute). */

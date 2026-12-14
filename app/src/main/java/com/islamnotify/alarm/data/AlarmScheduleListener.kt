@@ -19,7 +19,7 @@ class AlarmScheduleListener @Inject constructor(
         // survive updates). Only a recent boot means nothing can be in flight.
         val afterBoot = reason == PrayerScheduleListener.Reason.BOOT_OR_UPDATE &&
             SystemClock.elapsedRealtime() < RECENT_BOOT_MS
-        scheduler.rescheduleAll(afterBoot)
+        check(scheduler.rescheduleAll(afterBoot)) { "Alarm registrations incomplete" }
     }
 
     private companion object {

@@ -66,6 +66,7 @@ fun PrayerAlarm.endOfRing(): PrayerAlarm = copy(
 /** State reset for an alarm the user just saved or switched on. */
 fun PrayerAlarm.freshStart(): PrayerAlarm = copy(
     enabled = true,
+    skippedPrayerEpochDay = null,
     skipUntil = null,
     snoozedUntil = null,
     snoozeCount = 0,

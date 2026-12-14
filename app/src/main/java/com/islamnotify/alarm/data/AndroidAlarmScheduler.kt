@@ -8,6 +8,7 @@ import android.os.Build
 import android.util.Log
 import androidx.core.net.toUri
 import androidx.core.os.UserManagerCompat
+import com.islamnotify.alarm.domain.AlarmKind
 import com.islamnotify.alarm.domain.AlarmRepository
 import com.islamnotify.alarm.domain.AlarmScheduler
 import com.islamnotify.alarm.domain.NextRingCalculator
@@ -20,6 +21,12 @@ import com.islamnotify.common.domain.CrashReporter
 import com.islamnotify.warnings.domain.DeliveryKey
 import com.islamnotify.warnings.domain.DeliveryLog
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,11 +35,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.time.Instant
-import java.time.ZoneId
-import java.time.ZonedDateTime
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /**
  * Registers each alarm's next ring with [AlarmManager.setAlarmClock]: exact even in Doze, shown as
@@ -67,26 +69,51 @@ class AndroidAlarmScheduler @Inject constructor(
         }
     )
 
-    override suspend fun rescheduleAll(afterBoot: Boolean) = mutex.withLock {
-        if (isLocked()) return@withLock // LockedBootReceiver handles that state
+    override suspend fun rescheduleAll(afterBoot: Boolean): Boolean = mutex.withLock {
+        if (isLocked()) return@withLock false // LockedBootReceiver handles that state
         applyLockedOutcomes()
         // Android 13+: picks up a language changed in the phone's settings without opening the app.
         // Best effort: must never keep the alarms below from being registered.
         runCatching { AlarmAppLanguage.refreshFromSystem(context) }
             .onFailure { Log.w(TAG, "refreshing the app language copy failed", it) }
-        val source = prayerTimes.currentSource()
         val alarms = repository.getAll()
+        var failure: Exception? = null
+        val source = try {
+            if (alarms.any { it.kind == AlarmKind.PRAYER }) prayerTimes.currentSource() else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failure = e
+            null
+        }
         Log.d(TAG, "rescheduleAll(afterBoot=$afterBoot): ${alarms.size} alarm(s), prayer times ${if (source == null) "unavailable" else "ok"}")
-        alarms.forEach { schedule(it, source, afterBoot) }
+        val sourceFailed = failure != null
+        for (alarm in alarms) {
+            // Preserve existing prayer registrations on a transient storage failure.
+            if (sourceFailed && alarm.kind == AlarmKind.PRAYER) continue
+            try {
+                schedule(alarm, source, afterBoot)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                crashReporter.recordNonFatal(e)
+                failure = e
+            }
+        }
         // Copies (and registrations) left by alarms that no longer exist must never ring.
         lockedStore.retainOnly(alarms.mapTo(HashSet()) { it.id }).forEach(::cancelRegistration)
+        if (failure != null) Log.e(TAG, "Some alarms need rescheduling", failure)
+        failure == null
     }
+
+    private suspend fun sourceFor(alarm: PrayerAlarm): PrayerDaySource? =
+        if (alarm.kind == AlarmKind.PRAYER && alarm.enabled) prayerTimes.currentSource() else null
 
     override suspend fun reschedule(alarmId: Long) = mutex.withLock {
         if (isLocked()) return@withLock // only the before-unlock operations below apply then
         applyLockedOutcomes()
         val alarm = repository.get(alarmId) ?: return@withLock cancelRegistration(alarmId)
-        schedule(alarm, prayerTimes.currentSource(), afterBoot = false)
+        schedule(alarm, sourceFor(alarm), afterBoot = false)
     }
 
     override suspend fun cancel(alarmId: Long) = mutex.withLock {
@@ -102,7 +129,7 @@ class AndroidAlarmScheduler @Inject constructor(
         if (alarm.snoozedUntil == null || session.isActive(alarmId)) return@withLock
         val ended = alarm.endOfRing()
         repository.save(ended)
-        schedule(ended, prayerTimes.currentSource(), afterBoot = false)
+        schedule(ended, sourceFor(ended), afterBoot = false)
     }
 
     override suspend fun reportRingFailed(alarmId: Long) = mutex.withLock {
@@ -119,7 +146,7 @@ class AndroidAlarmScheduler @Inject constructor(
         val ended = alarm.endOfRing()
         repository.save(ended)
         notifications.postMissed(ended, ringAt)
-        schedule(ended, prayerTimes.currentSource(), afterBoot = false)
+        schedule(ended, sourceFor(ended), afterBoot = false)
     }
 
     /** Must be called with [mutex] held. */

@@ -212,7 +212,7 @@ class MainViewModel @Inject constructor(
     fun toggleNotificationState(enabled: Boolean) {
         viewModelScope.launch {
             if (enabled) {
-                notificationWork.startWork()
+                notificationWork.startWork(enable = true)
             } else {
                 notificationWork.cancel()
             }

@@ -32,7 +32,10 @@ object NextRingCalculator {
 
         var best: RingPlan? = null
         var date = today.minusDays(1)
-        val last = today.plusDays(LOOKAHEAD_DAYS)
+        // A skipped weekly occurrence can put the next ring two weeks away.
+        val skipping = (alarm.skipUntil ?: Long.MIN_VALUE) > after.toInstant().toEpochMilli() ||
+            (alarm.skippedPrayerEpochDay ?: Long.MIN_VALUE) >= date.toEpochDay()
+        val last = today.plusDays(LOOKAHEAD_DAYS + if (skipping) 7L else 0L)
         while (!date.isAfter(last)) {
             val candidate: RingPlan? = when (alarm.kind) {
                 AlarmKind.PRAYER -> source.dayOf(date)?.get(alarm.prayer)?.let { prayerTime ->
@@ -50,6 +53,7 @@ object NextRingCalculator {
             }
             if (candidate != null && isEligible(alarm, candidate.ringAt, after) &&
                 !alreadyRang(alarm, candidate.prayerDate) &&
+                (candidate.prayerDate == null || candidate.prayerDate.toEpochDay() != alarm.skippedPrayerEpochDay) &&
                 (best == null || candidate.ringAt.isBefore(best.ringAt))
             ) {
                 best = candidate
@@ -62,7 +66,7 @@ object NextRingCalculator {
     private fun isEligible(alarm: PrayerAlarm, ringAt: ZonedDateTime, after: ZonedDateTime): Boolean {
         if (!ringAt.isAfter(after)) return false
         val skipUntil = alarm.skipUntil
-        if (skipUntil != null && ringAt.toInstant().toEpochMilli() <= skipUntil) return false
+        if (alarm.skippedPrayerEpochDay == null && skipUntil != null && ringAt.toInstant().toEpochMilli() <= skipUntil) return false
         if (alarm.repeatDays.isNotEmpty() && ringAt.dayOfWeek !in alarm.repeatDays) return false
         return true
     }

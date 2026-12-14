@@ -17,6 +17,24 @@ import java.time.ZoneId
 
 class NextRingCalculatorTest {
 
+    @Test
+    fun weeklySkipReachesFollowingFriday() {
+        val friday = tuesday.plusDays(3)
+        val alarm = fixedAlarm(6, 0, DayOfWeek.FRIDAY).copy(
+            skipUntil = at(friday, "06:00").toInstant().toEpochMilli()
+        )
+        assertEquals(at(friday.plusWeeks(1), "06:00"), next(alarm, at(tuesday, "09:00"))?.ringAt)
+    }
+
+    @Test
+    fun skippedPrayerStaysSkippedWhenTimeMovesLater() {
+        val alarm = prayerAlarm(PrayerTypes.FAJR, 0).copy(
+            skippedPrayerEpochDay = tuesday.toEpochDay(),
+            skipUntil = fajrOf(tuesday).minusMinutes(5).toInstant().toEpochMilli()
+        )
+        assertEquals(tuesday.plusDays(1), next(alarm, at(tuesday, "00:00"))?.prayerDate)
+    }
+
     private val wednesday = tuesday.plusDays(1)
 
     private fun next(alarm: PrayerAlarm, after: java.time.ZonedDateTime) =

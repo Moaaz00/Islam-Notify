@@ -154,7 +154,7 @@ class SoundsMediaService() : Service() {
         // playing — stopping it stays on the explicit cancel action below.
         // this.flags: onStartCommand's `flags` parameter shadows the Intent property here.
         val openAppIntent = Intent(this, MainActivity::class.java).apply {
-            this.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            this.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         val openAppPendingIntent = PendingIntent.getActivity(
             this, 0, openAppIntent,

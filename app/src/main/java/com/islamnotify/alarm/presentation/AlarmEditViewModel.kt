@@ -1,5 +1,12 @@
 package com.islamnotify.alarm.presentation
 
+import android.os.Bundle
+import androidx.core.os.bundleOf
+import com.islamnotify.alarm.data.AlarmRingingSession
+import com.islamnotify.alarm.data.AlarmRingingService
+import com.islamnotify.alarm.data.toBits
+import com.islamnotify.alarm.data.toDays
+import kotlinx.coroutines.sync.withLock
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -44,14 +51,15 @@ enum class OffsetDirection { BEFORE, AT, AFTER }
 
 @HiltViewModel
 class AlarmEditViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
     @param:ApplicationContext private val appContext: Context,
     private val repository: AlarmRepository,
     private val scheduler: AlarmScheduler,
     private val prayerTimes: AlarmPrayerTimes,
     private val savedEvents: AlarmSavedEvents,
     private val notifications: AlarmNotifications,
-    private val alarmSettings: AlarmSettingsStore
+    private val alarmSettings: AlarmSettingsStore,
+    private val session: AlarmRingingSession
 ) : ViewModel() {
 
     data class State(
@@ -97,19 +105,58 @@ class AlarmEditViewModel @Inject constructor(
                 withSettings(newDraft())
             }
             initialDraft = draft
+            val saved = savedStateHandle.get<Bundle>(DRAFT_KEY)
+            val restored = saved?.let { draft.restoreEdits(it) } ?: draft
             _state.value = State(
                 loaded = true,
                 isNew = route.id == 0L,
-                draft = draft,
-                minutes = abs(draft.offsetMinutes).takeIf { it > 0 } ?: 10,
+                draft = restored,
+                minutes = saved?.getInt("stepMinutes")
+                    ?: abs(restored.offsetMinutes).takeIf { it > 0 } ?: 10,
                 direction = when {
-                    draft.offsetMinutes < 0 -> OffsetDirection.BEFORE
-                    draft.offsetMinutes > 0 -> OffsetDirection.AFTER
+                    restored.offsetMinutes < 0 -> OffsetDirection.BEFORE
+                    restored.offsetMinutes > 0 -> OffsetDirection.AFTER
                     else -> OffsetDirection.AT
                 },
                 todayTimes = today
             ).withPreview()
         }
+    }
+
+    private fun PrayerAlarm.restoreEdits(saved: Bundle): PrayerAlarm = copy(
+        prayer = PrayerTypes.valueOf(checkNotNull(saved.getString("prayer"))),
+        offsetMinutes = saved.getInt("offsetMinutes"),
+        hour = saved.getInt("hour"),
+        minute = saved.getInt("minute"),
+        repeatDays = saved.getInt("repeatDays").toDays(),
+        name = saved.getString("name").orEmpty(),
+        nameIsCustom = saved.getBoolean("nameIsCustom"),
+        sound = AlarmSound.decode(checkNotNull(saved.getString("sound"))),
+        vibrate = saved.getBoolean("vibrate"),
+        gentleStart = saved.getBoolean("gentleStart"),
+        maxSnoozes = saved.getInt("maxSnoozes")
+    )
+
+    private fun updateDraft(transform: (State) -> State) {
+        val current = _state.value
+        if (!current.loaded || current.saving) return
+        val updated = transform(current)
+        _state.value = updated
+        val draft = updated.draft
+        savedStateHandle[DRAFT_KEY] = bundleOf(
+            "prayer" to draft.prayer.name,
+            "offsetMinutes" to draft.offsetMinutes,
+            "hour" to draft.hour,
+            "minute" to draft.minute,
+            "repeatDays" to draft.repeatDays.toBits(),
+            "name" to draft.name,
+            "nameIsCustom" to draft.nameIsCustom,
+            "sound" to draft.sound.encode(),
+            "vibrate" to draft.vibrate,
+            "gentleStart" to draft.gentleStart,
+            "maxSnoozes" to draft.maxSnoozes,
+            "stepMinutes" to updated.minutes
+        )
     }
 
     private fun newDraft(): PrayerAlarm {
@@ -152,12 +199,12 @@ class AlarmEditViewModel @Inject constructor(
     fun setPrayer(type: PrayerTypes) = edit { it.copy(prayer = type) }
 
     fun setDirection(direction: OffsetDirection) {
-        _state.update { s -> s.copy(direction = direction).withOffset() }
+        updateDraft { s -> s.copy(direction = direction).withOffset() }
     }
 
     /** ± [delta] minutes on the stepper (5 per tap, 1 per long-press). */
     fun changeMinutes(delta: Int) {
-        _state.update { s ->
+        updateDraft { s ->
             val next = (s.minutes + delta).coerceIn(1, AlarmDefaults.MAX_OFFSET_MINUTES)
             s.copy(minutes = next).withOffset()
         }
@@ -178,7 +225,7 @@ class AlarmEditViewModel @Inject constructor(
     fun setName(text: String) = edit { it.copy(name = text, nameIsCustom = text.isNotBlank()) }
 
     private fun edit(transform: (PrayerAlarm) -> PrayerAlarm) {
-        _state.update { s -> s.copy(draft = transform(s.draft)).withPreview() }
+        updateDraft { s -> s.copy(draft = transform(s.draft)).withPreview() }
     }
 
     private fun State.withOffset(): State {
@@ -192,8 +239,11 @@ class AlarmEditViewModel @Inject constructor(
 
     private fun State.withPreview(): State {
         // Exactly what saving will schedule.
-        val ring = NextRingCalculator.next(toSave(draft, isNew), ZonedDateTime.now(), source)
-        return copy(preview = ring?.ringAt)
+        val alarm = toSave(draft, isNew).copy(enabled = true)
+        val now = ZonedDateTime.now()
+        val snooze = alarm.snoozedUntil?.takeIf { it > now.toInstant().toEpochMilli() }
+            ?.let { java.time.Instant.ofEpochMilli(it).atZone(now.zone) }
+        return copy(preview = snooze ?: NextRingCalculator.next(alarm, now, source)?.ringAt)
     }
 
     // ------------------------------------------------------------------ save / delete
@@ -214,10 +264,10 @@ class AlarmEditViewModel @Inject constructor(
         return base.copy(name = base.name.trim(), nameIsCustom = base.name.isNotBlank())
     }
 
-    /** True when nothing that decides when it rings changed (and it was already on). */
+    /** True when nothing that decides when it rings changed. */
     private fun isCosmeticEdit(draft: PrayerAlarm, isNew: Boolean): Boolean {
         val original = initialDraft ?: return false
-        return !isNew && original.enabled && sameTiming(original, draft)
+        return !isNew && sameTiming(original, draft)
     }
 
     private fun sameTiming(a: PrayerAlarm, b: PrayerAlarm) =
@@ -234,25 +284,33 @@ class AlarmEditViewModel @Inject constructor(
         }
         _state.update { it.copy(saving = true) }
         viewModelScope.launch {
-            var toSave = toSave(s.draft, s.isNew)
-            if (isCosmeticEdit(s.draft, s.isNew)) {
-                // Only the user's fields go onto the CURRENT row, so ring state that changed while
-                // the screen was open (a ring, a snooze) isn't overwritten with the old copy.
-                // Keeps the current on/off state too (a one-time alarm may have rung and switched
-                // itself off meanwhile).
-                val current = repository.get(toSave.id)
-                if (current != null && sameTiming(current, toSave)) {
-                    toSave = current.copy(
-                        name = toSave.name, nameIsCustom = toSave.nameIsCustom, sound = toSave.sound,
-                        vibrate = toSave.vibrate, gentleStart = toSave.gentleStart, maxSnoozes = toSave.maxSnoozes
-                    )
+            val turnedOn = session.mutationMutex.withLock {
+                var toSave = toSave(s.draft, s.isNew)
+                if (isCosmeticEdit(s.draft, s.isNew)) {
+                    // Only the user's fields go onto the CURRENT row, so ring state that changed while
+                    // the screen was open (a ring, a snooze) isn't overwritten with the old copy.
+                    // Keeps the current on/off state too (a one-time alarm may have rung and switched
+                    // itself off meanwhile).
+                    val current = repository.get(toSave.id)
+                    if (current != null && sameTiming(current, toSave)) {
+                        toSave = current.copy(
+                            name = toSave.name, nameIsCustom = toSave.nameIsCustom, sound = toSave.sound,
+                            vibrate = toSave.vibrate, gentleStart = toSave.gentleStart, maxSnoozes = toSave.maxSnoozes
+                        )
+                    }
                 }
+                val id = repository.save(toSave)
+                if (toSave.snoozedUntil == null) notifications.cancelStatus(id) // a timing edit ends a snooze
+                if (!isCosmeticEdit(s.draft, s.isNew) && session.state.value?.ids?.contains(id) == true) {
+                    AlarmRingingService.removeAlarm(appContext, id)
+                }
+                scheduler.reschedule(id)
+                repository.get(id)?.takeIf { it.enabled }?.let {
+                    savedEvents.saved(it.snoozedUntil ?: it.nextRingAt)
+                }
+                toSave.enabled && (s.isNew || initialDraft?.enabled == false)
             }
-            val turnedOn = toSave.enabled && (s.isNew || initialDraft?.enabled == false)
-            val id = repository.save(toSave)
-            if (toSave.snoozedUntil == null) notifications.cancelStatus(id) // a timing edit ends a snooze
-            scheduler.reschedule(id)
-            savedEvents.saved(repository.get(id)?.nextRingAt)
+            savedStateHandle.remove<Bundle>(DRAFT_KEY)
             _events.send(if (turnedOn) Event.SAVED_TURNED_ON else Event.SAVED)
         }
     }
@@ -265,9 +323,19 @@ class AlarmEditViewModel @Inject constructor(
         }
         viewModelScope.launch {
             // Row first: a reschedule running meanwhile then finds nothing to register.
-            repository.delete(id)
-            scheduler.cancel(id)
+            session.mutationMutex.withLock {
+                repository.delete(id)
+                scheduler.cancel(id)
+                if (session.state.value?.ids?.contains(id) == true) {
+                    AlarmRingingService.removeAlarm(appContext, id)
+                }
+            }
+            savedStateHandle.remove<Bundle>(DRAFT_KEY)
             _events.send(Event.DELETED)
         }
+    }
+
+    private companion object {
+        const val DRAFT_KEY = "alarm_edit_draft"
     }
 }

@@ -9,7 +9,7 @@ interface AlarmScheduler {
      * Recomputes and re-registers every alarm (boot, time change, prayer inputs change, app start).
      * @param afterBoot right after boot nothing can be "in flight", so overdue rings count as missed.
      */
-    suspend fun rescheduleAll(afterBoot: Boolean = false)
+    suspend fun rescheduleAll(afterBoot: Boolean = false): Boolean
 
     /** Recomputes and re-registers one alarm (after it was created, edited, switched or rang). */
     suspend fun reschedule(alarmId: Long)

@@ -1,23 +1,20 @@
 package com.islamnotify.prayer_times.data
 
-import android.content.Context
+import com.islamnotify.common.data.PrayerInputs
 import android.util.Log
-import com.batoulapps.adhan2.CalculationMethod
 import com.islamnotify.common.domain.CrashReporter
-import com.islamnotify.prayer_times.domain.model.PrayerConfig
 import com.islamnotify.prayer_times.domain.PrayerDataRepository
 import com.islamnotify.prayer_times.domain.PrayerDataResult
-import com.islamnotify.prayer_times.domain.model.PrayerTimes
-import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.firstOrNull
+import com.islamnotify.prayer_times.domain.model.PrayerConfig
 import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 class PrayerDataRepositoryImpl @Inject constructor(
-    @param:ApplicationContext val context: Context,
     val prayerDataLocal: PrayerDataLocal,
     val prayerDataStore: PrayerDataStore,
     val crashReporter: CrashReporter
@@ -26,49 +23,42 @@ class PrayerDataRepositoryImpl @Inject constructor(
     override suspend fun getPrayerDataForToday(
         latitude: Double,
         longitude: Double,
-        countryCode: String?
-    ): PrayerDataResult {
-        return try {
-            val zoneId: ZoneId = ZoneId.systemDefault()
-            val prayerConfig: PrayerConfig = prayerDataStore.getPrayerConfig(countryCode).first()
-            Log.d("FetchPrayerTimes", "CalculationMethod: " + prayerConfig.method?.name)
-
-            val prayerTimes = prayerDataLocal.fetchPrayerTimes(
-                latitude = latitude,
-                longitude = longitude,
-                zoneId = zoneId,
-                prayerConfig = prayerConfig,
-                method = prayerConfig.method ?: CalculationMethod.MUSLIM_WORLD_LEAGUE
-            )
-
-            prayerDataStore.savePrayerTimes(prayerTimes)
-            PrayerDataResult.Success(prayerTimes)
-        } catch (e: Exception) {
-            // Prayer calculation/IO failed — was silently swallowed. Report before falling back to cache.
-            // No location context attached (no country code / coordinates) — privacy.
-            Log.e("FetchPrayerTimes", "getPrayerDataForToday failed; falling back to cache", e)
-            crashReporter.recordNonFatal(e)
-            fetchCachedData()
-        }
-    }
-
+        countryCode: String?,
+        preferCache: Boolean
+    ): PrayerDataResult = load(null, latitude, longitude, countryCode, preferCache)
 
     override suspend fun getPrayerTimesForDate(
         date: LocalDate,
         latitude: Double,
         longitude: Double,
         countryCode: String?
+    ): PrayerDataResult = load(date, latitude, longitude, countryCode, preferCache = false)
+
+    private suspend fun load(
+        requestedDate: LocalDate?,
+        latitude: Double,
+        longitude: Double,
+        countryCode: String?,
+        preferCache: Boolean
     ): PrayerDataResult {
         return try {
-            val prayerConfig: PrayerConfig = prayerDataStore.getPrayerConfig(countryCode).first()
-            val prayerTimes = prayerDataLocal.fetchPrayerTimes(
-                latitude = latitude,
-                longitude = longitude,
-                zoneId = ZoneId.systemDefault(),
-                prayerConfig = prayerConfig,
-                method = prayerConfig.method,
-                date = date
-            )
+            val config = prayerDataStore.getPrayerConfig(countryCode).first()
+            val prayerTimes = withContext(Dispatchers.Default) {
+                val zone = ZoneId.systemDefault()
+                val today = LocalDate.now(zone)
+                val date = requestedDate ?: today
+                val inputs = PrayerInputs(latitude, longitude, config, zone)
+                val raw = cacheOperation { prayerDataStore.readPrayerTimes() }
+                val cached = PrayerTimeCache.decode(inputs, raw)
+                val result = prayerDataLocal.fetchPrayerTimes(
+                    latitude, longitude, zone, config.method, config, date, cached, preferCache
+                )
+                // Browsing the calendar must never evict the startup snapshot.
+                if (date == today && result.days != cached.values.toList()) {
+                    cacheOperation { prayerDataStore.savePrayerTimes(PrayerTimeCache.encode(inputs, result.days)) }
+                }
+                result
+            }
             PrayerDataResult.Success(prayerTimes)
         } catch (e: CancellationException) {
             // The calendar cancels this when the user taps another day — not a failure.
@@ -82,6 +72,15 @@ class PrayerDataRepositoryImpl @Inject constructor(
     }
 
 
+    private suspend fun <T> cacheOperation(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        crashReporter.recordNonFatal(e)
+        null
+    }
+
     override suspend fun getPrayerConfig(countryCode: String?): PrayerConfig {
         countryCode?.let {prayerDataStore.saveAutoCalculationMethod(countryCode)}
         return prayerDataStore.getPrayerConfig(countryCode).first()
@@ -89,25 +88,5 @@ class PrayerDataRepositoryImpl @Inject constructor(
 
     override suspend fun savePrayerConfig(prayerConfig: PrayerConfig) {
         prayerDataStore.savePrayerConfig(prayerConfig)
-    }
-
-    override suspend fun loadInitialData(): PrayerTimes? {
-        val result = prayerDataStore.getPrayerTimes().firstOrNull()
-        if (result != null){
-            Log.d("InitialPrayerTimes", "Repository returned non null initial data: fajr = ${result.fajr}, sunrise = ${result.sunrise}, zuhr = ${result.zuhr}, asr = ${result.asr}, sunset = ${result.sunset}, isha = ${result.isha}, midnight = ${result.midnight}, last third = ${result.lastThird}")
-        }else{
-            Log.w("InitialPrayerTimes", "Repository returned null initial data")
-            crashReporter.log("PrayerDataRepositoryImpl.loadInitialData: no cached prayer times")
-        }
-        return result
-    }
-
-    suspend fun fetchCachedData(): PrayerDataResult {
-        val cached = prayerDataStore.getPrayerTimes().first()
-        return if (cached != null) {
-            PrayerDataResult.Success(cached)
-        } else {
-            PrayerDataResult.Error
-        }
     }
 }

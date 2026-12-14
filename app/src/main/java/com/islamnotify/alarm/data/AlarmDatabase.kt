@@ -1,5 +1,6 @@
 package com.islamnotify.alarm.data
 
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -12,14 +13,19 @@ import com.islamnotify.alarm.domain.AlarmKind
 import com.islamnotify.alarm.domain.AlarmSound
 import com.islamnotify.alarm.domain.PrayerAlarm
 import com.islamnotify.prayer_times.domain.model.PrayerTypes
-import kotlinx.coroutines.flow.Flow
 import java.time.DayOfWeek
+import kotlinx.coroutines.flow.Flow
 
 /**
  * The alarm feature's own database file ("alarms.db"). Kept separate from any other feature's
  * database so parallel features can evolve their schemas without touching this one.
  */
-@Database(entities = [AlarmEntity::class], version = 1, exportSchema = true)
+@Database(
+    entities = [AlarmEntity::class],
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    exportSchema = true
+)
 abstract class AlarmDatabase : RoomDatabase() {
     abstract fun alarmDao(): AlarmDao
 
@@ -46,6 +52,7 @@ data class AlarmEntity(
     val gentleStart: Boolean,
     val maxSnoozes: Int,
     val lastSnoozeMinutes: Int,
+    val skippedPrayerEpochDay: Long? = null,
     val skipUntil: Long?,
     val nextRingAt: Long?,
     val nextRingPrayerEpochDay: Long?,
@@ -97,6 +104,7 @@ internal fun AlarmEntity.toDomain() = PrayerAlarm(
     gentleStart = gentleStart,
     maxSnoozes = maxSnoozes,
     lastSnoozeMinutes = lastSnoozeMinutes,
+    skippedPrayerEpochDay = skippedPrayerEpochDay,
     skipUntil = skipUntil,
     nextRingAt = nextRingAt,
     nextRingPrayerEpochDay = nextRingPrayerEpochDay,
@@ -122,6 +130,7 @@ internal fun PrayerAlarm.toEntity() = AlarmEntity(
     gentleStart = gentleStart,
     maxSnoozes = maxSnoozes,
     lastSnoozeMinutes = lastSnoozeMinutes,
+    skippedPrayerEpochDay = skippedPrayerEpochDay,
     skipUntil = skipUntil,
     nextRingAt = nextRingAt,
     nextRingPrayerEpochDay = nextRingPrayerEpochDay,

@@ -14,29 +14,29 @@ class EventsDataStore @Inject constructor(
     @param:EventsModules.EventsPrefs val dataStore: DataStore<Preferences>
 ) {
 
-//    val eventsList = listOf(
-//        EventsPreferenceKeys.MONDAY_FASTING,
-//        EventsPreferenceKeys.THURSDAY_FASTING,
-//        EventsPreferenceKeys.WHITE_DAYS_FASTING,
-//        EventsPreferenceKeys.ARFA_FASTING,
-//        EventsPreferenceKeys.TSUA_FASTING,
-//        EventsPreferenceKeys.ASHORA_FASTING,
-//        EventsPreferenceKeys.SHAWWAL_FASTING,
-//        EventsPreferenceKeys.RAMADAN_EVENT,
-//        EventsPreferenceKeys.RAMADAN_LAST_10_DAYS_EVENT,
-//        EventsPreferenceKeys.DHU_AL_HIJJA_FIRST_10_DAYS_EVENT,
-//        EventsPreferenceKeys.EID_AL_FITR_EVENT,
-//        EventsPreferenceKeys.EID_AL_ADHA_EVENT,
-//        EventsPreferenceKeys.FRIDAY_EVENT,
-//        EventsPreferenceKeys.MUHARRAM_EVENT,
-//        EventsPreferenceKeys.RAJAB_EVENT,
-//        EventsPreferenceKeys.DHU_AL_QIDA_EVENT,
-//        EventsPreferenceKeys.DHU_AL_HIJJA_EVENT
-//    )
+    suspend fun setEnabled(enabled: Boolean) {
+        dataStore.edit { it[EventsPreferenceKeys.IS_ALL_ENABLED] = enabled }
+    }
 
-    suspend fun toggleEvent(key: Preferences.Key<Boolean>, enable: Boolean) {
+    suspend fun saveSelection(flags: EventFlags) {
         dataStore.edit { preferences ->
-            preferences[key] = enable
+            preferences[EventsPreferenceKeys.MONDAY_FASTING] = flags.mondayFasting
+            preferences[EventsPreferenceKeys.THURSDAY_FASTING] = flags.thursdayFasting
+            preferences[EventsPreferenceKeys.WHITE_DAYS_FASTING] = flags.whiteDaysFasting
+            preferences[EventsPreferenceKeys.ARFA_FASTING] = flags.arafaFasting
+            preferences[EventsPreferenceKeys.TSUA_FASTING] = flags.tasuaFasting
+            preferences[EventsPreferenceKeys.ASHORA_FASTING] = flags.ashoraFasting
+            preferences[EventsPreferenceKeys.SHAWWAL_FASTING] = flags.shawwalFasting
+            preferences[EventsPreferenceKeys.RAMADAN_EVENT] = flags.ramadanEvent
+            preferences[EventsPreferenceKeys.RAMADAN_LAST_10_DAYS_EVENT] = flags.ramdanLast10DaysEvent
+            preferences[EventsPreferenceKeys.DHU_AL_HIJJA_FIRST_10_DAYS_EVENT] = flags.dhuAlHijjahFirst10DaysEvent
+            preferences[EventsPreferenceKeys.FRIDAY_EVENT] = flags.fridayEvent
+            preferences[EventsPreferenceKeys.EID_AL_FITR_EVENT] = flags.eidAlFitrEvent
+            preferences[EventsPreferenceKeys.EID_AL_ADHA_EVENT] = flags.eidAlAdhaEvent
+            preferences[EventsPreferenceKeys.MUHARRAM_EVENT] = flags.muharramEvent
+            preferences[EventsPreferenceKeys.RAJAB_EVENT] = flags.rajabEvent
+            preferences[EventsPreferenceKeys.DHU_AL_QIDA_EVENT] = flags.dhuAlQidaEvent
+            preferences[EventsPreferenceKeys.DHU_AL_HIJJA_EVENT] = flags.dhuAlHijjahEvent
         }
     }
 

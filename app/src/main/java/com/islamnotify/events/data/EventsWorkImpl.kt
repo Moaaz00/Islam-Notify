@@ -1,17 +1,17 @@
 package com.islamnotify.events.data
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import androidx.datastore.preferences.core.Preferences
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.islamnotify.android.AlarmReceiver
 import com.islamnotify.events.domain.EventFlags
-import com.islamnotify.events.domain.EventsPreferenceKeys
 import com.islamnotify.events.domain.EventsWork
 import com.islamnotify.events.util.EventsUtils
 import com.islamnotify.warnings.domain.DeliveryLog
@@ -40,43 +40,22 @@ class EventsWorkImpl @Inject constructor(
     }
 
 
-    override suspend fun toggleFlag(
-        key: Preferences.Key<Boolean>,
-        enable: Boolean
-    ) {
-        dataStore.toggleEvent(
-            key = key,
-            enable = enable
-        )
+    private val settingsMutex = Mutex()
 
-        // enable/disable the master switch
-        if (key == EventsPreferenceKeys.IS_ALL_ENABLED) {
-            if (enable) {
-                startWork()
-            } else {
-                cancelAllSchedules()
-            }
-            return
-        }
+    override suspend fun setEnabled(enabled: Boolean) = settingsMutex.withLock {
+        dataStore.setEnabled(enabled)
+        updateSchedules()
+    }
 
-        // check for master switch
+    override suspend fun saveSelection(flags: EventFlags) = settingsMutex.withLock {
+        dataStore.saveSelection(flags)
+        updateSchedules()
+    }
+
+    private suspend fun updateSchedules() {
         val flags = getEventFlags().first()
-        if (!flags.isAllEnabled) {
-            Log.w("EventsFlow", "toggleEvent: master switch is disabled")
-            return
-        }
-
-        // individual event
-        if (enable) {
-            startWork()
-        } else {
-            if (EventsUtils.areAnySubEventsEnabled(flags)) {
-                cancelAllSchedules()
-                startWork()
-            } else {
-                cancelAllSchedules()
-            }
-        }
+        if (flags.isAllEnabled && EventsUtils.areAnySubEventsEnabled(flags)) startWork()
+        else cancelAllSchedules()
     }
 
     override suspend fun getEventFlags(): Flow<EventFlags> {
@@ -86,8 +65,9 @@ class EventsWorkImpl @Inject constructor(
 
     private fun cancelAllSchedules() {
         // 1. Cancel WorkManager Midnight fallback check
-        WorkManager.getInstance(context)
-            .cancelUniqueWork(EventsUtils.MIDNIGHT_WORK_REQUEST_TAG)
+        val workManager = WorkManager.getInstance(context)
+        workManager.cancelUniqueWork(EventsUtils.ONE_TIME_WORK_REQUEST_TAG)
+        workManager.cancelUniqueWork(EventsUtils.MIDNIGHT_WORK_REQUEST_TAG)
 
         // 2. List of all possible event request codes
         val allEventRequestCodes = listOf(

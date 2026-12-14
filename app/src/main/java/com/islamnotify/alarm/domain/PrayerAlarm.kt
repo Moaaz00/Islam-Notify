@@ -37,7 +37,8 @@ data class PrayerAlarm(
      * at [AlarmSettings.snoozeMinutes]. Kept so the stored data doesn't need a migration.
      */
     val lastSnoozeMinutes: Int = AlarmDefaults.SNOOZE_MINUTES,
-    /** Rings at or before this instant (epoch millis) are skipped ("Skip next time"). */
+    /** Stable prayer-day identity for a skip. Fixed and legacy alarms use skipUntil alone. */
+    val skippedPrayerEpochDay: Long? = null,
     val skipUntil: Long? = null,
 
     // ---- working state ----

@@ -36,7 +36,7 @@ class AlarmEntityMappingTest {
             id = 7, kind = AlarmKind.PRAYER, prayer = PrayerTypes.IQAMA_ISHA, offsetMinutes = -15,
             repeatDays = setOf(DayOfWeek.THURSDAY), enabled = false, name = "Witr", nameIsCustom = true,
             sound = AlarmSound.AppRecording("iqama_alhusary"), vibrate = false, gentleStart = false,
-            maxSnoozes = 5, lastSnoozeMinutes = 15, skipUntil = 1L, nextRingAt = 2L,
+            maxSnoozes = 5, lastSnoozeMinutes = 15, skippedPrayerEpochDay = 100L, skipUntil = 1L, nextRingAt = 2L,
             nextRingPrayerEpochDay = 3L, lastRingPrayerEpochDay = 6L, snoozedUntil = 4L,
             snoozeCount = 2, ringingSince = 5L
         )

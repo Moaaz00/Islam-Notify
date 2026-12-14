@@ -1,10 +1,10 @@
 package com.islamnotify.notification.data
 
+import com.islamnotify.notification.domain.NotificationFailureCauses
+import kotlinx.coroutines.CancellationException
 import android.app.PendingIntent
-import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -20,11 +20,13 @@ import com.islamnotify.main.presentation.MainActivity
 import com.islamnotify.notification.domain.NotificationWorkResult
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.flow.first
 
 @HiltWorker
 class NotificationWorker @AssistedInject constructor(
     @Assisted val context: Context,
     @Assisted val workerParams: WorkerParameters,
+    val preferences: NotificationDataStore,
     val notificationWorkHandler: NotificationWorkHandler,
     val crashReporter: CrashReporter
 ) : CoroutineWorker(context, workerParams) {
@@ -36,11 +38,14 @@ class NotificationWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         Log.d(TAG, "Worker's doWork() starting")
         try {
+            if (!preferences.isNotificationEnabled().first()) return Result.success()
             when (val result = notificationWorkHandler.doNotificationWork()) {
                 is NotificationWorkResult.Error, is NotificationWorkResult.PrayerError, is NotificationWorkResult.LocationError -> {
                     Log.e(TAG, "Worker's doWork: failed $result")
                     crashReporter.log("NotificationWorker.doWork: failed with $result")
-                    return Result.failure()
+                    val missingPermission = result is NotificationWorkResult.Error &&
+                        result.failures?.contains(NotificationFailureCauses.NOTIFICATION_PERMISSION_DENIED) == true
+                    return if (missingPermission || runAttemptCount >= 2) Result.failure() else Result.retry()
                 }
 
                 else -> {
@@ -49,17 +54,19 @@ class NotificationWorker @AssistedInject constructor(
                 }
 
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Worker's doWork error", e)
             crashReporter.recordNonFatal(e)
-            return Result.failure()
+            return if (runAttemptCount >= 2) Result.failure() else Result.retry()
         }
     }
 
     override suspend fun getForegroundInfo(): ForegroundInfo {
         // Tap opens the app (same intent as the prayer notification).
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         val openAppPendingIntent = PendingIntent.getActivity(
             context, 0, openAppIntent,
@@ -402,7 +409,7 @@ class NotificationWorker @AssistedInject constructor(
 //    ): Boolean {
 //        // open the app when the notification is clicked
 //        val startActivityIntent = Intent(context, MainActivity::class.java)
-//        startActivityIntent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+//        startActivityIntent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
 //        val startActivityPendingIntent = PendingIntent.getActivity(
 //            context, 0, startActivityIntent,
 //            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT

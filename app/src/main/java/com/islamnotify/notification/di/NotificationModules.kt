@@ -47,8 +47,8 @@ object NotificationModules {
 
     @Provides
     @Singleton
-    fun provideNotificationWorkHandler(@ApplicationContext context: Context, prayerDataUseCase: PrayerDataUseCase, alarmManager: AlarmManager, calendarRepository: CalendarRepository, crashReporter: CrashReporter, deliveryLog: DeliveryLog): NotificationWorkHandler {
-        return NotificationWorkHandler(context, prayerDataUseCase, alarmManager, calendarRepository, crashReporter, deliveryLog)
+    fun provideNotificationWorkHandler(@ApplicationContext context: Context, prayerDataUseCase: PrayerDataUseCase, alarmManager: AlarmManager, calendarRepository: CalendarRepository, crashReporter: CrashReporter, deliveryLog: DeliveryLog, preferences: NotificationDataStore): NotificationWorkHandler {
+        return NotificationWorkHandler(context, prayerDataUseCase, alarmManager, calendarRepository, crashReporter, deliveryLog, preferences)
     }
 
 

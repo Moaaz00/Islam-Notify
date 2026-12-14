@@ -3,7 +3,7 @@ package com.islamnotify.notification.domain
 import kotlinx.coroutines.flow.Flow
 
 interface NotificationWork {
-    suspend fun startWork(): NotificationWorkResult
+    suspend fun startWork(enable: Boolean = false): NotificationWorkResult
 
     /**
      * Enqueues the notification worker.

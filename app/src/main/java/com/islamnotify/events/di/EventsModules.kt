@@ -6,6 +6,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.dataStoreFile
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import com.islamnotify.common.domain.PrayerScheduleListener
 import com.islamnotify.events.data.EventsDataStore
 import com.islamnotify.events.data.EventsWorkImpl
 import com.islamnotify.events.domain.EventsWork
@@ -15,6 +16,8 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.IntoSet
+import javax.inject.Inject
 import javax.inject.Qualifier
 import javax.inject.Singleton
 
@@ -55,4 +58,14 @@ abstract class EventsRepositoriesModules {
     @Binds
     abstract fun bindEventsWork(implementation: EventsWorkImpl): EventsWork
 
+    @Binds
+    @IntoSet
+    abstract fun bindEventsScheduleListener(listener: EventsScheduleListener): PrayerScheduleListener
+
+}
+
+class EventsScheduleListener @Inject constructor(private val events: EventsWork) : PrayerScheduleListener {
+    override suspend fun onPrayerScheduleChanged(reason: PrayerScheduleListener.Reason) {
+        if (reason == PrayerScheduleListener.Reason.PRAYER_INPUTS_CHANGED) events.startWork()
+    }
 }

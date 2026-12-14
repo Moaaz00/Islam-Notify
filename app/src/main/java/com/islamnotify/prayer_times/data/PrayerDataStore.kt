@@ -1,5 +1,7 @@
 package com.islamnotify.prayer_times.data
 
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
 import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -12,7 +14,6 @@ import com.islamnotify.common.domain.CrashReporter
 import com.islamnotify.prayer_times.di.PrayerDataModules
 import com.islamnotify.prayer_times.domain.CalculationMethods
 import com.islamnotify.prayer_times.domain.model.PrayerConfig
-import com.islamnotify.prayer_times.domain.model.PrayerTimes
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -22,22 +23,15 @@ class PrayerDataStore @Inject constructor(
     private val crashReporter: CrashReporter
 ) {
 
-    private object Keys {
-        val FAJR = stringPreferencesKey("fajr")
-        val IQAMA_FAJR = stringPreferencesKey("iqama_fajr")
-        val SUNRISE = stringPreferencesKey("sunrise")
-        val DUHA = stringPreferencesKey("duha")
-        val ZUHR = stringPreferencesKey("zuhr")
-        val IQAMA_ZUHR = stringPreferencesKey("iqama_zuhr")
-        val ASR = stringPreferencesKey("asr")
-        val IQAMA_ASR = stringPreferencesKey("iqama_asr")
-        val SUNSET = stringPreferencesKey("sunset")
-        val IQAMA_SUNSET = stringPreferencesKey("iqama_sunset")
-        val ISHA = stringPreferencesKey("isha")
-        val IQAMA_ISHA = stringPreferencesKey("iqama_isha")
-        val MIDNIGHT = stringPreferencesKey("midnight")
-        val LAST_THIRD = stringPreferencesKey("last_third")
+    internal suspend fun readPrayerTimes(): String? = dataStore.data.first()[Keys.DATED_TIMES]
 
+    internal suspend fun savePrayerTimes(value: String) {
+        dataStore.edit { it[Keys.DATED_TIMES] = value }
+    }
+
+    private object Keys {
+        // Bump when calculation semantics or the snapshot format change.
+        val DATED_TIMES = stringPreferencesKey("dated_prayer_times_v1")
         val FAJR_OFFSET = intPreferencesKey("fajr_offset_in_minutes")
         val IQAMA_FAJR_OFFSET = intPreferencesKey("iqama_fajr_offset_in_minutes")
         val SUNRISE_OFFSET = intPreferencesKey("sunrise_offset_in_minutes")
@@ -216,82 +210,7 @@ class PrayerDataStore @Inject constructor(
                     ?: defaults.isAutoCalculationMethodEnabled,
                 method = method
             )
-        }
-    }
-
-
-    suspend fun savePrayerTimes(times: PrayerTimes) {
-        dataStore.edit { prefs ->
-            prefs[Keys.FAJR] = times.fajr
-            prefs[Keys.IQAMA_FAJR] = times.iqamaFajr
-            prefs[Keys.SUNRISE] = times.sunrise
-            prefs[Keys.DUHA] = times.duha
-            prefs[Keys.ZUHR] = times.zuhr
-            prefs[Keys.IQAMA_ZUHR] = times.iqamaZuhr
-            prefs[Keys.ASR] = times.asr
-            prefs[Keys.IQAMA_ASR] = times.iqamaAsr
-            prefs[Keys.SUNSET] = times.sunset
-            prefs[Keys.IQAMA_SUNSET] = times.iqamaSunset
-            prefs[Keys.ISHA] = times.isha
-            prefs[Keys.IQAMA_ISHA] = times.iqamaIsha
-            prefs[Keys.MIDNIGHT] = times.midnight
-            prefs[Keys.LAST_THIRD] = times.lastThird
-        }
-    }
-
-
-    fun getPrayerTimes(): Flow<PrayerTimes?> {
-        return dataStore.data.map { prefs ->
-
-            val fajr = prefs[Keys.FAJR]
-            val iqamaFajr = prefs[Keys.IQAMA_FAJR]
-            val sunrise = prefs[Keys.SUNRISE]
-            val duha = prefs[Keys.DUHA]
-            val dhuhr = prefs[Keys.ZUHR]
-            val iqamaDhuhr = prefs[Keys.IQAMA_ZUHR]
-            val asr = prefs[Keys.ASR]
-            val iqamaAsr = prefs[Keys.IQAMA_ASR]
-            val maghrib = prefs[Keys.SUNSET]
-            val iqamaMaghrib = prefs[Keys.IQAMA_SUNSET]
-            val isha = prefs[Keys.ISHA]
-            val iqamaIsha = prefs[Keys.IQAMA_ISHA]
-            val midnight = prefs[Keys.MIDNIGHT]
-            val lastThird = prefs[Keys.LAST_THIRD]
-
-
-            val mandatoryKeys = listOf(
-                Keys.FAJR, Keys.SUNRISE, Keys.ZUHR, Keys.ASR,
-                Keys.SUNSET, Keys.ISHA, Keys.LAST_THIRD
-            )
-
-            if (!mandatoryKeys.all { prefs.contains(it) }) {
-                Log.w("InitialPrayerTimes", "DataStore missing mandatory keys")
-                crashReporter.log("PrayerDataStore.getPrayerTimes: missing mandatory keys, emitting null")
-                return@map null
-            }
-
-            Log.d(
-                "InitialPrayerTimes",
-                "DataStore sent non null initial times: fajr = $fajr, sunrise = $sunrise, zuhr = $dhuhr, asr = $asr, sunset = $maghrib, isha = $isha, midnight = $midnight, last third = $lastThird"
-            )
-            PrayerTimes(
-                fajr = fajr ?: String(),
-                iqamaFajr = iqamaFajr ?: String(),
-                sunrise = sunrise ?: String(),
-                duha = duha ?: String(),
-                zuhr = dhuhr ?: String(),
-                iqamaZuhr = iqamaDhuhr ?: String(),
-                asr = asr ?: String(),
-                iqamaAsr = iqamaAsr ?: String(),
-                sunset = maghrib ?: String(),
-                iqamaSunset = iqamaMaghrib ?: String(),
-                isha = isha ?: String(),
-                iqamaIsha = iqamaIsha ?: String(),
-                midnight = midnight ?: String(),
-                lastThird = lastThird ?: String()
-            )
-
-        }
+        }.distinctUntilChanged()
     }
 
 }

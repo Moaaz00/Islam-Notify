@@ -31,10 +31,14 @@ class LockedBootReceiver : BroadcastReceiver() {
         try {
             val now = System.currentTimeMillis()
             val rings = store.snapshot().rings
-            // Rings that came due while the phone was off are left for after unlock: the normal
-            // reschedule reports them as missed and sets their next ring.
-            rings.filter { it.at > now }.forEach(scheduler::registerLocked)
-            Log.d(TAG, "locked boot: re-registered ${rings.count { it.at > now }} of ${rings.size} ring(s)")
+            for (ring in rings) {
+                val future = if (ring.at > now) ring else ring.next(now) ?: continue
+                try {
+                    scheduler.registerLocked(future)
+                } catch (e: Exception) {
+                    crashReporter.recordNonFatal(e)
+                }
+            }
         } catch (e: Exception) {
             Log.e(TAG, "locked boot re-registration failed", e)
             crashReporter.recordNonFatal(e)

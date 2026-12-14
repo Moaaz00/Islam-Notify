@@ -1,5 +1,6 @@
 package com.islamnotify.alarm.presentation
 
+import androidx.compose.ui.platform.LocalConfiguration
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -144,11 +145,14 @@ object AlarmSounds {
 @Composable
 fun rememberSoundName(sound: AlarmSound): String {
     val context = LocalContext.current
-    val fallback = remember(sound) { AlarmSounds.name(context, sound) }
+    val configuration = LocalConfiguration.current
+    val defaultName = stringResource(R.string.alarm_sound_default)
+    val fallback = remember(sound, configuration) { AlarmSounds.name(context, sound) }
     if (sound !is AlarmSound.DeviceTone && sound !is AlarmSound.UserFile) return fallback
-    val title by produceState(fallback, sound) {
+    val title by produceState(fallback, sound, configuration) {
+        value = fallback
         value = withContext(Dispatchers.IO) {
-            AlarmSounds.resolveName(context, sound, missing = context.getString(R.string.alarm_sound_default))
+            AlarmSounds.resolveName(context, sound, missing = defaultName)
         }
     }
     return title

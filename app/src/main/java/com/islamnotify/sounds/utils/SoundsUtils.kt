@@ -1,11 +1,12 @@
 package com.islamnotify.sounds.utils
 
 import android.util.Log
-import com.islamnotify.common.AppUtils
 import com.islamnotify.common.domain.CrashReporterProvider
 import com.islamnotify.prayer_times.domain.model.PrayerEntities
 import com.islamnotify.prayer_times.domain.model.PrayerTypes
 import com.islamnotify.sounds.data.PrayersSoundData
+import com.islamnotify.sounds.domain.stateFor
+import java.time.DayOfWeek
 import com.islamnotify.sounds.domain.SoundStates
 import com.islamnotify.sounds.domain.SoundsConfig
 
@@ -21,101 +22,24 @@ object SoundsUtils {
     const val SOUNDS_NOTIFICATION_ID = 10000
 
 
-    fun PrayerEntities.toSoundDataList(soundConfig: SoundsConfig): List<PrayersSoundData> {
-        val list = mutableListOf(
-            PrayersSoundData(
-                prayerType = PrayerTypes.FAJR,
-                millis = this.fajr.millis,
-                soundState = soundConfig.fajrSoundState
-            ),
-
-            PrayersSoundData(
-                prayerType = PrayerTypes.IQAMA_FAJR,
-                millis = this.iqamaFajr.millis,
-                soundState = soundConfig.iqamaFajrSoundState
-            ),
-
-            PrayersSoundData(
-                prayerType = PrayerTypes.SUNRISE,
-                millis = this.sunrise.millis,
-                soundState = soundConfig.sunriseSoundState
-            ),
-
-            PrayersSoundData(
-                prayerType = PrayerTypes.DUHA,
-                millis = this.duha.millis,
-                soundState = soundConfig.duhaSoundState
-            ),
-
-            PrayersSoundData(
-                prayerType = PrayerTypes.ZUHR,
-                millis = this.zuhr.millis,
-                soundState = soundConfig.zuhrSoundState
-            ),
-
-            PrayersSoundData(
-                prayerType = PrayerTypes.ASR,
-                millis = this.asr.millis,
-                soundState = soundConfig.asrSoundState
-            ),
-
-            PrayersSoundData(
-                prayerType = PrayerTypes.IQAMA_ASR,
-                millis = this.iqamaAsr.millis,
-                soundState = soundConfig.iqamaAsrSoundState
-            ),
-
-            PrayersSoundData(
-                prayerType = PrayerTypes.SUNSET,
-                millis = this.sunset.millis,
-                soundState = soundConfig.sunsetSoundState
-            ),
-
-            PrayersSoundData(
-                prayerType = PrayerTypes.IQAMA_SUNSET,
-                millis = this.iqamaSunset.millis,
-                soundState = soundConfig.iqamaSunsetSoundState
-            ),
-
-            PrayersSoundData(
-                prayerType = PrayerTypes.ISHA,
-                millis = this.isha.millis,
-                soundState = soundConfig.ishaSoundState
-            ),
-
-            PrayersSoundData(
-                prayerType = PrayerTypes.IQAMA_ISHA,
-                millis = this.iqamaIsha.millis,
-                soundState = soundConfig.iqamaIshaSoundState
-            ),
-
-            PrayersSoundData(
-                prayerType = PrayerTypes.MIDNIGHT,
-                millis = this.midnight.millis,
-                soundState = soundConfig.midnightSoundState
-            ),
-
-            PrayersSoundData(
-                prayerType = PrayerTypes.LAST_THIRD,
-                millis = this.lastThird.millis,
-                soundState = soundConfig.lastThirdSoundState
-            )
-        )
-
-        // no iqama for jumm'ah
-        if (!AppUtils.isTodayFriday()) {
-            list.add(
-                PrayersSoundData(
-                    prayerType = PrayerTypes.IQAMA_ZUHR,
-                    millis = this.iqamaZuhr.millis,
-                    soundState = soundConfig.iqamaZuhrSoundState
-                )
-            )
+    fun PrayerEntities.toSoundDataList(
+        soundConfig: SoundsConfig,
+        now: Long = System.currentTimeMillis()
+    ): List<PrayersSoundData> {
+        return PrayerTypes.entries.mapNotNull { type ->
+            val state = soundConfig.stateFor(type) ?: return@mapNotNull null
+            val times = days.mapNotNull { day ->
+                if (type == PrayerTypes.IQAMA_ZUHR && day.date.dayOfWeek == DayOfWeek.FRIDAY) {
+                    null
+                } else {
+                    day[type]?.toInstant()?.toEpochMilli()
+                }
+            }
+            // A past time lets the worker cancel a registration moved into the past by an edit.
+            val next = times.filter { it > now }.minOrNull() ?: times.maxOrNull()
+            next?.let { PrayersSoundData(type, it, state) }
         }
-
-        return list
     }
-
 
     fun shouldStartSoundWork(soundsConfig: SoundsConfig): Boolean {
         try{

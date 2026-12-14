@@ -15,6 +15,9 @@ import com.islamnotify.prayer_times.domain.model.PrayerTimes
 import com.islamnotify.prayer_times.domain.model.PrayerTypes
 import com.islamnotify.prayer_times.util.PrayerUtils.toPrayersEntities
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Duration
+import java.time.LocalDate
+import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -32,10 +35,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.Duration
-import java.time.LocalDate
-import java.time.LocalDateTime
-import javax.inject.Inject
 
 /** The prayer-times part of the day panel. */
 sealed interface DayPrayerState {
@@ -124,8 +123,8 @@ class CalendarViewModel @Inject constructor(
         // Move "today" at midnight even if the screen stays open.
         viewModelScope.launch {
             while (true) {
-                val now = LocalDateTime.now()
-                val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay()
+                val now = java.time.ZonedDateTime.now()
+                val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
                 delay(Duration.between(now, nextMidnight).toMillis() + 1_000)
                 updateToday()
             }
@@ -148,7 +147,7 @@ class CalendarViewModel @Inject constructor(
                 } else {
                     // Same "next prayer" rule as the main screen; re-evaluated when it passes.
                     // toPrayersEntities builds millis for *today*, which is right only here.
-                    val entities = result.prayerTimes.toPrayersEntities("CalendarViewModel")
+                    val entities = result.prayerTimes.toPrayersEntities()
                     while (true) {
                         val next = prayerDataUseCase.getNextPrayer(entities)
                         emit(ready.copy(nextPrayerType = next.type))

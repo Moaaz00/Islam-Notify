@@ -7,20 +7,21 @@ import com.islamnotify.location.domain.model.LocationResult
 import com.islamnotify.prayer_times.domain.model.InitialPrayerLocationData
 import com.islamnotify.prayer_times.domain.model.NextPrayerData
 import com.islamnotify.prayer_times.domain.model.PrayerConfig
-import com.islamnotify.prayer_times.domain.model.PrayerData
 import com.islamnotify.prayer_times.domain.model.PrayerEntities
 import com.islamnotify.prayer_times.domain.model.PrayerTypes
+import com.islamnotify.prayer_times.domain.model.nextEvent
 import com.islamnotify.prayer_times.domain.model.nextEventTypes
 import com.islamnotify.prayer_times.util.PrayerUtils.toPrayersEntities
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.withTimeout
-import javax.inject.Inject
+import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import java.time.DayOfWeek
-import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
+import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class PrayerDataUseCase @Inject constructor(
     val prayerDataRepository: PrayerDataRepository,
@@ -51,7 +52,7 @@ class PrayerDataUseCase @Inject constructor(
 
                 if (prayerResult is PrayerDataResult.Success) {
                     LocationPrayerResult.Success(
-                        prayerData = prayerResult.prayerTimes.toPrayersEntities("getPrayerDataForToday"),
+                        prayerData = prayerResult.prayerTimes.toPrayersEntities(),
                         locationData = locationResult.locationData
                     )
                 } else {
@@ -70,7 +71,7 @@ class PrayerDataUseCase @Inject constructor(
 
                 if (prayerResult is PrayerDataResult.Success) {
                     LocationPrayerResult.LocationStale(
-                        prayerData = prayerResult.prayerTimes.toPrayersEntities("getPrayerDataForToday"),
+                        prayerData = prayerResult.prayerTimes.toPrayersEntities(),
                         locationData = locationResult.locationData,
                         failureCause = locationResult.failureCause
                     )
@@ -123,58 +124,29 @@ class PrayerDataUseCase @Inject constructor(
 
     suspend fun loadInitialData(): InitialPrayerLocationData {
         val locationResult = locationRepository.getCachedLocation()
-        val result = prayerDataRepository.loadInitialData()
-        Log.d("InitialPrayerTimes", "loadInitialData: fajr = ${result?.fajr}, sunrise = ${result?.sunrise}, zuhr = ${result?.zuhr}, asr = ${result?.asr}, sunset = ${result?.sunset}, isha = ${result?.isha}, midnight = ${result?.midnight}, last third = ${result?.lastThird} ")
-
+        // Show matching saved days immediately while the normal refresh recalculates.
+        val result = locationResult?.let {
+            (prayerDataRepository.getPrayerDataForToday(it.latitude, it.longitude, it.countryCode, preferCache = true)
+                as? PrayerDataResult.Success)?.prayerTimes
+        }
         return InitialPrayerLocationData(
             locationData = locationResult,
-            prayerData = result?.toPrayersEntities("loadInitialData")
+            prayerData = result?.toPrayersEntities()
         )
     }
 
 
-    suspend fun getNextPrayer(prayers: PrayerEntities): NextPrayerData {
-        val prayerDataList: List<PrayerData> = prayers.toPrayerDataList()
-        val now = System.currentTimeMillis()
-
-        var nextPrayerType = PrayerTypes.EMPTY
-        var nextPrayerTime = String()
-        var nextPrayerMillis = Long.MAX_VALUE
-
-
-        for (prayerData in prayerDataList) {
-            listOf(prayerData.millis, prayerData.nextDayMillis, prayerData.previousDayMillis)
-                .onEach { millis ->
-                    if (millis > now && millis < nextPrayerMillis) {
-                        nextPrayerMillis = millis
-                        nextPrayerType = prayerData.type
-                        nextPrayerTime = prayerData.time
-                    }
-                }
-        }
-
-        return NextPrayerData(
-            type = nextPrayerType,
-            time = nextPrayerTime,
-            millis = nextPrayerMillis
-        )
-    }
-
-
-    private suspend fun PrayerEntities.toPrayerDataList(): List<PrayerData> {
-        val config = prayerDataRepository.getPrayerConfig(null)
-        val byType = listOf(
-            fajr, iqamaFajr, sunrise, duha, zuhr, iqamaZuhr, asr, iqamaAsr,
-            sunset, iqamaSunset, isha, iqamaIsha, midnight, lastThird
-        ).associateBy { it.type }
-        return config.nextEventTypes().mapNotNull { byType[it] }
-    }
+    suspend fun getNextPrayer(prayers: PrayerEntities): NextPrayerData =
+        prayers.nextEvent(getNextEventTypes(), System.currentTimeMillis())
 
     /** The events the user wants counted down to, in tie-breaking order. */
     suspend fun getNextEventTypes(): List<PrayerTypes> =
         prayerDataRepository.getPrayerConfig(null).nextEventTypes()
 
-    suspend fun savePrayerConfig(transform: (PrayerConfig) -> PrayerConfig) {
+    // This use case is a singleton. Serialize read-modify-write from the offset and settings screens.
+    private val configLock = Mutex()
+
+    suspend fun savePrayerConfig(transform: (PrayerConfig) -> PrayerConfig) = configLock.withLock {
         val config = getPrayerConfig()
         val updatedConfig = transform(config)
         prayerDataRepository.savePrayerConfig(updatedConfig)

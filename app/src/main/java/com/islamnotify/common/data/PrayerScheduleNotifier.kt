@@ -17,7 +17,8 @@ class PrayerScheduleNotifier @Inject constructor(
     private val crashReporter: CrashReporter
 ) {
 
-    suspend fun notifyChanged(reason: PrayerScheduleListener.Reason) {
+    suspend fun notifyChanged(reason: PrayerScheduleListener.Reason): Boolean {
+        var complete = true
         Log.d(TAG, "notifyChanged: $reason -> ${listeners.size} listener(s)")
         for (listener in listeners) {
             try {
@@ -25,10 +26,12 @@ class PrayerScheduleNotifier @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                complete = false
                 Log.e(TAG, "listener ${listener::class.java.simpleName} failed for $reason", e)
                 crashReporter.recordNonFatal(e, "listener" to listener::class.java.name, "reason" to reason.name)
             }
         }
+        return complete
     }
 
     private companion object {

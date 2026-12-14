@@ -19,10 +19,7 @@ import javax.inject.Inject
 /**
  * Calculates [PrayerDay]s for any date.
  *
- * Mirrors [PrayerDataLocal.fetchPrayerTimes] rule for rule (same library, method, minute
- * adjustments, iqama/duha derivation, cut to the whole minute), but returns real date-times
- * instead of "HH:mm" text, so callers can work with any day and with times after midnight.
- * PrayerDayCalculatorTest checks that both produce the same minutes.
+ * Home, notifications, sounds and custom alarms share these dated occurrences.
  */
 class PrayerDayCalculator @Inject constructor() {
 

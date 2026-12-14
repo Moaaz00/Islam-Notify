@@ -54,7 +54,7 @@ class SoundsWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         try {
             scheduleMidnightRequest()
-            scheduleSoundsForToday()
+            if (!scheduleSoundsForToday() && runAttemptCount < 3) return Result.retry()
             Log.d(TAG, "doWork: success")
             return Result.success()
         } catch (e: CancellationException) {
@@ -68,7 +68,7 @@ class SoundsWorker @AssistedInject constructor(
     }
 
 
-    private suspend fun scheduleSoundsForToday() {
+    private suspend fun scheduleSoundsForToday(): Boolean {
         val soundsConfig: SoundsConfig = soundsDataStore.getConfig().first()
         removeStaleSoundAlarms(soundsConfig)
 
@@ -82,7 +82,7 @@ class SoundsWorker @AssistedInject constructor(
         if (prayerData == null) {
             Log.e(TAG, "scheduleSoundsForToday: Failed to get prayer times")
             crashReporter.log("SoundsWorker.scheduleSoundsForToday: no prayer data, sounds not scheduled")
-            return
+            return false
         }
 
         val prayers = prayerData.toSoundDataList(soundsConfig)
@@ -135,6 +135,7 @@ class SoundsWorker @AssistedInject constructor(
                 }
             }
         }
+        return true
     }
 
 

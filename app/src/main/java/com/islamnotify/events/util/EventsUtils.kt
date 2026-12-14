@@ -31,8 +31,9 @@ object EventsUtils {
     const val REQUEST_EVENTS_WORKER_REQUEST_CODE = 9017
 
     const val EVENTS_ACTION = "EVENTS_ACTION"
-    const val INTENT_TITLE_EXTRA = "intent_title_extra"
-    const val INTENT_SUBTITLE_EXTRA = "intent_subtitle_extra"
+    const val INTENT_PRAYER_DATE_EXTRA = "event_prayer_date"
+    const val INTENT_TRIGGER_TIME_EXTRA = "event_trigger_time"
+    const val INTENT_ZONE_EXTRA = "event_zone"
     const val INTENT_NOTIFICATION_ID_EXTRA = "intent_notification_id_extra"
     const val MIDNIGHT_WORK_REQUEST_TAG = "EVENTS_MIDNIGHT_WORK_REQUEST_TAG"
     const val ONE_TIME_WORK_REQUEST_TAG = "ONE_TIME_MIDNIGHT_WORK_REQUEST_TAG"

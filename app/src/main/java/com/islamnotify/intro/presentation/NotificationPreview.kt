@@ -46,7 +46,6 @@ import com.islamnotify.notification.domain.PrayerNotificationCalculator
 import com.islamnotify.prayer_times.domain.PrayerDataRepository
 import com.islamnotify.prayer_times.domain.PrayerDataResult
 import com.islamnotify.prayer_times.domain.PrayerDataUseCase
-import com.islamnotify.prayer_times.util.PrayerUtils.toPrayersEntities
 import com.islamnotify.ui.theme.isDark
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -74,7 +73,7 @@ class NotificationPreviewSource @Inject constructor(
         )
         val state = (result as? PrayerDataResult.Success)?.let {
             PrayerNotificationCalculator.compute(
-                times = PrayerNotificationCalculator.eventTimes(it.prayerTimes.toPrayersEntities("NotificationPreviewSource")),
+                days = it.prayerTimes.days,
                 events = prayerDataUseCase.getNextEventTypes(),
                 now = now
             )

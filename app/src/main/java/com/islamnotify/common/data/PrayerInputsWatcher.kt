@@ -6,18 +6,19 @@ import androidx.core.content.edit
 import com.islamnotify.common.domain.CrashReporter
 import com.islamnotify.common.domain.PrayerScheduleListener
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.atomic.AtomicBoolean
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicBoolean
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /**
  * Fires [PrayerScheduleListener.Reason.PRAYER_INPUTS_CHANGED] whenever the saved location,
@@ -60,9 +61,12 @@ class PrayerInputsWatcher @Inject constructor(
                     val saved = prefs.getString(KEY_FINGERPRINT, null)
                     if (fingerprint == saved) return@collect
                     Log.d(TAG, "prayer inputs changed (first run: ${saved == null})")
-                    notifier.notifyChanged(PrayerScheduleListener.Reason.PRAYER_INPUTS_CHANGED)
-                    // Saved only after the listeners ran: if the process dies in between, the
-                    // next start notices the difference and fires again.
+                    val reason = PrayerScheduleListener.Reason.PRAYER_INPUTS_CHANGED
+                    if (!notifier.notifyChanged(reason)) {
+                        delay(2_000)
+                        // Leave the last applied fingerprint intact on failure so next launch retries.
+                        if (!notifier.notifyChanged(reason)) return@collect
+                    }
                     prefs.edit(commit = true) { putString(KEY_FINGERPRINT, fingerprint) }
                 }
         }

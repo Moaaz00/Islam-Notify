@@ -1,5 +1,11 @@
 package com.islamnotify.android
 
+import java.time.ZoneId
+import java.time.LocalDate
+import java.time.Instant
+import com.islamnotify.common.AppUtils.getLocalizedContext
+import com.islamnotify.events.domain.EventReminders
+import com.islamnotify.calendar.domain.CalendarRepository
 import android.Manifest
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -56,6 +62,9 @@ class AlarmReceiver : BroadcastReceiver() {
 
     @Inject
     lateinit var eventsWork: EventsWork
+
+    @Inject
+    lateinit var calendarRepository: CalendarRepository
 
     @Inject
     lateinit var soundsWork: SoundsWork
@@ -176,7 +185,7 @@ class AlarmReceiver : BroadcastReceiver() {
         }
 
         if (intent?.action.equals(AppUtils.NOTIFICATION_ALARM_ACTION)) {
-            if (System.currentTimeMillis() - lastTriggerTime < 2_000) {
+            if (lastTriggerTime != 0L && android.os.SystemClock.elapsedRealtime() - lastTriggerTime < 2_000) {
                 Log.d(
                     "NotificationFlow",
                     "AlarmReceiver onReceive: an alarm has been already fired recently"
@@ -194,7 +203,7 @@ class AlarmReceiver : BroadcastReceiver() {
                             "AlarmReceiver onReceive: Notification work started"
                         )
                         notificationWork.startWorkInBackground()
-                        lastTriggerTime = System.currentTimeMillis()
+                        lastTriggerTime = android.os.SystemClock.elapsedRealtime()
                     } else {
                         Log.d(
                             "NotificationFlow",
@@ -254,16 +263,31 @@ class AlarmReceiver : BroadcastReceiver() {
         }
 
 
-        if (intent?.action.equals(EventsUtils.EVENTS_ACTION)) {
+        if (intent?.action == EventsUtils.EVENTS_ACTION && context != null) {
             val pendingResult = goAsync()
-            try {
-                val title = intent?.getStringExtra(EventsUtils.INTENT_TITLE_EXTRA) ?: String()
-                val subtitle =
-                    intent?.getStringExtra(EventsUtils.INTENT_SUBTITLE_EXTRA) ?: String()
-                val notificationId =
-                    intent?.getIntExtra(EventsUtils.INTENT_NOTIFICATION_ID_EXTRA, 9999) ?: 9999
-
-                context?.let {
+            scope.launch {
+                try {
+                    val notificationId = intent.getIntExtra(EventsUtils.INTENT_NOTIFICATION_ID_EXTRA, -1)
+                    val zone = ZoneId.systemDefault()
+                    val today = LocalDate.now(zone)
+                    val triggerTime = intent.getLongExtra(EventsUtils.INTENT_TRIGGER_TIME_EXTRA, 0)
+                    val expectedZone = intent.getStringExtra(EventsUtils.INTENT_ZONE_EXTRA)
+                    if (expectedZone != null && expectedZone != zone.id) return@launch
+                    if (triggerTime != 0L &&
+                        (triggerTime > System.currentTimeMillis() || Instant.ofEpochMilli(triggerTime).atZone(zone).toLocalDate() != today)
+                    ) return@launch
+                    val prayerDate = LocalDate.ofEpochDay(
+                        intent.getLongExtra(EventsUtils.INTENT_PRAYER_DATE_EXTRA, today.toEpochDay())
+                    )
+                    val hijriOffset = calendarRepository.getConfig().hijriOffset
+                    val flags = eventsWork.getEventFlags().first()
+                    if (!flags.isAllEnabled) return@launch
+                    val event = EventReminders.forDate(prayerDate, hijriOffset, flags)
+                        .firstOrNull { it.requestCode == notificationId && it.isToday && it.isEnabled }
+                        ?: return@launch
+                    val localizedContext = context.getLocalizedContext()
+                    val title = localizedContext.getString(event.titleResId)
+                    val subtitle = localizedContext.getString(event.subtitleResId)
                     val builder =
                         NotificationCompat.Builder(context, AppUtils.EVENTS_NOTIFICATION_CHANNEL_ID)
 
@@ -273,7 +297,7 @@ class AlarmReceiver : BroadcastReceiver() {
 
                     // Tap opens the app (same intent as the prayer notification).
                     val openAppIntent = Intent(context, MainActivity::class.java).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                        this.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
                     }
                     val openAppPendingIntent = PendingIntent.getActivity(
                         context, 0, openAppIntent,
@@ -300,7 +324,7 @@ class AlarmReceiver : BroadcastReceiver() {
                             Manifest.permission.POST_NOTIFICATIONS
                         ) != PackageManager.PERMISSION_GRANTED
                     ) {
-                        return
+                        return@launch
                     }
 
                     notificationManager.notify(
@@ -309,14 +333,17 @@ class AlarmReceiver : BroadcastReceiver() {
                     )
 
                     Log.d("EventsFlow", "AlarmReceiver onReceive: notification is sent")
+                } catch (e: Exception) {
+                    Log.e("EventsFlow", "AlarmReceiver onReceive: Notification Failed ", e)
+                    crashReporter.recordNonFatal(e)
+                } finally {
+                    val key = DeliveryKey.event(intent.getIntExtra(EventsUtils.INTENT_NOTIFICATION_ID_EXTRA, 9999))
+                    try {
+                        deliveryLog.fired(key)
+                    } finally {
+                        pendingResult.finish()
+                    }
                 }
-
-            } catch (e: Exception) {
-                Log.e("EventsFlow", "AlarmReceiver onReceive: Notification Failed ", e)
-                crashReporter.recordNonFatal(e)
-            } finally {
-                val eventKey = DeliveryKey.event(intent?.getIntExtra(EventsUtils.INTENT_NOTIFICATION_ID_EXTRA, 9999) ?: 9999)
-                scope.launch { deliveryLog.fired(eventKey) }.invokeOnCompletion { pendingResult.finish() }
             }
         }
     }
