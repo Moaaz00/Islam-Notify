@@ -18,7 +18,9 @@ Settings → Preferences → Privacy policy contains English and Arabic policy t
 
 The app requests approximate location or lets the user pick a city without location permission. Android may send coordinates or typed city queries to its geocoding provider. The app saves locations, settings, alarms and athkar data locally. Android may back up eligible files. Release builds include Firebase Crashlytics and Analytics.
 
-## 3. Foreground-service and full-screen alarm declarations
+## 3. Alarm and playback declarations
+
+Use [the Play Console answers and recording guide](PLAY_DECLARATIONS.md) for version 3.0.0.
 
 Both `SoundsMediaService` (athan and prayer audio) and `AlarmRingingService` (user-configured alarms) use the media playback service type. In Play Console, review the declared uses and demonstration video against this build. For `USE_FULL_SCREEN_INTENT`, complete the declaration and explain when a user-configured alarm presents its ringing screen. See [Google Play’s declaration requirements](https://support.google.com/googleplay/android-developer/answer/13392821).
 
