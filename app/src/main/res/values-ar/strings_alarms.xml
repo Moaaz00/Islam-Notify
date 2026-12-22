@@ -71,7 +71,9 @@
     <string name="alarm_no_snoozes_left">لا غفوات متبقية</string>
     <string name="alarm_snooze_blocked_deadline">لا مزيد من الغفوة — ينتهي وقت %1$s بعد %2$s.</string>
     <string name="alarm_snooze_blocked_ended">لا مزيد من الغفوة — انتهى وقت %1$s.</string>
-    <string name="alarm_slide_to_stop">اسحب للإيقاف</string>
+    <string name="alarm_slide_to_stop">اسحب واستمر بالضغط للإيقاف</string>
+    <string name="alarm_keep_holding">استمر بالضغط… %1$s ث</string>
+    <string name="alarm_released_early">استمر بالضغط لإيقاف المنبّه</string>
     <string name="alarm_stop">إيقاف</string>
     <string name="alarm_dismiss">إلغاء</string>
 

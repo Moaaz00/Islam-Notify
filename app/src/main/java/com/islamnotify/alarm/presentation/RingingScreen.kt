@@ -144,6 +144,8 @@ fun RingingScreen(
             Spacer(Modifier.height(28.dp))
             SlideToStop(
                 label = stringResource(R.string.alarm_slide_to_stop),
+                holdingLabel = { remaining -> stringResource(R.string.alarm_keep_holding, remaining) },
+                releasedEarlyLabel = stringResource(R.string.alarm_released_early),
                 fontFamily = MainFont,
                 onStop = onStop
             )

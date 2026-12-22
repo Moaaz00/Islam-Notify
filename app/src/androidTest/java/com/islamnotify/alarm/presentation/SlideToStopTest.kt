@@ -24,9 +24,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * "Slide to stop" must call onStop exactly once, as soon as the finger is released past the
- * threshold — not after the settle animation. (It used to wait for an animation that late drag
- * steps could cancel, so on a slow phone the alarm silently kept ringing.)
+ * "Slide and hold to stop" must call onStop exactly once after sliding to the end and holding for
+ * the full hold duration — never on an immediate release, and never after a short hold.
  */
 @RunWith(AndroidJUnit4::class)
 class SlideToStopTest {
@@ -40,7 +39,12 @@ class SlideToStopTest {
         rule.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides direction) {
                 Box(Modifier.width(360.dp).background(Color.Black)) {
-                    SlideToStop(label = LABEL, fontFamily = FontFamily.Default, onStop = { stops++ })
+                    SlideToStop(
+                        label = LABEL,
+                        fontFamily = FontFamily.Default,
+                        onStop = { stops++ },
+                        holdDurationMs = HOLD_MS
+                    )
                 }
             }
         }
@@ -58,17 +62,82 @@ class SlideToStopTest {
         }
     }
 
-    @Test
-    fun releaseAtTheEnd_stopsOnce_beforeTheSettleAnimationRuns() {
-        show()
-        rule.mainClock.autoAdvance = false // animations can't progress; drag handling still runs
-        slide(1f)
+    /** Slides to [fraction] and keeps the finger down for [holdMs] before releasing. */
+    private fun slideAndHold(fraction: Float, holdMs: Long, rtl: Boolean = false) {
+        rule.onNodeWithContentDescription(LABEL).performTouchInput {
+            val thumbCenter = 29.dp.toPx()
+            val y = height / 2f
+            val startX = if (rtl) width - thumbCenter else thumbCenter
+            val travel = (width - 2 * thumbCenter) * fraction
+            val endX = if (rtl) startX - travel else startX + travel
+            down(Offset(startX, y))
+            val steps = 10
+            for (step in 1..steps) {
+                val t = step.toFloat() / steps
+                moveTo(Offset(startX + (endX - startX) * t, y))
+                advanceEventTime(20)
+            }
+        }
+        rule.mainClock.advanceTimeBy(holdMs)
         rule.waitForIdle()
-        assertEquals("onStop must not wait for the settle animation", 1, stops)
+        rule.onNodeWithContentDescription(LABEL).performTouchInput {
+            up()
+        }
+        rule.waitForIdle()
+    }
 
-        rule.mainClock.advanceTimeBy(2_000) // let the animation finish: no second call
+    @Test
+    fun immediateReleaseAtEnd_doesNotStop() {
+        show()
+        slide(1f)
+        rule.mainClock.advanceTimeBy(HOLD_MS + 500)
+        rule.waitForIdle()
+        assertEquals(0, stops)
+    }
+
+    @Test
+    fun shortHoldAtEnd_doesNotStop() {
+        show()
+        rule.mainClock.autoAdvance = false
+        slideAndHold(1f, holdMs = HOLD_MS - 300)
+        rule.mainClock.advanceTimeBy(HOLD_MS + 500)
+        rule.waitForIdle()
+        assertEquals(0, stops)
+    }
+
+    @Test
+    fun slideAndFullHold_stopsOnce() {
+        show()
+        rule.mainClock.autoAdvance = false
+        slideAndHold(1f, holdMs = HOLD_MS + 200)
+        assertEquals("onStop must fire once the hold completes", 1, stops)
+
+        rule.mainClock.advanceTimeBy(2_000)
         rule.waitForIdle()
         assertEquals(1, stops)
+    }
+
+    @Test
+    fun dragBackBeforeHoldCompletes_doesNotStop() {
+        show()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithContentDescription(LABEL).performTouchInput {
+            val thumbCenter = 29.dp.toPx()
+            val y = height / 2f
+            val endX = width - thumbCenter
+            down(Offset(thumbCenter, y))
+            moveTo(Offset(endX, y))
+            advanceEventTime(20)
+        }
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithContentDescription(LABEL).performTouchInput {
+            moveTo(Offset(width * 0.4f, height / 2f))
+            advanceEventTime(20)
+        }
+        rule.mainClock.advanceTimeBy(HOLD_MS + 500)
+        rule.onNodeWithContentDescription(LABEL).performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(0, stops)
     }
 
     @Test
@@ -80,10 +149,10 @@ class SlideToStopTest {
     }
 
     @Test
-    fun rightToLeft_slideTowardTheStartOfTheScreen_stops() {
+    fun rightToLeft_slideAndHoldTowardStart_stops() {
         show(LayoutDirection.Rtl)
-        slide(1f, rtl = true)
-        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        slideAndHold(1f, holdMs = HOLD_MS + 200, rtl = true)
         assertEquals(1, stops)
     }
 
@@ -106,6 +175,7 @@ class SlideToStopTest {
     }
 
     private companion object {
-        const val LABEL = "Slide to stop"
+        const val LABEL = "Slide & hold to stop"
+        const val HOLD_MS = 2_000L
     }
 }

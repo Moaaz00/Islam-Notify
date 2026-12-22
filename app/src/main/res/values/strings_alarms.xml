@@ -46,7 +46,9 @@
     <string name="alarm_no_snoozes_left">No snoozes left</string>
     <string name="alarm_snooze_blocked_deadline">No more snoozing — %1$s time ends in %2$s.</string>
     <string name="alarm_snooze_blocked_ended">No more snoozing — %1$s time has ended.</string>
-    <string name="alarm_slide_to_stop">Slide to stop</string>
+    <string name="alarm_slide_to_stop">Slide &amp; hold to stop</string>
+    <string name="alarm_keep_holding">Keep holding… %1$s s</string>
+    <string name="alarm_released_early">Keep holding to stop</string>
     <string name="alarm_stop">Stop</string>
     <string name="alarm_dismiss">Dismiss</string>
 
