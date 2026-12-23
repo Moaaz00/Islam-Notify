@@ -25,9 +25,12 @@ import com.islamnotify.qibla.domain.sensor.MagneticInterferenceEvaluator
 import com.islamnotify.qibla.domain.sensor.MagneticSample
 import com.islamnotify.qibla.domain.sensor.TiltGuard
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 
 /**
  * Headless Android sensor engine providing:
@@ -69,17 +72,15 @@ class HeadingSensorEngine(
      * Updates the World Magnetic Model expectation for [point] (or clears it when `null` or invalid).
      *
      * Note: Play Services `FusedOrientationProviderClient` uses the device's own location
-     * automatically. If [point] is manually pinned away from the device's actual location, call
-     * [setFopLocationAvailable] explicitly to reflect whether the *device* has a valid location.
+     * automatically. Callers **must** control `isFopLocationAvailable` explicitly via
+     * [setFopLocationAvailable] based on actual device location availability, never manual remote pins.
      */
     fun updateLocation(point: GeoPoint?, altitudeMeters: Float = 0f) {
         if (point == null || !point.isValid()) {
             currentExpectation = null
-            isFopLocationAvailable = false
             return
         }
         currentExpectation = geomagneticModelProvider.expectationFor(point, altitudeMeters)
-        isFopLocationAvailable = true
     }
 
     /** Explicitly sets whether Play Services FOP is expected to have device location for True North. */
@@ -101,6 +102,8 @@ class HeadingSensorEngine(
         val manager = sensorManager
         val isClosed = AtomicBoolean(false)
         val fallbackStarted = AtomicBoolean(false)
+        val hasFopEmitted = AtomicBoolean(false)
+        var fopWatchdogJob: Job? = null
 
         var fopClient: FusedOrientationProviderClient? = null
         var fopListener: DeviceOrientationListener? = null
@@ -268,6 +271,9 @@ class HeadingSensorEngine(
             ).build()
             val listener = DeviceOrientationListener { orientation: DeviceOrientation ->
                 if (isClosed.get()) return@DeviceOrientationListener
+                if (hasFopEmitted.compareAndSet(false, true)) {
+                    fopWatchdogJob?.cancel()
+                }
                 val attitude = orientation.attitude
                 val pitchRoll = if (attitude.size >= 4) {
                     try {
@@ -289,8 +295,12 @@ class HeadingSensorEngine(
                 } else {
                     null
                 }
+                val adjustedFopHeading = adjustHeadingForDisplayRotation(
+                    headingDeg = orientation.headingDegrees.toDouble(),
+                    surfaceRotation = displayRotation,
+                )
                 emitHeading(
-                    rawAzimuthDeg = orientation.headingDegrees.toDouble(),
+                    rawAzimuthDeg = adjustedFopHeading,
                     provider = HeadingProviderType.FUSED_ORIENTATION_PROVIDER,
                     conservativeErrorDeg = conservativeError,
                     pitchDeg = pitchRoll?.pitchDeg ?: 0.0,
@@ -300,16 +310,29 @@ class HeadingSensorEngine(
             }
             fopListener = listener
             val executor = ContextCompat.getMainExecutor(appContext)
+            fopWatchdogJob = launch {
+                delay(FOP_FIRST_READING_TIMEOUT_MS)
+                if (!isClosed.get() && !hasFopEmitted.get()) {
+                    startAospFallback()
+                }
+            }
             client.requestOrientationUpdates(request, executor, listener)
                 .addOnFailureListener(executor) {
+                    fopWatchdogJob?.cancel()
+                    startAospFallback()
+                }
+                .addOnCanceledListener(executor) {
+                    fopWatchdogJob?.cancel()
                     startAospFallback()
                 }
         } catch (_: Throwable) {
+            fopWatchdogJob?.cancel()
             startAospFallback()
         }
 
         awaitClose {
             isClosed.set(true)
+            fopWatchdogJob?.cancel()
             val listenerToRemove = fopListener
             val clientToClean = fopClient
             if (listenerToRemove != null && clientToClean != null) {
@@ -375,6 +398,8 @@ class HeadingSensorEngine(
         val orientationAngles = FloatArray(3)
 
         var latestGameAzimuthDeg: Double? = null
+        var latestGamePitchDeg: Double = 0.0
+        var latestGameRollDeg: Double = 0.0
         var turnAnchorGyroDeg: Double? = null
         var turnAnchorMagDeg: Double? = null
 
@@ -403,6 +428,8 @@ class HeadingSensorEngine(
                             null
                         } ?: return
                         latestGameAzimuthDeg = AngleMath.normalizeDegrees(extracted.azimuthDeg)
+                        latestGamePitchDeg = extracted.pitchDeg
+                        latestGameRollDeg = extracted.rollDeg
                     }
 
                     Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED, Sensor.TYPE_MAGNETIC_FIELD -> {
@@ -420,34 +447,50 @@ class HeadingSensorEngine(
                         )
 
                         // Optional gyro-vs-magnetometer turn cross-check when gravity & real gyro exist.
+                        // Skip whenever device is steeply tilted to avoid gimbal-lock false jams.
                         val gravity = latestGravity
                         val gyroAz = latestGameAzimuthDeg
                         if (gravity != null && gyroAz != null) {
-                            correctedMagVec[0] = sample.rawX - sample.biasX
-                            correctedMagVec[1] = sample.rawY - sample.biasY
-                            correctedMagVec[2] = sample.rawZ - sample.biasZ
-                            val magAz = computeMagAzimuthDegrees(
-                                gravity = gravity,
-                                mag = correctedMagVec,
-                                rotationMatrix = rotationMatrix,
-                                remappedMatrix = remappedMatrix,
-                                inclinationMatrix = inclinationMatrix,
-                                outAngles = orientationAngles,
-                                surfaceRotation = displayRotation,
-                            )
-                            if (magAz != null) {
-                                val anchorGyro = turnAnchorGyroDeg
-                                val anchorMag = turnAnchorMagDeg
-                                if (anchorGyro == null || anchorMag == null) {
-                                    turnAnchorGyroDeg = gyroAz
-                                    turnAnchorMagDeg = magAz
+                            if (TiltGuard.isTooTilted(latestGamePitchDeg, latestGameRollDeg)) {
+                                turnAnchorGyroDeg = null
+                                turnAnchorMagDeg = null
+                            } else {
+                                correctedMagVec[0] = sample.rawX - sample.biasX
+                                correctedMagVec[1] = sample.rawY - sample.biasY
+                                correctedMagVec[2] = sample.rawZ - sample.biasZ
+                                val magOrientation = computeMagOrientationDegrees(
+                                    gravity = gravity,
+                                    mag = correctedMagVec,
+                                    rotationMatrix = rotationMatrix,
+                                    remappedMatrix = remappedMatrix,
+                                    inclinationMatrix = inclinationMatrix,
+                                    outAngles = orientationAngles,
+                                    surfaceRotation = displayRotation,
+                                )
+                                if (magOrientation == null ||
+                                    TiltGuard.isTooTilted(magOrientation.pitchDeg, magOrientation.rollDeg)
+                                ) {
+                                    turnAnchorGyroDeg = null
+                                    turnAnchorMagDeg = null
                                 } else {
-                                    val gyroDelta = AngleMath.shortestAngleDelta(anchorGyro, gyroAz)
-                                    if (kotlin.math.abs(gyroDelta) >= MagneticInterferenceEvaluator.GYRO_MIN_TURN_DEG) {
-                                        val magDelta = AngleMath.shortestAngleDelta(anchorMag, magAz)
-                                        evaluator.recordTurnComparison(gyroDelta, magDelta)
+                                    val magAz = AngleMath.normalizeDegrees(magOrientation.azimuthDeg)
+                                    val anchorGyro = turnAnchorGyroDeg
+                                    val anchorMag = turnAnchorMagDeg
+                                    if (anchorGyro == null || anchorMag == null) {
                                         turnAnchorGyroDeg = gyroAz
                                         turnAnchorMagDeg = magAz
+                                    } else {
+                                        val gyroDelta = AngleMath.shortestAngleDelta(anchorGyro, gyroAz)
+                                        if (kotlin.math.abs(gyroDelta) >= MagneticInterferenceEvaluator.GYRO_MIN_TURN_DEG) {
+                                            val magDelta = AngleMath.shortestAngleDelta(anchorMag, magAz)
+                                            evaluator.recordTurnComparison(
+                                                gyroDeltaDeg = gyroDelta,
+                                                magDeltaDeg = magDelta,
+                                                timestampNanos = event.timestamp,
+                                            )
+                                            turnAnchorGyroDeg = gyroAz
+                                            turnAnchorMagDeg = magAz
+                                        }
                                     }
                                 }
                             }
@@ -558,7 +601,7 @@ class HeadingSensorEngine(
         )
     }
 
-    private fun computeMagAzimuthDegrees(
+    private fun computeMagOrientationDegrees(
         gravity: FloatArray,
         mag: FloatArray,
         rotationMatrix: FloatArray,
@@ -566,20 +609,19 @@ class HeadingSensorEngine(
         inclinationMatrix: FloatArray,
         outAngles: FloatArray,
         surfaceRotation: Int,
-    ): Double? {
+    ): OrientationAnglesDeg? {
         val ok = try {
             SensorManager.getRotationMatrix(rotationMatrix, inclinationMatrix, gravity, mag)
         } catch (_: Throwable) {
             false
         }
         if (!ok) return null
-        val extracted = extractOrientationDegrees(
+        return extractOrientationDegrees(
             rotationMatrix = rotationMatrix,
             remappedMatrix = remappedMatrix,
             outAngles = outAngles,
             surfaceRotation = surfaceRotation,
-        ) ?: return null
-        return AngleMath.normalizeDegrees(extracted.azimuthDeg)
+        )
     }
 
     private fun remapForDisplay(
@@ -600,5 +642,23 @@ class HeadingSensorEngine(
             remappedMatrix,
         )
         return if (remapped) remappedMatrix else rotationMatrix
+    }
+
+    internal companion object {
+        const val FOP_FIRST_READING_TIMEOUT_MS = 3_000L
+
+        internal fun adjustHeadingForDisplayRotation(
+            headingDeg: Double,
+            surfaceRotation: Int,
+        ): Double {
+            if (!headingDeg.isFinite()) return headingDeg
+            val offset = when (surfaceRotation) {
+                Surface.ROTATION_90 -> 90.0
+                Surface.ROTATION_180 -> 180.0
+                Surface.ROTATION_270 -> 270.0
+                else -> 0.0
+            }
+            return AngleMath.normalizeDegrees(headingDeg + offset)
+        }
     }
 }

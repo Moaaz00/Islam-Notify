@@ -58,6 +58,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -240,7 +243,7 @@ fun QiblaTutorialSheet(
 
             Spacer(Modifier.height(18.dp))
 
-            // Step dots
+            // Step dots (>= 48dp accessible touch targets)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center,
@@ -248,17 +251,25 @@ fun QiblaTutorialSheet(
             ) {
                 steps.indices.forEach { idx ->
                     val active = idx == stepIndex
+                    val dotCd = stringResource(R.string.qibla_tut_step_dot_cd, idx + 1, steps.size)
                     Box(
                         modifier = Modifier
-                            .padding(horizontal = 4.dp)
-                            .size(width = if (active) 22.dp else 8.dp, height = 8.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
-                            .background(
-                                if (active) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.outlineVariant,
-                            )
-                            .clickable { stepIndex = idx },
-                    )
+                            .semantics { contentDescription = dotCd }
+                            .clickable(role = Role.Button) { stepIndex = idx },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = if (active) 22.dp else 8.dp, height = 8.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (active) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.outlineVariant,
+                                ),
+                        )
+                    }
                 }
             }
 

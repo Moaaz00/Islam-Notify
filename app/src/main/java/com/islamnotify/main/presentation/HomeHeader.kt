@@ -334,22 +334,31 @@ private fun QiblaButton(
     Box(
         modifier = Modifier
             .size(TouchSize)
-            .clip(CircleShape)
             .clickable(
                 interactionSource = interactionSource,
-                indication = ripple(color = contentColor),
+                indication = null,
                 role = Role.Button,
                 onClick = onClick
             )
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_qibla),
-            contentDescription = null,
-            tint = contentColor,
-            modifier = Modifier.size(22.dp)
-        )
+        Box(
+            modifier = Modifier
+                .size(ControlSize)
+                .clip(CircleShape)
+                .background(HeaderControlFill)
+                .border(1.dp, HeaderControlHairline, CircleShape)
+                .indication(interactionSource, ripple(color = contentColor)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_qibla),
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(20.dp)
+            )
+        }
     }
 }
 

@@ -35,6 +35,7 @@ import com.islamnotify.R
 import com.islamnotify.main.presentation.MainFont
 import com.islamnotify.qibla.domain.math.AngleMath
 import com.islamnotify.qibla.domain.model.MagneticHealth
+import com.islamnotify.qibla.domain.model.QiblaBearingResult
 import com.islamnotify.qibla.domain.model.ShadowGuidance
 import com.islamnotify.ui.theme.isDark
 import kotlin.math.cos
@@ -233,6 +234,32 @@ fun ShadowMatchDialContent(
         }
 
         when {
+            uiState.bearingResult is QiblaBearingResult.AtKaaba -> {
+                Text(
+                    text = stringResource(R.string.qibla_meta_at_kaaba),
+                    color = palette.good,
+                    fontFamily = MainFont,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                )
+            }
+
+            uiState.bearingResult is QiblaBearingResult.Antipodal -> {
+                Text(
+                    text = stringResource(R.string.qibla_meta_antipodal),
+                    color = palette.good,
+                    fontFamily = MainFont,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                )
+            }
+
             guidance is ShadowGuidance.Usable && shadowAngle != null -> {
                 // Qibla arrow points straight UP toward top pointer (0° on screen)
                 QiblaArrowOverlay(

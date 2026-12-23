@@ -3,6 +3,8 @@ package com.islamnotify.qibla.data.map
 import android.content.ComponentCallbacks
 import android.content.res.Configuration
 import android.os.SystemClock
+import android.view.MotionEvent
+import java.util.concurrent.atomic.AtomicBoolean
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -116,10 +118,30 @@ fun QiblaMapLens(
     var loadedStyleUrl by remember(mapView) { mutableStateOf<String?>(null) }
     val originalTextFields = remember(mapView, styleUrl) { mutableMapOf<String, Expression>() }
     var lastCameraMoveMs by remember(mapView) { mutableLongStateOf(0L) }
+    val isDisposed = remember(mapView) { AtomicBoolean(false) }
+    var hasAppliedInitialCamera by remember(mapView) { mutableStateOf(false) }
+    var lastPropZoom by remember(mapView) { mutableStateOf<Double?>(null) }
 
     // Wire full Activity/Fragment lifecycle and low-memory callbacks to MapView.
     DisposableEffect(lifecycleOwner, mapView, context) {
         var isDestroyed = false
+        var isStarted = false
+        var isResumed = false
+
+        fun destroySafely() {
+            if (isDestroyed) return
+            if (isResumed) {
+                isResumed = false
+                mapView.onPause()
+            }
+            if (isStarted) {
+                isStarted = false
+                mapView.onStop()
+            }
+            isDestroyed = true
+            isDisposed.set(true)
+            mapView.onDestroy()
+        }
 
         val renderErrorListener = object : MapView.OnRenderErrorListener {
             override fun onRenderError() {
@@ -135,14 +157,39 @@ fun QiblaMapLens(
         val lifecycleObserver = LifecycleEventObserver { _, event ->
             if (isDestroyed) return@LifecycleEventObserver
             when (event) {
-                Lifecycle.Event.ON_START -> mapView.onStart()
-                Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
-                Lifecycle.Event.ON_STOP -> mapView.onStop()
-                Lifecycle.Event.ON_DESTROY -> {
-                    isDestroyed = true
-                    mapView.onDestroy()
+                Lifecycle.Event.ON_START -> {
+                    if (!isStarted) {
+                        isStarted = true
+                        mapView.onStart()
+                    }
                 }
+                Lifecycle.Event.ON_RESUME -> {
+                    if (!isStarted) {
+                        isStarted = true
+                        mapView.onStart()
+                    }
+                    if (!isResumed) {
+                        isResumed = true
+                        mapView.onResume()
+                    }
+                }
+                Lifecycle.Event.ON_PAUSE -> {
+                    if (isResumed) {
+                        isResumed = false
+                        mapView.onPause()
+                    }
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    if (isResumed) {
+                        isResumed = false
+                        mapView.onPause()
+                    }
+                    if (isStarted) {
+                        isStarted = false
+                        mapView.onStop()
+                    }
+                }
+                Lifecycle.Event.ON_DESTROY -> destroySafely()
                 else -> Unit
             }
         }
@@ -160,7 +207,7 @@ fun QiblaMapLens(
         context.applicationContext.registerComponentCallbacks(componentCallbacks)
 
         mapView.getMapAsync { map ->
-            if (isDestroyed) return@getMapAsync
+            if (isDestroyed || isDisposed.get()) return@getMapAsync
             applyUiSettings(
                 map = map,
                 enableScroll = currentEnableScroll,
@@ -170,11 +217,13 @@ fun QiblaMapLens(
                 showNativeAttribution = currentShowNativeAttribution,
             )
             map.addOnCameraMoveStartedListener { reason ->
+                if (isDisposed.get()) return@addOnCameraMoveStartedListener
                 if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
                     currentOnCameraMoveStarted?.invoke()
                 }
             }
             map.addOnCameraIdleListener {
+                if (isDisposed.get()) return@addOnCameraIdleListener
                 currentOnCameraIdle?.invoke(map.cameraPosition)
             }
             mapInstance = map
@@ -185,21 +234,20 @@ fun QiblaMapLens(
             lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
             context.applicationContext.unregisterComponentCallbacks(componentCallbacks)
             mapView.removeOnRenderErrorListener(renderErrorListener)
-            if (!isDestroyed) {
-                isDestroyed = true
-                mapView.onDestroy()
-            }
+            destroySafely()
         }
     }
 
     // Load (or reload) the vector base style when ready or when styleUrl changes.
     LaunchedEffect(mapInstance, styleUrl) {
         val map = mapInstance ?: return@LaunchedEffect
+        if (isDisposed.get()) return@LaunchedEffect
         if (loadedStyleUrl == styleUrl && loadedStyle != null) return@LaunchedEffect
         originalTextFields.clear()
         loadedStyle = null
         loadedStyleUrl = styleUrl
         map.setStyle(styleUrl) { style ->
+            if (isDisposed.get()) return@setStyle
             QiblaMapStyleHelper.applyStylePreferences(
                 style = style,
                 layerStyle = currentLayerStyle,
@@ -293,6 +341,11 @@ fun QiblaMapLens(
         } else {
             QiblaMapConfig.DEFAULT_ZOOM
         }
+        val effectiveZoom = if (hasAppliedInitialCamera && lastPropZoom == safeZoom) {
+            map.cameraPosition.zoom
+        } else {
+            safeZoom
+        }
         val safeBearing = if (bearingDegrees.isFinite()) bearingDegrees else 0.0
         val safeTilt = if (tiltDegrees.isFinite()) tiltDegrees.coerceIn(0.0, 60.0) else 0.0
 
@@ -305,19 +358,37 @@ fun QiblaMapLens(
             }
         }
 
+        if (isDisposed.get()) return@LaunchedEffect
         val cameraPosition = CameraPosition.Builder()
             .target(LatLng(cameraTarget.latitude, cameraTarget.longitude))
-            .zoom(safeZoom)
+            .zoom(effectiveZoom)
             .bearing(safeBearing)
             .tilt(safeTilt)
             .build()
         map.moveCamera(CameraUpdateFactory.newCameraPosition(cameraPosition))
+        hasAppliedInitialCamera = true
+        lastPropZoom = safeZoom
         lastCameraMoveMs = SystemClock.elapsedRealtime()
     }
 
     Box(modifier = modifier.clip(shape)) {
         AndroidView(
             factory = { mapView },
+            update = { view ->
+                if (enableScroll) {
+                    view.setOnTouchListener { v, event ->
+                        when (event.actionMasked) {
+                            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE ->
+                                v.parent?.requestDisallowInterceptTouchEvent(true)
+                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                                v.parent?.requestDisallowInterceptTouchEvent(false)
+                        }
+                        false
+                    }
+                } else {
+                    view.setOnTouchListener(null)
+                }
+            },
             modifier = Modifier.matchParentSize(),
         )
     }

@@ -8,7 +8,10 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -61,6 +64,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -74,6 +78,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -134,7 +139,8 @@ fun QiblaRoute(
         true
     }
 
-    // Lock screen to portrait while Qibla is active, restoring prior orientation on leave.
+    // Lock screen to portrait while Qibla is active, restoring prior orientation only when leaving
+    // (never during configuration changes, avoiding landscape-entry recreation loops).
     DisposableEffect(context) {
         val activity = context.findActivity()
         val previousOrientation = activity?.requestedOrientation
@@ -142,10 +148,23 @@ fun QiblaRoute(
             activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
         onDispose {
-            if (activity != null && previousOrientation != null) {
+            if (activity != null && previousOrientation != null && !activity.isChangingConfigurations) {
                 activity.requestedOrientation = previousOrientation
             }
         }
+    }
+
+    // Keep sensor engine synced with live display rotation (Android 16/17 large-screen/foldable overrides).
+    val configuration = LocalConfiguration.current
+    LaunchedEffect(context, configuration, viewModel) {
+        val activity = context.findActivity() ?: return@LaunchedEffect
+        val rotation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            activity.display?.rotation
+        } else {
+            @Suppress("DEPRECATION")
+            activity.windowManager?.defaultDisplay?.rotation
+        } ?: return@LaunchedEffect
+        viewModel.updateDisplayRotation(rotation)
     }
 
     // Lifecycle-safe sensor, connectivity, existing GPS hook, and 60s shadow refresh while STARTED.
@@ -281,6 +300,10 @@ fun QiblaScreen(
         )
     },
 ) {
+    BackHandler(enabled = uiState.isPanPinOpen || uiState.mode == QiblaMode.PAN_PIN) {
+        onCancelPanPin()
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -340,15 +363,19 @@ fun QiblaScreen(
                             AnimatedContent(
                                 targetState = when {
                                     uiState.isPanPinOpen || uiState.mode == QiblaMode.PAN_PIN -> 2
-                                    !uiState.hasSelectedLocation &&
-                                        uiState.mode != QiblaMode.HONEST_COMPASS -> 0
+                                    !uiState.hasSelectedLocation -> 0
                                     else -> 1
                                 },
                                 transitionSpec = {
-                                    (fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(240)))
-                                        .togetherWith(
-                                            fadeOut(tween(160)) + scaleOut(targetScale = 0.96f, animationSpec = tween(160)),
-                                        )
+                                    if (targetState == 2 || initialState == 2) {
+                                        // Avoid keeping two live MapViews mounted simultaneously.
+                                        EnterTransition.None togetherWith ExitTransition.None
+                                    } else {
+                                        (fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(240)))
+                                            .togetherWith(
+                                                fadeOut(tween(160)) + scaleOut(targetScale = 0.96f, animationSpec = tween(160)),
+                                            )
+                                    }
                                 },
                                 label = "qiblaModeMorph",
                                 modifier = Modifier.fillMaxWidth(),
@@ -455,8 +482,8 @@ fun QiblaScreen(
                                                 }
                                             }
 
-                                            // Escape link in manual mode only (no redundant "Doesn't match your street?" link)
-                                            if (uiState.mode == QiblaMode.MANUAL_MAP) {
+                                            // Escape link in manual mode only when magnetometer exists
+                                            if (uiState.mode == QiblaMode.MANUAL_MAP && uiState.hasMagnetometer) {
                                                 Spacer(Modifier.height(2.dp))
                                                 TextButton(
                                                     onClick = onBackToAutoRotate,
@@ -484,9 +511,14 @@ fun QiblaScreen(
                             ) {
                                 // Mandatory visible OpenFreeMap / Esri attribution footer when map tiles are shown
                                 val showsMapTiles = uiState.isPanPinOpen ||
-                                    uiState.mode == QiblaMode.AUTO_ROTATE_MAP ||
-                                    uiState.mode == QiblaMode.MANUAL_MAP ||
-                                    uiState.mode == QiblaMode.PAN_PIN
+                                    uiState.mode == QiblaMode.PAN_PIN ||
+                                    (
+                                        uiState.hasSelectedLocation &&
+                                            (
+                                                uiState.mode == QiblaMode.AUTO_ROTATE_MAP ||
+                                                    uiState.mode == QiblaMode.MANUAL_MAP
+                                                )
+                                        )
                                 if (showsMapTiles) {
                                     Text(
                                         text = QiblaMapConfig.requiredAttributionFor(uiState.mapLayerStyle),
@@ -644,8 +676,10 @@ private fun HelpCircleIcon(
 
 // ------------------------------------------------------------------------------------ status pill
 
-private enum class TurnCueKind {
+internal enum class TurnCueKind {
     ALIGNED,
+    AT_KAABA,
+    ANTIPODAL,
     TURN_LEFT,
     TURN_RIGHT,
     MANUAL_STEP_1,
@@ -664,6 +698,18 @@ private fun QiblaStatusPill(uiState: QiblaUiState) {
     val cue = resolveTurnCue(uiState)
 
     val (bg, border, fg, text) = when (cue) {
+        TurnCueKind.AT_KAABA -> Quad(
+            palette.goodSoft,
+            palette.good.copy(alpha = 0.28f),
+            palette.good,
+            stringResource(R.string.qibla_meta_at_kaaba),
+        )
+        TurnCueKind.ANTIPODAL -> Quad(
+            palette.goodSoft,
+            palette.good.copy(alpha = 0.28f),
+            palette.good,
+            stringResource(R.string.qibla_meta_antipodal),
+        )
         TurnCueKind.TILTED -> Quad(
             palette.cautionSoft,
             palette.caution.copy(alpha = 0.28f),
@@ -759,7 +805,7 @@ private fun QiblaStatusPill(uiState: QiblaUiState) {
         ) {
             if (startArrowPointsRight != null) {
                 SmallDirectionArrow(pointRight = startArrowPointsRight, tint = palette.good)
-            } else if (cue == TurnCueKind.ALIGNED) {
+            } else if (cue == TurnCueKind.ALIGNED || cue == TurnCueKind.AT_KAABA || cue == TurnCueKind.ANTIPODAL) {
                 Box(
                     modifier = Modifier
                         .size(8.dp)
@@ -818,31 +864,37 @@ private fun SmallDirectionArrow(
     }
 }
 
-private fun resolveTurnCue(uiState: QiblaUiState): TurnCueKind = when {
-    uiState.mode == QiblaMode.SHADOW_MATCH && uiState.isSunTooHigh -> TurnCueKind.SHADOW_TOO_HIGH
-    uiState.mode == QiblaMode.SHADOW_MATCH -> TurnCueKind.SHADOW_READY
-    uiState.mode == QiblaMode.HONEST_COMPASS &&
-        (!uiState.hasMagnetometer || uiState.magneticHealth == MagneticHealth.UNAVAILABLE) ->
-        TurnCueKind.COMPASS_UNAVAILABLE
-    uiState.mode == QiblaMode.HONEST_COMPASS && uiState.magneticHealth == MagneticHealth.JAMMED ->
-        TurnCueKind.COMPASS_JAMMED
-    uiState.mode == QiblaMode.HONEST_COMPASS && uiState.magneticHealth == MagneticHealth.CAUTION ->
-        TurnCueKind.COMPASS_CAUTION
-    uiState.isTooTilted &&
-        (
-            uiState.mode == QiblaMode.AUTO_ROTATE_MAP ||
-                uiState.mode == QiblaMode.HONEST_COMPASS ||
-                uiState.isManualGuideActive
-            ) -> TurnCueKind.TILTED
-    uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 1 -> TurnCueKind.MANUAL_STEP_1
-    uiState.mode == QiblaMode.MANUAL_MAP && !uiState.isManualGuideActive -> TurnCueKind.MANUAL_LOCKED
-    uiState.isAligned &&
-        (
-            uiState.mode != QiblaMode.HONEST_COMPASS ||
-                (uiState.hasMagnetometer && uiState.magneticHealth == MagneticHealth.CLEAN)
-            ) -> TurnCueKind.ALIGNED
-    (uiState.relativeArrowDeg ?: 0.0) >= 0.0 -> TurnCueKind.TURN_RIGHT
-    else -> TurnCueKind.TURN_LEFT
+internal fun resolveTurnCue(uiState: QiblaUiState): TurnCueKind {
+    val arrowDeg = uiState.relativeArrowDeg
+    return when {
+        uiState.bearingResult is QiblaBearingResult.AtKaaba -> TurnCueKind.AT_KAABA
+        uiState.bearingResult is QiblaBearingResult.Antipodal -> TurnCueKind.ANTIPODAL
+        uiState.mode == QiblaMode.SHADOW_MATCH && uiState.isSunTooHigh -> TurnCueKind.SHADOW_TOO_HIGH
+        uiState.mode == QiblaMode.SHADOW_MATCH -> TurnCueKind.SHADOW_READY
+        uiState.mode == QiblaMode.HONEST_COMPASS &&
+            (!uiState.hasMagnetometer || uiState.magneticHealth == MagneticHealth.UNAVAILABLE) ->
+            TurnCueKind.COMPASS_UNAVAILABLE
+        uiState.mode == QiblaMode.HONEST_COMPASS && uiState.magneticHealth == MagneticHealth.JAMMED ->
+            TurnCueKind.COMPASS_JAMMED
+        uiState.mode == QiblaMode.HONEST_COMPASS && uiState.magneticHealth == MagneticHealth.CAUTION ->
+            TurnCueKind.COMPASS_CAUTION
+        uiState.isTooTilted &&
+            (
+                uiState.mode == QiblaMode.AUTO_ROTATE_MAP ||
+                    uiState.mode == QiblaMode.HONEST_COMPASS ||
+                    uiState.isManualGuideActive
+                ) -> TurnCueKind.TILTED
+        uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 1 -> TurnCueKind.MANUAL_STEP_1
+        uiState.mode == QiblaMode.MANUAL_MAP && !uiState.isManualGuideActive -> TurnCueKind.MANUAL_LOCKED
+        uiState.isAligned &&
+            (
+                uiState.mode != QiblaMode.HONEST_COMPASS ||
+                    (uiState.hasMagnetometer && uiState.magneticHealth == MagneticHealth.CLEAN)
+                ) -> TurnCueKind.ALIGNED
+        arrowDeg == null -> TurnCueKind.COMPASS_UNAVAILABLE
+        arrowDeg >= 0.0 -> TurnCueKind.TURN_RIGHT
+        else -> TurnCueKind.TURN_LEFT
+    }
 }
 
 // ------------------------------------------------------------------------------- manual stepper
@@ -1183,6 +1235,7 @@ private fun QiblaLensStage(
         if (!isFallbackMode) {
             SatelliteMapTogglePill(
                 layerStyle = uiState.mapLayerStyle,
+                enabled = uiState.hasMapTilesOrInternet,
                 onToggle = onToggleSatelliteLayer,
                 modifier = Modifier
                     .align(Alignment.End)
@@ -1197,15 +1250,17 @@ internal fun SatelliteMapTogglePill(
     layerStyle: MapLayerStyle,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val isSat = layerStyle == MapLayerStyle.SATELLITE_ONLINE_ONLY
     Surface(
         onClick = onToggle,
-        modifier = modifier,
+        enabled = enabled,
+        modifier = modifier.alpha(if (enabled) 1f else 0.45f),
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shadowElevation = 3.dp,
+        shadowElevation = if (enabled) 3.dp else 0.dp,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -1291,6 +1346,7 @@ private fun CalmSunOverheadNote() {
 private fun QiblaPromptCard(uiState: QiblaUiState) {
     val city = uiState.locationLabel?.takeIf { it.isNotBlank() }
     val bearingDegInt = uiState.qiblaBearingDeg?.roundToInt()
+    val arrowDeg = uiState.relativeArrowDeg
 
     val title = when {
         uiState.bearingResult is QiblaBearingResult.AtKaaba -> stringResource(R.string.qibla_meta_at_kaaba)
@@ -1311,7 +1367,8 @@ private fun QiblaPromptCard(uiState: QiblaUiState) {
             if (uiState.hasRealGyroscope) stringResource(R.string.qibla_manual_step_2_locked_title)
             else stringResource(R.string.qibla_manual_step_2_no_gyro_title)
         uiState.isAligned -> stringResource(R.string.qibla_auto_aligned_title)
-        (uiState.relativeArrowDeg ?: 0.0) >= 0.0 -> stringResource(R.string.qibla_auto_turn_right_title)
+        arrowDeg == null -> stringResource(R.string.qibla_compass_unavailable_notice)
+        arrowDeg >= 0.0 -> stringResource(R.string.qibla_auto_turn_right_title)
         else -> stringResource(R.string.qibla_auto_turn_left_title)
     }
 

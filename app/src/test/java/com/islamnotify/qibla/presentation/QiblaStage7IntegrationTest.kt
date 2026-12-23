@@ -173,10 +173,11 @@ class QiblaStage7IntegrationTest {
         assertEquals(london, state.locationState.selectedLocation)
         assertEquals("My Mosque", state.locationLabel)
         assertTrue(state.locationState.isLocationManuallyPinned)
-        // Blue GPS dot is still recorded so Pan/Pin & Recenter on GPS work.
+        // Blue GPS dot is still recorded so Pan/Pin & Recenter on GPS work,
+        // and physical WMM / FOP location tracks actual device GPS (Cairo), not remote pin (London).
         assertEquals(cairo, state.locationState.gpsFix?.point)
         assertTrue(state.canRecenterOnGps)
-        assertEquals(london, sensors.lastUpdatedLocation)
+        assertEquals(cairo, sensors.lastUpdatedLocation)
     }
 
     @Test

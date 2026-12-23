@@ -67,7 +67,10 @@ class AndroidQiblaConnectivityObserver(
             }
 
             override fun onLost(network: Network) {
-                trySend(checkCurrentOnline())
+                val active = connectivity.activeNetwork
+                if (active == null || active == network) {
+                    trySend(checkCurrentOnline())
+                }
             }
 
             override fun onUnavailable() {

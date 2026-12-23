@@ -403,6 +403,7 @@ internal fun QiblaPanPinSection(
         Spacer(Modifier.height(8.dp))
         SatelliteMapTogglePill(
             layerStyle = uiState.mapLayerStyle,
+            enabled = uiState.hasMapTilesOrInternet,
             onToggle = onToggleSatelliteLayer,
             modifier = Modifier
                 .align(Alignment.End)

@@ -29,8 +29,10 @@ class MagneticInterferenceEvaluator(
     }
 
     private val magnitudeWindow = ArrayDeque<Double>(windowSize)
-    private var baselineBias: Triple<Float, Float, Float>? = null
+    private val biasWindow = ArrayDeque<Triple<Float, Float, Float>>(windowSize)
     private var lastGyroMagMismatchDeg: Double? = null
+    private var lastGyroMagMismatchTimestampNanos: Long? = null
+    private var cleanSamplesSinceGyroMismatch: Int = 0
 
     /**
      * Evaluates a single [sample] against optional WMM [expectation] and optional [gravityVector]
@@ -166,32 +168,53 @@ class MagneticInterferenceEvaluator(
             }
         }
 
-        // 4. Hard-iron bias jump for uncalibrated samples.
+        // 4. Hard-iron bias jump for uncalibrated samples (rolling window decays cleanly after
+        // HAL convergence from (0,0,0) or after removing a magnetic case).
         if (sample.isUncalibrated) {
-            val baseline = baselineBias
-            if (baseline == null) {
-                baselineBias = Triple(sample.biasX, sample.biasY, sample.biasZ)
-            } else {
-                val dbx = (sample.biasX - baseline.first).toDouble()
-                val dby = (sample.biasY - baseline.second).toDouble()
-                val dbz = (sample.biasZ - baseline.third).toDouble()
-                val biasDelta = sqrt(dbx * dbx + dby * dby + dbz * dbz)
-                when {
-                    biasDelta > BIAS_JUMP_JAMMED_MICRO_TESLA ->
-                        escalate(
-                            MagneticHealth.JAMMED,
-                            "Hard-iron bias jumped ${fmt(biasDelta)} µT (>${BIAS_JUMP_JAMMED_MICRO_TESLA.toInt()} µT)",
-                        )
-                    biasDelta > BIAS_JUMP_CAUTION_MICRO_TESLA ->
-                        escalate(
-                            MagneticHealth.CAUTION,
-                            "Hard-iron bias jumped ${fmt(biasDelta)} µT (>${BIAS_JUMP_CAUTION_MICRO_TESLA.toInt()} µT)",
-                        )
+            var maxBiasDelta = 0.0
+            for (prev in biasWindow) {
+                val dbx = (sample.biasX - prev.first).toDouble()
+                val dby = (sample.biasY - prev.second).toDouble()
+                val dbz = (sample.biasZ - prev.third).toDouble()
+                val delta = sqrt(dbx * dbx + dby * dby + dbz * dbz)
+                if (delta > maxBiasDelta) {
+                    maxBiasDelta = delta
                 }
+            }
+            if (biasWindow.size >= windowSize) {
+                biasWindow.removeFirst()
+            }
+            biasWindow.addLast(Triple(sample.biasX, sample.biasY, sample.biasZ))
+            when {
+                maxBiasDelta > BIAS_JUMP_JAMMED_MICRO_TESLA ->
+                    escalate(
+                        MagneticHealth.JAMMED,
+                        "Hard-iron bias jumped ${fmt(maxBiasDelta)} µT (>${BIAS_JUMP_JAMMED_MICRO_TESLA.toInt()} µT)",
+                    )
+                maxBiasDelta > BIAS_JUMP_CAUTION_MICRO_TESLA ->
+                    escalate(
+                        MagneticHealth.CAUTION,
+                        "Hard-iron bias jumped ${fmt(maxBiasDelta)} µT (>${BIAS_JUMP_CAUTION_MICRO_TESLA.toInt()} µT)",
+                    )
             }
         }
 
-        // 5. Gyro-vs-magnetometer cross-check from latest significant turn.
+        // 5. Gyro-vs-magnetometer cross-check from latest significant turn (expires after TTL).
+        val recordedTs = lastGyroMagMismatchTimestampNanos
+        if (lastGyroMagMismatchDeg != null) {
+            val expiredByTime = recordedTs != null &&
+                sample.timestampNanos > recordedTs &&
+                (sample.timestampNanos - recordedTs) >= GYRO_MAG_MISMATCH_TTL_NANOS
+            val expiredBySamples = recordedTs == null &&
+                cleanSamplesSinceGyroMismatch >= GYRO_MAG_MISMATCH_TTL_SAMPLES
+            if (expiredByTime || expiredBySamples) {
+                lastGyroMagMismatchDeg = null
+                lastGyroMagMismatchTimestampNanos = null
+                cleanSamplesSinceGyroMismatch = 0
+            } else if (recordedTs == null) {
+                cleanSamplesSinceGyroMismatch++
+            }
+        }
         val mismatch = lastGyroMagMismatchDeg
         if (mismatch != null) {
             when {
@@ -223,22 +246,29 @@ class MagneticInterferenceEvaluator(
      * Records a gyro vs magnetometer turn comparison over the same interval.
      *
      * Turns smaller than [GYRO_MIN_TURN_DEG] are ignored to avoid sensor-noise false alarms.
-     * Larger turns update the active mismatch used in subsequent [evaluate] calls.
+     * Larger turns update the active mismatch used in subsequent [evaluate] calls until replaced,
+     * cleared by [reset], or expired after [GYRO_MAG_MISMATCH_TTL_NANOS] (or
+     * [GYRO_MAG_MISMATCH_TTL_SAMPLES] when no monotonic timestamp is supplied).
      */
     fun recordTurnComparison(
         gyroDeltaDeg: Double,
         magDeltaDeg: Double,
+        timestampNanos: Long = 0L,
     ) {
         if (!gyroDeltaDeg.isFinite() || !magDeltaDeg.isFinite()) return
         if (abs(gyroDeltaDeg) < GYRO_MIN_TURN_DEG) return
         lastGyroMagMismatchDeg = abs(AngleMath.shortestAngleDelta(gyroDeltaDeg, magDeltaDeg))
+        lastGyroMagMismatchTimestampNanos = timestampNanos.takeIf { it > 0L }
+        cleanSamplesSinceGyroMismatch = 0
     }
 
-    /** Clears sliding-window history, bias baseline, and gyro-vs-mag mismatch state. */
+    /** Clears sliding-window history, bias window, and gyro-vs-mag mismatch state. */
     fun reset() {
         magnitudeWindow.clear()
-        baselineBias = null
+        biasWindow.clear()
         lastGyroMagMismatchDeg = null
+        lastGyroMagMismatchTimestampNanos = null
+        cleanSamplesSinceGyroMismatch = 0
     }
 
     private fun unavailableReport(
@@ -278,6 +308,8 @@ class MagneticInterferenceEvaluator(
         const val GYRO_MIN_TURN_DEG = 15.0
         const val GYRO_MAG_CAUTION_MISMATCH_DEG = 20.0
         const val GYRO_MAG_JAMMED_MISMATCH_DEG = 35.0
+        const val GYRO_MAG_MISMATCH_TTL_NANOS = 6_000_000_000L
+        const val GYRO_MAG_MISMATCH_TTL_SAMPLES = 90
         private const val MIN_VECTOR_NORM = 1e-3
     }
 }

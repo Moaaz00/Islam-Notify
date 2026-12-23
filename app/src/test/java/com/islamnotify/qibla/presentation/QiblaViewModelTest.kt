@@ -50,11 +50,16 @@ class QiblaViewModelTest {
         val gameRotations: Flow<Double> = emptyFlow(),
     ) : QiblaSensorSource {
         var lastUpdatedPoint: GeoPoint? = null
+        var lastFopLocationAvailable: Boolean? = null
 
         override fun capabilities(): DeviceSensorCapabilities = caps
 
         override fun updateLocation(point: GeoPoint?) {
             lastUpdatedPoint = point
+        }
+
+        override fun setFopLocationAvailable(available: Boolean) {
+            lastFopLocationAvailable = available
         }
 
         override fun headingReadings(): Flow<HeadingReading> = headings
@@ -494,7 +499,7 @@ class QiblaViewModelTest {
     }
 
     @Test
-    fun `magnetic recovery resets manual step and guide state cleanly without spurious haptic`() = runBlocking {
+    fun `magnetic recovery returns to auto only before manual interaction, stays sticky after`() = runBlocking {
         val vm = createVm(FakeSensorSource())
         val haptics = mutableListOf<Unit>()
         val job = launch { vm.hapticEvents.collect { haptics.add(it) } }
@@ -505,45 +510,54 @@ class QiblaViewModelTest {
         driveHeadingUntilSettled(vm, qibla, steps = 60)
         haptics.clear()
 
-        // Jam drops auto-rotate to manual
-        vm.onMagneticHealthReport(
-            MagneticHealthReport(
-                health = MagneticHealth.JAMMED,
-                measuredMicroTesla = 95.0,
-                expectedMicroTesla = 43.0,
-                inclinationErrorDeg = 20.0,
-                fieldVarianceMicroTesla = 8.0,
-                gyroMagMismatchDeg = null,
-                reasons = listOf("High field"),
-            ),
+        val jammedReport = MagneticHealthReport(
+            health = MagneticHealth.JAMMED,
+            measuredMicroTesla = 95.0,
+            expectedMicroTesla = 43.0,
+            inclinationErrorDeg = 20.0,
+            fieldVarianceMicroTesla = 8.0,
+            gyroMagMismatchDeg = null,
+            reasons = listOf("High field"),
         )
+        val cleanReport = MagneticHealthReport(
+            health = MagneticHealth.CLEAN,
+            measuredMicroTesla = 43.0,
+            expectedMicroTesla = 43.0,
+            inclinationErrorDeg = 0.0,
+            fieldVarianceMicroTesla = 0.5,
+            gyroMagMismatchDeg = 1.0,
+            reasons = emptyList(),
+        )
+
+        // Jam drops auto-rotate to manual Step 1 without user interaction
+        vm.onMagneticHealthReport(jammedReport)
         assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
 
-        // User advances to Step 2 and enables gyro guide
+        // Before user interacts, a CLEAN recovery returns cleanly to AUTO_ROTATE_MAP
+        vm.onMagneticHealthReport(cleanReport)
+        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
+
+        // Jam again, then user advances to Step 2 and enables gyro guide
+        vm.onMagneticHealthReport(jammedReport)
+        assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
         vm.confirmManualStep1()
         vm.toggleManualGyroGuide()
         kotlinx.coroutines.yield()
         assertEquals(2, vm.uiState.value.manualStep)
         assertTrue(vm.uiState.value.isManualGuideActive)
-        val hapticsBeforeRecovery = haptics.size
 
-        // Magnetometer recovers -> returns cleanly to AUTO_ROTATE_MAP with manual state reset
-        vm.onMagneticHealthReport(
-            MagneticHealthReport(
-                health = MagneticHealth.CLEAN,
-                measuredMicroTesla = 43.0,
-                expectedMicroTesla = 43.0,
-                inclinationErrorDeg = 0.0,
-                fieldVarianceMicroTesla = 0.5,
-                gyroMagMismatchDeg = 1.0,
-                reasons = emptyList(),
-            ),
-        )
+        // Transient CLEAN flicker must NOT kick user out of Step 2 gyro guide
+        vm.onMagneticHealthReport(cleanReport)
         kotlinx.coroutines.yield()
+        assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
+        assertEquals(2, vm.uiState.value.manualStep)
+        assertTrue(vm.uiState.value.isManualGuideActive)
+
+        // Tapping Back to auto-rotate now exits cleanly
+        vm.onBackToAutoRotate()
         assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
         assertEquals(1, vm.uiState.value.manualStep)
         assertFalse(vm.uiState.value.isManualGuideActive)
-        assertEquals(hapticsBeforeRecovery, haptics.size)
 
         job.cancel()
     }
@@ -619,7 +633,9 @@ class QiblaViewModelTest {
         assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
         assertTrue(vm.uiState.value.locationState.isLocationManuallyPinned)
         assertEquals(alexandria, vm.uiState.value.locationState.selectedLocation)
-        assertEquals(alexandria, source.lastUpdatedPoint)
+        // Physical WMM location stays on the device GPS (Cairo) while Qibla bearing moves to Alexandria.
+        assertEquals(cairo, source.lastUpdatedPoint)
+        assertEquals(true, source.lastFopLocationAvailable)
         assertEquals(1, locationRepo.savedPins.size)
         assertEquals(alexandria, locationRepo.savedPins.first().first)
 
@@ -658,7 +674,8 @@ class QiblaViewModelTest {
         assertFalse(vm.uiState.value.locationState.isLocationManuallyPinned)
         assertEquals(giza, vm.uiState.value.locationState.selectedLocation)
         assertEquals(giza, source.lastUpdatedPoint)
-        assertEquals(1, locationRepo.clearManualPinCalls)
+        assertEquals(1, locationRepo.savedGps.size)
+        assertEquals(giza to null, locationRepo.savedGps.single())
         assertFalse(vm.uiState.value.canRecenterOnGps)
     }
 
@@ -764,5 +781,175 @@ class QiblaViewModelTest {
 
         vm.onPanPinCameraTargetChanged(alexandria)
         assertNull(vm.uiState.value.pendingPinLabel)
+    }
+
+    @Test
+    fun `remote pin without GPS keeps isFopLocationAvailable false and separates WMM from bearing`() {
+        val london = GeoPoint(latitude = 51.5074, longitude = -0.1278)
+        val source = FakeSensorSource()
+        val vm = createVm(sensorSource = source)
+
+        // Manual remote pin with NO GPS fix -> FOP must NOT be assumed to have device location
+        vm.setLocation(london, label = "London", isManuallyPinned = true)
+        assertEquals(false, source.lastFopLocationAvailable)
+        assertEquals(london, source.lastUpdatedPoint)
+
+        // Device GPS arrives in Cairo while London stays pinned:
+        // - Qibla bearing stays London
+        // - Physical WMM location + FOP flag reflect Cairo GPS!
+        val londonBearing = (
+            com.islamnotify.qibla.domain.math.QiblaCalculator.calculate(london)
+                as QiblaBearingResult.Bearing
+            ).degreesFromTrueNorth
+        vm.onGpsFix(LocationFix(cairo, accuracyMeters = 10f), label = "Cairo")
+        assertEquals(true, source.lastFopLocationAvailable)
+        assertEquals(cairo, source.lastUpdatedPoint)
+        assertEquals(london, vm.uiState.value.locationState.selectedLocation)
+        assertEquals("London", vm.uiState.value.locationLabel)
+        assertEquals(londonBearing, vm.uiState.value.qiblaBearingDeg!!, 1e-6)
+    }
+
+    @Test
+    fun `setLocation unpinned does not overwrite pinned bearing or label`() {
+        val london = GeoPoint(latitude = 51.5074, longitude = -0.1278)
+        val source = FakeSensorSource()
+        val vm = createVm(sensorSource = source)
+
+        vm.setLocation(london, label = "London", isManuallyPinned = true)
+        val londonBearing = vm.uiState.value.bearingResult
+        val londonShadow = vm.uiState.value.shadowGuidance
+
+        vm.setLocation(cairo, label = "Cairo", isManuallyPinned = false)
+        assertEquals(london, vm.uiState.value.locationState.selectedLocation)
+        assertEquals("London", vm.uiState.value.locationLabel)
+        assertEquals(londonBearing, vm.uiState.value.bearingResult)
+        assertEquals(londonShadow, vm.uiState.value.shadowGuidance)
+        assertEquals(cairo, vm.uiState.value.locationState.gpsFix?.point)
+        assertEquals(cairo, source.lastUpdatedPoint)
+        assertEquals(true, source.lastFopLocationAvailable)
+    }
+
+    @Test
+    fun `offline reverts Esri satellite layer to street vector and blocks enabling offline`() {
+        val vm = createVm()
+        vm.setLocation(cairo, "Cairo")
+        vm.toggleSatelliteLayer()
+        assertEquals(MapLayerStyle.SATELLITE_ONLINE_ONLY, vm.uiState.value.mapLayerStyle)
+
+        vm.setHasMapTilesOrInternet(false)
+        assertEquals(MapLayerStyle.STREET_VECTOR, vm.uiState.value.mapLayerStyle)
+
+        vm.toggleSatelliteLayer()
+        assertEquals(MapLayerStyle.STREET_VECTOR, vm.uiState.value.mapLayerStyle)
+    }
+
+    @Test
+    fun `transient UNAVAILABLE magnetic report never overwrites hardware hasMagnetometer`() {
+        val vm = createVm()
+        vm.setLocation(cairo, "Cairo")
+        assertTrue(vm.uiState.value.hasMagnetometer)
+
+        vm.onMagneticHealthReport(
+            MagneticHealthReport(
+                health = MagneticHealth.UNAVAILABLE,
+                measuredMicroTesla = null,
+                expectedMicroTesla = 43.0,
+                inclinationErrorDeg = null,
+                fieldVarianceMicroTesla = null,
+                gyroMagMismatchDeg = null,
+                reasons = listOf("Non-finite sample"),
+            ),
+        )
+        assertTrue("Hardware capability must not be permanently cleared", vm.uiState.value.hasMagnetometer)
+        assertEquals(MagneticHealth.UNAVAILABLE, vm.uiState.value.magneticHealth)
+        assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
+
+        // Next clean sample restores AUTO_ROTATE_MAP seamlessly
+        vm.onMagneticHealthReport(
+            MagneticHealthReport(
+                health = MagneticHealth.CLEAN,
+                measuredMicroTesla = 43.0,
+                expectedMicroTesla = 43.0,
+                inclinationErrorDeg = 0.0,
+                fieldVarianceMicroTesla = 0.2,
+                gyroMagMismatchDeg = null,
+                reasons = emptyList(),
+            ),
+        )
+        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
+    }
+
+    @Test
+    fun `onBackToAutoRotate while jammed does not bounce Step 2 back to Step 1`() {
+        val vm = createVm()
+        vm.setLocation(cairo, "Cairo")
+        vm.onMagneticHealthReport(
+            MagneticHealthReport(
+                health = MagneticHealth.JAMMED,
+                measuredMicroTesla = 95.0,
+                expectedMicroTesla = 43.0,
+                inclinationErrorDeg = 20.0,
+                fieldVarianceMicroTesla = 8.0,
+                gyroMagMismatchDeg = null,
+                reasons = listOf("Jammed"),
+            ),
+        )
+        vm.confirmManualStep1()
+        assertEquals(2, vm.uiState.value.manualStep)
+
+        vm.onBackToAutoRotate()
+        assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
+        assertEquals(2, vm.uiState.value.manualStep)
+    }
+
+    @Test
+    fun `heading deadband suppresses tiny UI emissions while converging internally`() = runBlocking {
+        val vm = createVm()
+        vm.setLocation(cairo, "Cairo")
+        val qibla = vm.uiState.value.qiblaBearingDeg!!
+        val emissions = mutableListOf<Double>()
+        val job = launch {
+            vm.uiState.collect { emissions.add(it.headingDeg) }
+        }
+        kotlinx.coroutines.yield()
+
+        vm.onHeadingReading(heading(qibla + 9.0))
+        val afterFirst = emissions.size
+
+        // Tiny jitter (< 0.2°) must not trigger duplicate UI emission
+        repeat(10) { vm.onHeadingReading(heading(qibla + 9.05)) }
+        assertEquals(afterFirst, emissions.size)
+
+        // Small step from 9.0° -> 7.5° MUST still converge internally and cross 8.0° alignment
+        driveHeadingUntilSettled(vm, qibla + 7.5, steps = 60)
+        assertTrue(vm.uiState.value.isAligned)
+
+        job.cancel()
+    }
+
+    @Test
+    fun `default pan pin center yields directional bearing and turn cues handle Kaaba and null arrow`() {
+        val defaultBearing = com.islamnotify.qibla.domain.math.QiblaCalculator.calculate(
+            QiblaViewModel.DEFAULT_PAN_PIN_CENTER,
+        )
+        assertTrue(defaultBearing is QiblaBearingResult.Bearing)
+
+        val atKaabaState = QiblaUiState(
+            locationState = QiblaLocationState(selectedLocation = com.islamnotify.qibla.domain.math.QiblaCalculator.KAABA),
+            bearingResult = QiblaBearingResult.AtKaaba,
+        )
+        assertEquals(TurnCueKind.AT_KAABA, resolveTurnCue(atKaabaState))
+
+        val antipodalState = QiblaUiState(
+            locationState = QiblaLocationState(selectedLocation = com.islamnotify.qibla.domain.math.QiblaCalculator.KAABA_ANTIPODE),
+            bearingResult = QiblaBearingResult.Antipodal,
+        )
+        assertEquals(TurnCueKind.ANTIPODAL, resolveTurnCue(antipodalState))
+
+        val nullArrowState = QiblaUiState(
+            locationState = QiblaLocationState(selectedLocation = cairo),
+            bearingResult = null,
+        )
+        assertEquals(TurnCueKind.COMPASS_UNAVAILABLE, resolveTurnCue(nullArrowState))
     }
 }

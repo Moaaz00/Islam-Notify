@@ -15,7 +15,7 @@
     <string name="qibla_facing">أنت تواجه القبلة</string>
     <string name="qibla_turn_left">استدر يساراً</string>
     <string name="qibla_turn_right">استدر يميناً</string>
-    <string name="qibla_hold_flat">امسك الهاتف مستوياً</string>
+    <string name="qibla_hold_flat">أمسك الهاتف مستوياً</string>
 
     <!-- Auto-rotate prompts -->
     <string name="qibla_auto_aligned_title">أنت الآن تواجه القبلة</string>
@@ -73,10 +73,11 @@
     <string name="qibla_tut_next">التالي</string>
     <string name="qibla_tut_done">فهمت</string>
     <string name="qibla_tut_close">إغلاق</string>
+    <string name="qibla_tut_step_dot_cd">الخطوة %1$d من %2$d</string>
 
     <string name="qibla_tut_auto_title">الخريطة التلقائية</string>
     <string name="qibla_tut_auto_tip">إذا لم تطابق الخريطة الشارع الحقيقي أمامك، استخدم الضبط اليدوي.</string>
-    <string name="qibla_tut_auto_s1_title">امسك الهاتف مستوياً</string>
+    <string name="qibla_tut_auto_s1_title">أمسك الهاتف مستوياً</string>
     <string name="qibla_tut_auto_s1_body">أمسكه أفقياً كالصينية بعيداً عن المغناطيس.</string>
     <string name="qibla_tut_auto_s2_title">استدر ببطء بجسمك</string>
     <string name="qibla_tut_auto_s2_body">اتبع سهم الاستدارة حتى تصل الكعبة للأعلى.</string>
@@ -126,9 +127,9 @@
     <string name="qibla_compass_unavailable_pill">لا يوجد مستشعر بوصلة</string>
     <string name="qibla_compass_interference_guidance">انزع الغطاء المغناطيسي أو ابتعد خطوتين عن الجدران والمعادن</string>
     <string name="qibla_compass_unavailable_notice">هذا الهاتف لا يحتوي على مستشعر بوصلة — استخدم ضبط الخريطة أو ضوء الشمس.</string>
-    <string name="qibla_compass_clean_meta">المخروط الأخضر الضيّق يعني قراءة مستقرة</string>
+    <string name="qibla_compass_clean_meta">النطاق الأخضر الضيّق يعني قراءة مستقرة</string>
     <string name="qibla_compass_clean_meta_city">%1$s · %2$d° من الشمال الحقيقي · قراءة مستقرة</string>
-    <string name="qibla_compass_caution_meta">المخروط الكهرماني العريض يعني قراءة غير مؤكدة</string>
+    <string name="qibla_compass_caution_meta">النطاق البرتقالي العريض يعني قراءة غير مؤكدة</string>
     <string name="qibla_compass_caution_meta_city">%1$s · %2$d° من الشمال الحقيقي · قراءة غير مؤكدة</string>
     <string name="qibla_compass_jammed_meta">نطاق عريض جداً — تجنّب الاعتماد عليه الآن</string>
     <string name="qibla_compass_jammed_meta_city">%1$s · %2$d° من الشمال الحقيقي · قراءة مشوّشة</string>
@@ -147,6 +148,6 @@
     <string name="qibla_tut_compass_s1_body">الأغطية والحلقات المغناطيسية تنحرف بقراءة البوصلة.</string>
     <string name="qibla_tut_compass_s2_title">ابتعد عن المعادن</string>
     <string name="qibla_tut_compass_s2_body">تحرّك خطوتين بعيداً عن الحواسيب والسماعات والجدران المسلحة.</string>
-    <string name="qibla_tut_compass_s3_title">اعتمد على المخروط الأخضر الضيّق</string>
-    <string name="qibla_tut_compass_s3_body">اتبع السهم بثقة فقط عندما يكون المخروط ضيّقاً وأخضر اللون.</string>
+    <string name="qibla_tut_compass_s3_title">اعتمد على النطاق الأخضر الضيّق</string>
+    <string name="qibla_tut_compass_s3_body">اتبع السهم بثقة فقط عندما يكون النطاق ضيّقاً وأخضر اللون.</string>
 </resources>

@@ -300,4 +300,68 @@ class MagneticInterferenceEvaluatorTest {
         assertNull(afterReset.gyroMagMismatchDeg)
         assertNotNull(afterReset.measuredMicroTesla)
     }
+
+    @Test
+    fun `rolling bias window recovers to CLEAN after HAL convergence or removing magnetic case`() {
+        val cairo = MagneticExpectation(43.0, 44.0, 4.5)
+        val evaluator = MagneticInterferenceEvaluator(windowSize = 5)
+
+        // Start at clean (0, 0, 0) bias
+        assertEquals(
+            MagneticHealth.CLEAN,
+            evaluator.evaluate(sampleFromMagnitude(43.0, 44.0, biasX = 0f, isUncalibrated = true), cairo).health,
+        )
+        // Magnetic case attached: sudden bias jump to 35 µT -> JAMMED
+        assertEquals(
+            MagneticHealth.JAMMED,
+            evaluator.evaluate(sampleFromMagnitude(43.0, 44.0, biasX = 35f, isUncalibrated = true), cairo).health,
+        )
+        // Case removed: steady clean (0, 0, 0) samples decay old jammed entries out of the window
+        repeat(5) {
+            evaluator.evaluate(sampleFromMagnitude(43.0, 44.0, biasX = 0f, isUncalibrated = true), cairo)
+        }
+        assertEquals(
+            MagneticHealth.CLEAN,
+            evaluator.evaluate(sampleFromMagnitude(43.0, 44.0, biasX = 0f, isUncalibrated = true), cairo).health,
+        )
+
+        // HAL converges from (0, 0, 0) to steady factory bias (40, 0, 0) -> recovers to CLEAN
+        repeat(5) {
+            evaluator.evaluate(sampleFromMagnitude(43.0, 44.0, biasX = 40f, isUncalibrated = true), cairo)
+        }
+        assertEquals(
+            MagneticHealth.CLEAN,
+            evaluator.evaluate(sampleFromMagnitude(43.0, 44.0, biasX = 40f, isUncalibrated = true), cairo).health,
+        )
+    }
+
+    @Test
+    fun `gyro mag mismatch expires after 6 second TTL or sample count fallback`() {
+        val cairo = MagneticExpectation(43.0, 44.0, 4.5)
+        val evaluator = MagneticInterferenceEvaluator()
+
+        // Monotonic timestamp TTL (6s)
+        val t0 = 1_000_000_000L
+        evaluator.recordTurnComparison(gyroDeltaDeg = 45.0, magDeltaDeg = 0.0, timestampNanos = t0)
+        assertEquals(
+            MagneticHealth.JAMMED,
+            evaluator.evaluate(sampleFromMagnitude(43.0, 44.0, timestampNanos = t0 + 1_000_000_000L), cairo).health,
+        )
+        val expiredByTime = evaluator.evaluate(
+            sampleFromMagnitude(43.0, 44.0, timestampNanos = t0 + MagneticInterferenceEvaluator.GYRO_MAG_MISMATCH_TTL_NANOS),
+            cairo,
+        )
+        assertEquals(MagneticHealth.CLEAN, expiredByTime.health)
+        assertNull(expiredByTime.gyroMagMismatchDeg)
+
+        // Fallback sample-count TTL when no timestamp is supplied
+        evaluator.recordTurnComparison(gyroDeltaDeg = 45.0, magDeltaDeg = 0.0)
+        assertEquals(MagneticHealth.JAMMED, evaluator.evaluate(sampleFromMagnitude(43.0, 44.0), cairo).health)
+        repeat(MagneticInterferenceEvaluator.GYRO_MAG_MISMATCH_TTL_SAMPLES) {
+            evaluator.evaluate(sampleFromMagnitude(43.0, 44.0), cairo)
+        }
+        val expiredBySamples = evaluator.evaluate(sampleFromMagnitude(43.0, 44.0), cairo)
+        assertEquals(MagneticHealth.CLEAN, expiredBySamples.health)
+        assertNull(expiredBySamples.gyroMagMismatchDeg)
+    }
 }

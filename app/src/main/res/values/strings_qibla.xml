@@ -73,6 +73,7 @@
     <string name="qibla_tut_next">Next</string>
     <string name="qibla_tut_done">Got it</string>
     <string name="qibla_tut_close">Close</string>
+    <string name="qibla_tut_step_dot_cd">Step %1$d of %2$d</string>
 
     <string name="qibla_tut_auto_title">Auto-Rotate Map</string>
     <string name="qibla_tut_auto_tip">If the map doesn\'t match the real street in front of you, use Align manually.</string>
