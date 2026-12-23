@@ -1,0 +1,1257 @@
+package com.islamnotify.qibla.presentation
+
+import android.content.Context
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.islamnotify.R
+import com.islamnotify.main.presentation.MainFont
+import com.islamnotify.main.presentation.tightTextStyle
+import com.islamnotify.qibla.data.map.MapLayerStyle
+import com.islamnotify.qibla.data.map.QiblaMapConfig
+import com.islamnotify.qibla.data.map.QiblaMapLens
+import com.islamnotify.qibla.domain.model.GeoPoint
+import com.islamnotify.qibla.domain.model.QiblaBearingResult
+import com.islamnotify.qibla.domain.model.QiblaMode
+import com.islamnotify.ui.theme.ExtendedTheme
+import kotlin.math.atan2
+import kotlin.math.roundToInt
+
+/**
+ * Self-contained Hilt entry point for the unified Qibla screen shell (Stage 4).
+ *
+ * Stage 5 hooks [onChangeLocationClick] up to the Pan/Pin + Search flow; Stage 7 wires this route
+ * into app navigation.
+ */
+@Composable
+fun QiblaRoute(
+    onBack: (() -> Unit)? = null,
+    onChangeLocationClick: () -> Unit = {},
+    viewModel: QiblaViewModel = hiltViewModel(),
+) {
+    val context = LocalContext.current
+    val hapticFeedback = LocalHapticFeedback.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val uiState by viewModel.uiState.collectAsState()
+    var alignmentPulseKey by remember { mutableIntStateOf(0) }
+
+    // Lifecycle-safe sensor collection (auto-unregisters listeners on ON_STOP)
+    LaunchedEffect(lifecycleOwner, viewModel) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.collectSensors()
+        }
+    }
+
+    // Single subtle haptic tick + ripple pulse on false -> true alignment transitions only
+    LaunchedEffect(viewModel) {
+        viewModel.hapticEvents.collect {
+            alignmentPulseKey++
+            performSubtleAlignmentTick(context) {
+                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+            }
+        }
+    }
+
+    QiblaScreen(
+        uiState = uiState,
+        alignmentPulseKey = alignmentPulseKey,
+        onBack = onBack,
+        onChangeLocationClick = onChangeLocationClick,
+        onEnterManualAlign = viewModel::enterManualAlign,
+        onReturnToManualStep1 = viewModel::returnToManualStep1,
+        onManualMapDrag = viewModel::onManualMapDrag,
+        onConfirmManualStep1 = viewModel::confirmManualStep1,
+        onToggleManualGyroGuide = viewModel::toggleManualGyroGuide,
+        onBackToAutoRotate = viewModel::onBackToAutoRotate,
+        onToggleSatelliteLayer = viewModel::toggleSatelliteLayer,
+        onOpenHelp = viewModel::openHelp,
+        onCloseHelp = viewModel::closeHelp,
+    )
+}
+
+/**
+ * Stateless, responsive Stage 4 Qibla screen matching IslamNotify2's native gradient + rounded
+ * parchment sheet architecture.
+ */
+@Composable
+fun QiblaScreen(
+    uiState: QiblaUiState,
+    alignmentPulseKey: Int = 0,
+    onBack: (() -> Unit)? = null,
+    onChangeLocationClick: () -> Unit = {},
+    onEnterManualAlign: () -> Unit = {},
+    onReturnToManualStep1: () -> Unit = {},
+    onManualMapDrag: (Double) -> Unit = {},
+    onConfirmManualStep1: () -> Unit = {},
+    onToggleManualGyroGuide: () -> Unit = {},
+    onBackToAutoRotate: () -> Unit = {},
+    onToggleSatelliteLayer: () -> Unit = {},
+    onOpenHelp: () -> Unit = {},
+    onCloseHelp: () -> Unit = {},
+    mapContent: @Composable (
+        target: GeoPoint,
+        bearingDeg: Double,
+        layerStyle: MapLayerStyle,
+        modifier: Modifier,
+    ) -> Unit = { target, bearingDeg, layerStyle, modifier ->
+        QiblaMapLens(
+            cameraTarget = target,
+            bearingDegrees = bearingDeg,
+            layerStyle = layerStyle,
+            enableScroll = false,
+            enableZoom = true,
+            enableRotate = false,
+            enableTilt = false,
+            showNativeAttribution = false,
+            modifier = modifier,
+        )
+    },
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(colors = ExtendedTheme.colors.backgroundGradient))
+            .statusBarsPadding(),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            QiblaHeader(
+                onBack = onBack,
+                onHelpClick = onOpenHelp,
+            )
+
+            Box(modifier = Modifier.weight(1f)) {
+                // Exact layering from CalendarScreen.kt (subtle scrim underlay under rounded sheet)
+                Surface(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .offset(y = (-1).dp),
+                    color = Color.White.copy(alpha = ExtendedTheme.colors.bg_alpha),
+                ) {}
+
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val sheetWidth = maxWidth
+                        val sheetMinHeight = maxHeight
+                        val fontScale = LocalDensity.current.fontScale
+                        val lensSize = QiblaLayoutMath.computeLensSize(
+                            sheetWidth = sheetWidth,
+                            sheetHeight = sheetMinHeight,
+                        )
+                        val stackButtons = QiblaLayoutMath.shouldStackActionButtons(
+                            sheetWidthDp = sheetWidth.value,
+                            fontScale = fontScale,
+                        )
+                        val isCompactHeight = sheetMinHeight < 560.dp
+                        val sectionGap = if (isCompactHeight) 8.dp else 12.dp
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .heightIn(min = sheetMinHeight)
+                                .padding(
+                                    horizontal = QiblaLayoutMath.SHEET_HORIZONTAL_PADDING_DP.dp,
+                                    vertical = if (isCompactHeight) 10.dp else 14.dp,
+                                ),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                if (!uiState.hasSelectedLocation) {
+                                    EmptyLocationBody(
+                                        onChooseLocation = onChangeLocationClick,
+                                    )
+                                } else {
+                                    // Calm inline turn cue / alignment status pill
+                                    QiblaStatusPill(uiState = uiState)
+
+                                    // 2-step manual progress bar
+                                    if (uiState.mode == QiblaMode.MANUAL_MAP) {
+                                        Spacer(Modifier.height(sectionGap))
+                                        ManualStepBar(
+                                            currentStep = uiState.manualStep,
+                                            onSelectStep1 = onReturnToManualStep1,
+                                        )
+                                    }
+
+                                    Spacer(Modifier.height(sectionGap))
+
+                                    // Central circular lens stage with unclipped Satellite toggle sibling
+                                    QiblaLensStage(
+                                        uiState = uiState,
+                                        lensSize = lensSize,
+                                        alignmentPulseKey = alignmentPulseKey,
+                                        onManualMapDrag = onManualMapDrag,
+                                        onToggleSatelliteLayer = onToggleSatelliteLayer,
+                                        mapContent = mapContent,
+                                    )
+
+                                    Spacer(Modifier.height(sectionGap))
+
+                                    // Single calm prompt + True North metadata line
+                                    QiblaPromptCard(uiState = uiState)
+
+                                    Spacer(Modifier.height(sectionGap))
+
+                                    // Responsive action buttons (>= 48dp touch target, stacks when narrow/large font)
+                                    QiblaActionButtons(
+                                        uiState = uiState,
+                                        stackVertically = stackButtons,
+                                        onChangeLocationClick = onChangeLocationClick,
+                                        onEnterManualAlign = onEnterManualAlign,
+                                        onReturnToManualStep1 = onReturnToManualStep1,
+                                        onConfirmManualStep1 = onConfirmManualStep1,
+                                        onToggleManualGyroGuide = onToggleManualGyroGuide,
+                                    )
+
+                                    // Escape link in manual mode only (no redundant "Doesn't match your street?" link)
+                                    if (uiState.mode == QiblaMode.MANUAL_MAP) {
+                                        Spacer(Modifier.height(2.dp))
+                                        TextButton(
+                                            onClick = onBackToAutoRotate,
+                                            modifier = Modifier.heightIn(min = 40.dp),
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.qibla_back_to_auto),
+                                                color = MaterialTheme.colorScheme.primary,
+                                                fontFamily = MainFont,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Medium,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                // Mandatory visible OpenFreeMap / Esri attribution footer (never clipped)
+                                Text(
+                                    text = QiblaMapConfig.requiredAttributionFor(uiState.mapLayerStyle),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                    fontFamily = MainFont,
+                                    fontSize = 10.sp,
+                                    lineHeight = 13.sp,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp),
+                                )
+
+                                Spacer(
+                                    Modifier
+                                        .then(if (onBack != null) Modifier.navigationBarsPadding() else Modifier)
+                                        .height(8.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (uiState.isHelpSheetOpen) {
+        QiblaTutorialSheet(
+            mode = uiState.mode,
+            onDismiss = onCloseHelp,
+        )
+    }
+}
+
+// ----------------------------------------------------------------------------------------- header
+
+@Composable
+private fun QiblaHeader(
+    onBack: (() -> Unit)?,
+    onHelpClick: () -> Unit,
+) {
+    val onHeader = ExtendedTheme.colors.onHeader
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val (haloScale, haloAlpha) = rememberHelpHaloState()
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .height(48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.size(44.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_back_arrow),
+                    contentDescription = stringResource(R.string.qibla_back),
+                    tint = onHeader,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .graphicsLayer { scaleX = if (rtl) -1f else 1f },
+                )
+            }
+            Spacer(Modifier.width(4.dp))
+        }
+
+        Text(
+            text = stringResource(R.string.qibla_title),
+            color = onHeader,
+            fontFamily = MainFont,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = if (onBack == null) 8.dp else 0.dp),
+        )
+
+        // Single borderless `?` help button with subtle expanding white halo (helpPop)
+        Box(
+            modifier = Modifier.size(44.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (haloAlpha > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .graphicsLayer {
+                            scaleX = haloScale
+                            scaleY = haloScale
+                            alpha = haloAlpha
+                        }
+                        .border(1.5.dp, onHeader.copy(alpha = 0.72f), CircleShape),
+                )
+            }
+            IconButton(
+                onClick = onHelpClick,
+                modifier = Modifier.size(44.dp),
+            ) {
+                HelpCircleIcon(tint = onHeader, modifier = Modifier.size(22.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun HelpCircleIcon(
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    val cd = stringResource(R.string.qibla_help)
+    Canvas(
+        modifier = modifier.semantics { contentDescription = cd },
+    ) {
+        val stroke = 2.dp.toPx()
+        val r = (size.minDimension - stroke) / 2f
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        drawCircle(
+            color = tint,
+            radius = r,
+            center = Offset(cx, cy),
+            style = Stroke(width = stroke),
+        )
+        // Question mark hook
+        val qPath = Path().apply {
+            val s = size.minDimension / 24f
+            moveTo(9.4f * s, 9.2f * s)
+            cubicTo(9.4f * s, 6.9f * s, 14.6f * s, 6.9f * s, 14.6f * s, 9.6f * s)
+            cubicTo(14.6f * s, 11.4f * s, 12f * s, 11.8f * s, 12f * s, 13.8f * s)
+        }
+        drawPath(
+            path = qPath,
+            color = tint,
+            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+        drawCircle(
+            color = tint,
+            radius = 1.15.dp.toPx(),
+            center = Offset(cx, size.height * 0.71f),
+        )
+    }
+}
+
+// ------------------------------------------------------------------------------------ status pill
+
+private enum class TurnCueKind {
+    ALIGNED,
+    TURN_LEFT,
+    TURN_RIGHT,
+    MANUAL_STEP_1,
+    MANUAL_LOCKED,
+    TILTED,
+}
+
+@Composable
+private fun QiblaStatusPill(uiState: QiblaUiState) {
+    val palette = rememberQiblaPalette()
+    val cue = resolveTurnCue(uiState)
+
+    val (bg, border, fg, text) = when (cue) {
+        TurnCueKind.TILTED -> Quad(
+            palette.cautionSoft,
+            palette.caution.copy(alpha = 0.28f),
+            palette.caution,
+            stringResource(R.string.qibla_hold_flat),
+        )
+        TurnCueKind.ALIGNED -> Quad(
+            palette.goodSoft,
+            palette.good.copy(alpha = 0.28f),
+            palette.good,
+            stringResource(R.string.qibla_facing),
+        )
+        TurnCueKind.TURN_LEFT -> Quad(
+            MaterialTheme.colorScheme.surface,
+            MaterialTheme.colorScheme.outlineVariant,
+            MaterialTheme.colorScheme.onSurface,
+            stringResource(R.string.qibla_turn_left),
+        )
+        TurnCueKind.TURN_RIGHT -> Quad(
+            MaterialTheme.colorScheme.surface,
+            MaterialTheme.colorScheme.outlineVariant,
+            MaterialTheme.colorScheme.onSurface,
+            stringResource(R.string.qibla_turn_right),
+        )
+        TurnCueKind.MANUAL_STEP_1 -> Quad(
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.26f),
+            MaterialTheme.colorScheme.primary,
+            stringResource(R.string.qibla_manual_step_1_pill),
+        )
+        TurnCueKind.MANUAL_LOCKED -> Quad(
+            MaterialTheme.colorScheme.surface,
+            MaterialTheme.colorScheme.outlineVariant,
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            stringResource(R.string.qibla_manual_step_2_locked_pill),
+        )
+    }
+
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val showLeftArrow = cue == TurnCueKind.TURN_LEFT
+    val showRightArrow = cue == TurnCueKind.TURN_RIGHT
+    // Keep turn arrows strictly on their matching physical screen edge even in RTL locales
+    val startArrowPointsRight: Boolean? = when {
+        showLeftArrow && !isRtl -> false
+        showRightArrow && isRtl -> true
+        else -> null
+    }
+    val endArrowPointsRight: Boolean? = when {
+        showRightArrow && !isRtl -> true
+        showLeftArrow && isRtl -> false
+        else -> null
+    }
+
+    Surface(
+        shape = CircleShape,
+        color = bg,
+        border = BorderStroke(1.dp, border),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (startArrowPointsRight != null) {
+                SmallDirectionArrow(pointRight = startArrowPointsRight, tint = palette.good)
+            } else if (cue == TurnCueKind.ALIGNED) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .background(palette.good, CircleShape),
+                )
+            }
+            Text(
+                text = text,
+                color = fg,
+                fontFamily = MainFont,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                style = tightTextStyle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (endArrowPointsRight != null) {
+                SmallDirectionArrow(pointRight = endArrowPointsRight, tint = palette.good)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmallDirectionArrow(
+    pointRight: Boolean,
+    tint: Color,
+) {
+    Canvas(modifier = Modifier.size(14.dp)) {
+        val w = size.width
+        val h = size.height
+        val stroke = 2.dp.toPx()
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.14f, h / 2f),
+            end = Offset(w * 0.86f, h / 2f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        val chevron = Path().apply {
+            if (pointRight) {
+                moveTo(w * 0.56f, h * 0.22f)
+                lineTo(w * 0.86f, h / 2f)
+                lineTo(w * 0.56f, h * 0.78f)
+            } else {
+                moveTo(w * 0.44f, h * 0.22f)
+                lineTo(w * 0.14f, h / 2f)
+                lineTo(w * 0.44f, h * 0.78f)
+            }
+        }
+        drawPath(
+            path = chevron,
+            color = tint,
+            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+    }
+}
+
+private fun resolveTurnCue(uiState: QiblaUiState): TurnCueKind = when {
+    uiState.isTooTilted &&
+        (uiState.mode == QiblaMode.AUTO_ROTATE_MAP || uiState.isManualGuideActive) -> TurnCueKind.TILTED
+    uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 1 -> TurnCueKind.MANUAL_STEP_1
+    uiState.mode == QiblaMode.MANUAL_MAP && !uiState.isManualGuideActive -> TurnCueKind.MANUAL_LOCKED
+    uiState.isAligned -> TurnCueKind.ALIGNED
+    (uiState.relativeArrowDeg ?: 0.0) >= 0.0 -> TurnCueKind.TURN_RIGHT
+    else -> TurnCueKind.TURN_LEFT
+}
+
+// ------------------------------------------------------------------------------- manual stepper
+
+@Composable
+private fun ManualStepBar(
+    currentStep: Int,
+    onSelectStep1: () -> Unit,
+) {
+    val palette = rememberQiblaPalette()
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier.padding(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            StepChip(
+                stepNumber = "1",
+                label = stringResource(R.string.qibla_manual_step_1),
+                isActive = currentStep == 1,
+                isDone = currentStep > 1,
+                doneColor = palette.good,
+                onClick = onSelectStep1,
+                modifier = Modifier.weight(1f),
+            )
+            StepChip(
+                stepNumber = "2",
+                label = stringResource(R.string.qibla_manual_step_2),
+                isActive = currentStep == 2,
+                isDone = false,
+                doneColor = palette.good,
+                onClick = null,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StepChip(
+    stepNumber: String,
+    label: String,
+    isActive: Boolean,
+    isDone: Boolean,
+    doneColor: Color,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val bg = if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent
+    val badgeBg = when {
+        isDone -> doneColor
+        isActive -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val badgeFg = when {
+        isDone || isActive -> Color.White
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(bg)
+            .then(
+                if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick)
+                else Modifier,
+            )
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .background(badgeBg, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = if (isDone) "✓" else stepNumber,
+                color = badgeFg,
+                fontFamily = MainFont,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                style = tightTextStyle,
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = label,
+            color = if (isActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontFamily = MainFont,
+            fontSize = 12.sp,
+            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+// ------------------------------------------------------------------------------------ lens stage
+
+@Composable
+private fun QiblaLensStage(
+    uiState: QiblaUiState,
+    lensSize: Dp,
+    alignmentPulseKey: Int,
+    onManualMapDrag: (Double) -> Unit,
+    onToggleSatelliteLayer: () -> Unit,
+    mapContent: @Composable (
+        target: GeoPoint,
+        bearingDeg: Double,
+        layerStyle: MapLayerStyle,
+        modifier: Modifier,
+    ) -> Unit,
+) {
+    val palette = rememberQiblaPalette()
+    val stageSize = QiblaLayoutMath.computeStageHeightDp(lensSize.value).dp
+    val isManualStep1 = uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 1
+    val borderColor = if (uiState.isAligned && !uiState.isTooTilted) {
+        palette.goodGlow
+    } else {
+        MaterialTheme.colorScheme.outlineVariant
+    }
+    val borderWidth = if (uiState.isAligned && !uiState.isTooTilted) 3.dp else 1.5.dp
+    val target = uiState.locationState.selectedLocation ?: return
+    val compassCd = stringResource(R.string.qibla_compass_cd)
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        // Outer stage Box so Satellite toggle & cardinal ring live OUTSIDE the circular clip
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(stageSize),
+            contentAlignment = Alignment.Center,
+        ) {
+            // Subtle rotating True North cardinal ring outside bezel
+            TrueNorthCardinalRing(
+                activeHeadingDeg = uiState.activeHeadingDeg.toFloat(),
+                lensSize = lensSize,
+            )
+
+            // Calm expanding pulse ring on alignment transition
+            AlignmentRippleRing(
+                triggerKey = alignmentPulseKey,
+                lensSize = lensSize,
+            )
+
+            // Circular clipped map lens with rim glow
+            Box(
+                modifier = Modifier
+                    .size(lensSize)
+                    .shadow(
+                        elevation = if (uiState.isAligned && !uiState.isTooTilted) 16.dp else 8.dp,
+                        shape = CircleShape,
+                        ambientColor = if (uiState.isAligned) palette.goodGlow else Color.Black,
+                        spotColor = if (uiState.isAligned) palette.goodGlow else Color.Black,
+                    )
+                    .clip(CircleShape)
+                    .border(borderWidth, borderColor, CircleShape)
+                    .semantics { contentDescription = compassCd },
+                contentAlignment = Alignment.Center,
+            ) {
+                // MapLibre TextureView-backed map lens
+                mapContent(
+                    target,
+                    uiState.activeHeadingDeg,
+                    uiState.mapLayerStyle,
+                    Modifier.fillMaxSize(),
+                )
+
+                // Step 1 drag-to-rotate touch overlay (strictly disabled in Step 2!)
+                if (isManualStep1) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(lensSize) {
+                                var prevAngleDeg: Double? = null
+                                detectDragGestures(
+                                    onDragStart = { start ->
+                                        val cx = size.width / 2f
+                                        val cy = size.height / 2f
+                                        prevAngleDeg = Math.toDegrees(
+                                            atan2((start.y - cy).toDouble(), (start.x - cx).toDouble()),
+                                        )
+                                    },
+                                    onDragEnd = { prevAngleDeg = null },
+                                    onDragCancel = { prevAngleDeg = null },
+                                    onDrag = { change, _ ->
+                                        change.consume()
+                                        val cx = size.width / 2f
+                                        val cy = size.height / 2f
+                                        val currAngleDeg = Math.toDegrees(
+                                            atan2(
+                                                (change.position.y - cy).toDouble(),
+                                                (change.position.x - cx).toDouble(),
+                                            ),
+                                        )
+                                        val prev = prevAngleDeg
+                                        if (prev != null) {
+                                            var delta = currAngleDeg - prev
+                                            if (delta > 180.0) delta -= 360.0
+                                            if (delta < -180.0) delta += 360.0
+                                            // Negate so the map visually sticks under the finger
+                                            onManualMapDrag(-delta)
+                                        }
+                                        prevAngleDeg = currAngleDeg
+                                    },
+                                )
+                            },
+                    )
+                }
+
+                // Rotating Qibla green arrow + crisp 3D isometric Kaaba medallion
+                val arrowRotation = uiState.relativeArrowDeg
+                if (arrowRotation != null) {
+                    QiblaArrowOverlay(
+                        arrowRotationDeg = arrowRotation.toFloat(),
+                        lensSize = lensSize,
+                        isAligned = uiState.isAligned && !uiState.isTooTilted,
+                    )
+                }
+
+                // User dot at the center
+                UserCenterDot(isAligned = uiState.isAligned && !uiState.isTooTilted)
+
+                // Drag hint pill inside bottom of circle during Manual Step 1
+                if (isManualStep1) {
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 14.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.qibla_manual_drag_hint),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontFamily = MainFont,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+
+                // Gentle "Hold phone flat" TiltGuard overlay
+                if (uiState.isTooTilted &&
+                    (uiState.mode == QiblaMode.AUTO_ROTATE_MAP || uiState.isManualGuideActive)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(16.dp),
+                        ) {
+                            LevelPhoneIllustration()
+                            Text(
+                                text = stringResource(R.string.qibla_hold_flat),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontFamily = MainFont,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Fixed top pointer triangle outside the lens clip
+            TopPhonePointer(
+                lensSize = lensSize,
+                isAligned = uiState.isAligned && !uiState.isTooTilted,
+            )
+        }
+
+        // Satellite / Map toggle pill placed OUTSIDE the stage Box so it can never overlap E/S
+        // cardinal glyphs or the lens bezel on narrow screens, Arabic labels, or large fonts.
+        val isSat = uiState.mapLayerStyle == MapLayerStyle.SATELLITE_ONLINE_ONLY
+        Surface(
+            onClick = onToggleSatelliteLayer,
+            modifier = Modifier
+                .align(Alignment.End)
+                .padding(end = 4.dp),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shadowElevation = 3.dp,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                LayerStackIcon(
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(13.dp),
+                )
+                Text(
+                    text = stringResource(
+                        if (isSat) R.string.qibla_layer_map else R.string.qibla_layer_satellite,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontFamily = MainFont,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    style = tightTextStyle,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LayerStackIcon(
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val s = size.minDimension / 24f
+        val stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val top = Path().apply {
+            moveTo(12f * s, 3f * s)
+            lineTo(3f * s, 8f * s)
+            lineTo(12f * s, 13f * s)
+            lineTo(21f * s, 8f * s)
+            close()
+        }
+        val mid = Path().apply {
+            moveTo(3f * s, 12.5f * s)
+            lineTo(12f * s, 17.5f * s)
+            lineTo(21f * s, 12.5f * s)
+        }
+        val bot = Path().apply {
+            moveTo(3f * s, 17f * s)
+            lineTo(12f * s, 22f * s)
+            lineTo(21f * s, 17f * s)
+        }
+        drawPath(top, tint, style = stroke)
+        drawPath(mid, tint, style = stroke)
+        drawPath(bot, tint, style = stroke)
+    }
+}
+
+// ------------------------------------------------------------------------------- prompt & buttons
+
+@Composable
+private fun QiblaPromptCard(uiState: QiblaUiState) {
+    val city = uiState.locationLabel?.takeIf { it.isNotBlank() }
+    val bearingDegInt = uiState.qiblaBearingDeg?.roundToInt()
+
+    val title = when {
+        uiState.bearingResult is QiblaBearingResult.AtKaaba -> stringResource(R.string.qibla_meta_at_kaaba)
+        uiState.bearingResult is QiblaBearingResult.Antipodal -> stringResource(R.string.qibla_meta_antipodal)
+        uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 1 ->
+            stringResource(R.string.qibla_manual_step_1_title)
+        uiState.mode == QiblaMode.MANUAL_MAP && !uiState.isManualGuideActive ->
+            if (uiState.hasRealGyroscope) stringResource(R.string.qibla_manual_step_2_locked_title)
+            else stringResource(R.string.qibla_manual_step_2_no_gyro_title)
+        uiState.isAligned -> stringResource(R.string.qibla_auto_aligned_title)
+        (uiState.relativeArrowDeg ?: 0.0) >= 0.0 -> stringResource(R.string.qibla_auto_turn_right_title)
+        else -> stringResource(R.string.qibla_auto_turn_left_title)
+    }
+
+    val meta = when {
+        uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 1 && bearingDegInt != null -> {
+            if (city != null) stringResource(R.string.qibla_manual_step_1_meta_city, city, bearingDegInt)
+            else stringResource(R.string.qibla_manual_step_1_meta, bearingDegInt)
+        }
+        uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 2 && uiState.isManualGuideActive -> {
+            if (city != null) stringResource(R.string.qibla_manual_step_2_guide_meta_city, city)
+            else stringResource(R.string.qibla_manual_step_2_guide_meta)
+        }
+        uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 2 && !uiState.hasRealGyroscope -> {
+            if (city != null) stringResource(R.string.qibla_manual_step_2_no_gyro_meta_city, city)
+            else stringResource(R.string.qibla_manual_step_2_no_gyro_meta)
+        }
+        uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 2 -> {
+            if (city != null) stringResource(R.string.qibla_manual_step_2_locked_meta_city, city)
+            else stringResource(R.string.qibla_manual_step_2_locked_meta)
+        }
+        bearingDegInt != null -> {
+            if (city != null) stringResource(R.string.qibla_meta_city_bearing, city, bearingDegInt)
+            else stringResource(R.string.qibla_meta_bearing_only, bearingDegInt)
+        }
+        else -> city.orEmpty()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = title,
+            color = MaterialTheme.colorScheme.onBackground,
+            fontFamily = MainFont,
+            fontSize = 15.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            lineHeight = 21.sp,
+        )
+        if (meta.isNotBlank()) {
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = meta,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontFamily = MainFont,
+                fontSize = 12.5.sp,
+                textAlign = TextAlign.Center,
+                lineHeight = 17.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun QiblaActionButtons(
+    uiState: QiblaUiState,
+    stackVertically: Boolean,
+    onChangeLocationClick: () -> Unit,
+    onEnterManualAlign: () -> Unit,
+    onReturnToManualStep1: () -> Unit,
+    onConfirmManualStep1: () -> Unit,
+    onToggleManualGyroGuide: () -> Unit,
+) {
+    val isManualStep2 = uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 2
+    val secondaryLabel = stringResource(
+        if (isManualStep2) R.string.qibla_adjust_map else R.string.qibla_change_location,
+    )
+    val secondaryAction = if (isManualStep2) onReturnToManualStep1 else onChangeLocationClick
+
+    val primaryConfig: Pair<String, () -> Unit>? = when {
+        uiState.mode == QiblaMode.AUTO_ROTATE_MAP ->
+            stringResource(R.string.qibla_align_manually) to onEnterManualAlign
+        uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 1 ->
+            stringResource(R.string.qibla_done_aligning) to onConfirmManualStep1
+        isManualStep2 && uiState.hasRealGyroscope -> {
+            val label = stringResource(
+                if (uiState.isManualGuideActive) R.string.qibla_stop_guide
+                else R.string.qibla_guide_me_to_turn,
+            )
+            label to onToggleManualGyroGuide
+        }
+        else -> null
+    }
+
+    val renderSecondary: @Composable (Modifier) -> Unit = { modifier ->
+        OutlinedButton(
+            onClick = secondaryAction,
+            modifier = modifier.heightIn(min = 48.dp),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            if (!isManualStep2) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_location_pin),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(
+                text = secondaryLabel,
+                color = MaterialTheme.colorScheme.onBackground,
+                fontFamily = MainFont,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+
+    val renderPrimary: @Composable (Pair<String, () -> Unit>, Modifier) -> Unit = { config, modifier ->
+        Button(
+            onClick = config.second,
+            modifier = modifier.heightIn(min = 48.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            Text(
+                text = config.first,
+                fontFamily = MainFont,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+
+    if (stackVertically && primaryConfig != null) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            renderPrimary(primaryConfig, Modifier.fillMaxWidth())
+            renderSecondary(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            renderSecondary(Modifier.weight(1f))
+            if (primaryConfig != null) {
+                renderPrimary(primaryConfig, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------ empty state
+
+@Composable
+private fun EmptyLocationBody(
+    onChooseLocation: () -> Unit,
+) {
+    val palette = rememberQiblaPalette()
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 28.dp, horizontal = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+        ) {
+            Text(
+                text = stringResource(R.string.qibla_empty_pill),
+                color = MaterialTheme.colorScheme.primary,
+                fontFamily = MainFont,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+            )
+        }
+
+        Spacer(Modifier.height(22.dp))
+
+        Box(
+            modifier = Modifier
+                .size(104.dp)
+                .background(palette.goodSoft, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            KaabaMedallion(size = 54.dp, isAligned = true)
+        }
+
+        Spacer(Modifier.height(22.dp))
+
+        Text(
+            text = stringResource(R.string.qibla_empty_title),
+            color = MaterialTheme.colorScheme.onBackground,
+            fontFamily = MainFont,
+            fontSize = 19.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.qibla_empty_subtitle),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontFamily = MainFont,
+            fontSize = 14.sp,
+            textAlign = TextAlign.Center,
+            lineHeight = 20.sp,
+        )
+        Spacer(Modifier.height(24.dp))
+        Button(
+            onClick = onChooseLocation,
+            modifier = Modifier
+                .fillMaxWidth(0.75f)
+                .heightIn(min = 50.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ),
+        ) {
+            Text(
+                text = stringResource(R.string.qibla_choose_location),
+                fontFamily = MainFont,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+// --------------------------------------------------------------------------------------- helpers
+
+private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
+private fun performSubtleAlignmentTick(
+    context: Context,
+    fallback: () -> Unit,
+) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        try {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)
+                    ?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+            if (vibrator?.hasVibrator() == true) {
+                vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
+                return
+            }
+        } catch (_: Throwable) {
+            // Fall through to Compose HapticFeedback
+        }
+    }
+    fallback()
+}

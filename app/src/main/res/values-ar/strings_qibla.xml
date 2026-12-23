@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Header & navigation -->
+    <string name="qibla_title">القبلة</string>
+    <string name="qibla_back">رجوع</string>
+    <string name="qibla_help">طريقة الاستخدام</string>
+
+    <!-- Cardinal directions (True North ring) -->
+    <string name="qibla_cardinal_n">ش</string>
+    <string name="qibla_cardinal_e">ق</string>
+    <string name="qibla_cardinal_s">ج</string>
+    <string name="qibla_cardinal_w">غ</string>
+
+    <!-- Inline status / turn cues -->
+    <string name="qibla_facing">أنت تواجه القبلة</string>
+    <string name="qibla_turn_left">استدر يساراً</string>
+    <string name="qibla_turn_right">استدر يميناً</string>
+    <string name="qibla_hold_flat">امسك الهاتف مستوياً</string>
+
+    <!-- Auto-rotate prompts -->
+    <string name="qibla_auto_aligned_title">أنت الآن تواجه القبلة</string>
+    <string name="qibla_auto_turn_left_title">استدر يساراً حتى يشير سهم الكعبة للأعلى</string>
+    <string name="qibla_auto_turn_right_title">استدر يميناً حتى يشير سهم الكعبة للأعلى</string>
+    <string name="qibla_meta_city_bearing">%1$s · %2$d° من الشمال الحقيقي</string>
+    <string name="qibla_meta_bearing_only">%1$d° من الشمال الحقيقي</string>
+    <string name="qibla_meta_at_kaaba">أنت عند الكعبة المشرفة</string>
+    <string name="qibla_meta_antipodal">كل الاتجاهات هنا تواجه الكعبة المشرفة</string>
+
+    <!-- Primary & secondary actions -->
+    <string name="qibla_align_manually">ضبط يدوي</string>
+    <string name="qibla_change_location">تغيير الموقع</string>
+    <string name="qibla_choose_location">اختر موقعك</string>
+    <string name="qibla_done_aligning">تم الضبط</string>
+    <string name="qibla_adjust_map">تعديل الخريطة</string>
+    <string name="qibla_guide_me_to_turn">وجّهني للاستدارة</string>
+    <string name="qibla_stop_guide">إيقاف التوجيه</string>
+    <string name="qibla_back_to_auto">العودة للتلقائي</string>
+
+    <!-- Layer toggle -->
+    <string name="qibla_layer_satellite">قمر صناعي</string>
+    <string name="qibla_layer_map">خريطة</string>
+
+    <!-- Manual 2-step flow -->
+    <string name="qibla_manual_step_1">اضبط الخريطة</string>
+    <string name="qibla_manual_step_2">واجه السهم</string>
+    <string name="qibla_manual_drag_hint">اسحب الخريطة لتدويرها</string>
+    <string name="qibla_manual_step_1_pill">اضبط الخريطة</string>
+    <string name="qibla_manual_step_2_locked_pill">الخريطة ثابتة</string>
+    <string name="qibla_manual_step_1_title">أدر الخريطة ليصبح الشارع الذي أمامك بالأعلى</string>
+    <string name="qibla_manual_step_2_locked_title">الخريطة ثابتة — استدر بجسمك نحو السهم الأخضر</string>
+    <string name="qibla_manual_step_2_no_gyro_title">واجه السهم الأخضر مباشرة</string>
+    <string name="qibla_manual_step_1_meta">%1$d° من الشمال الحقيقي · بدون دوران تلقائي</string>
+    <string name="qibla_manual_step_1_meta_city">%1$s · %2$d° من الشمال الحقيقي · بدون دوران تلقائي</string>
+    <string name="qibla_manual_step_2_locked_meta">عرض ثابت · اضغط للتوجيه الحي</string>
+    <string name="qibla_manual_step_2_locked_meta_city">%1$s · عرض ثابت · اضغط للتوجيه الحي</string>
+    <string name="qibla_manual_step_2_no_gyro_meta">عرض ثابت · اتبع السهم الأخضر بالنظر</string>
+    <string name="qibla_manual_step_2_no_gyro_meta_city">%1$s · عرض ثابت · اتبع السهم الأخضر بالنظر</string>
+    <string name="qibla_manual_step_2_guide_meta">التوجيه الحي يعمل</string>
+    <string name="qibla_manual_step_2_guide_meta_city">%1$s · التوجيه الحي يعمل</string>
+
+    <!-- Empty location state -->
+    <string name="qibla_empty_pill">خطوة واحدة بسيطة</string>
+    <string name="qibla_empty_title">أين تصلّي الآن؟</string>
+    <string name="qibla_empty_subtitle">اختر مدينتك أو ضع الدبوس على شارعك — وتعمل القبلة بعدها بدون إنترنت.</string>
+
+    <!-- Content descriptions -->
+    <string name="qibla_kaaba_cd">علامة اتجاه الكعبة</string>
+    <string name="qibla_compass_cd">خريطة اتجاه القبلة</string>
+
+    <!-- Visual tutorial sheet -->
+    <string name="qibla_tut_kicker">شرح سريع</string>
+    <string name="qibla_tut_back">السابق</string>
+    <string name="qibla_tut_next">التالي</string>
+    <string name="qibla_tut_done">فهمت</string>
+    <string name="qibla_tut_close">إغلاق</string>
+
+    <string name="qibla_tut_auto_title">الخريطة التلقائية</string>
+    <string name="qibla_tut_auto_tip">إذا لم تطابق الخريطة الشارع الحقيقي أمامك، استخدم الضبط اليدوي.</string>
+    <string name="qibla_tut_auto_s1_title">امسك الهاتف مستوياً</string>
+    <string name="qibla_tut_auto_s1_body">أمسكه أفقياً كالصينية بعيداً عن المغناطيس.</string>
+    <string name="qibla_tut_auto_s2_title">استدر ببطء بجسمك</string>
+    <string name="qibla_tut_auto_s2_body">اتبع سهم الاستدارة حتى تصل الكعبة للأعلى.</string>
+    <string name="qibla_tut_auto_s3_title">انتظر التوهج الأخضر</string>
+    <string name="qibla_tut_auto_s3_body">نبضة هادئة تخبرك أنك تواجه القبلة تماماً.</string>
+
+    <string name="qibla_tut_manual_title">ضبط يدوي</string>
+    <string name="qibla_tut_manual_s1_title">واجه شارعاً واضحاً</string>
+    <string name="qibla_tut_manual_s1_body">قف أمام طريق أو مسجد أو نافذة مستقيمة.</string>
+    <string name="qibla_tut_manual_s2_title">اضبط الخريطة بإصبعك</string>
+    <string name="qibla_tut_manual_s2_body">اجعل نفس الشارع بالأعلى ثم اضغط تم الضبط.</string>
+    <string name="qibla_tut_manual_s3_title">واجه السهم الأخضر</string>
+    <string name="qibla_tut_manual_s3_body">استدر نحوه أو اضغط وجّهني للاستدارة.</string>
+</resources>

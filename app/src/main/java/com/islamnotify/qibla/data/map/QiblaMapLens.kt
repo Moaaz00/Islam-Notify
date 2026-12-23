@@ -142,6 +142,7 @@ fun QiblaMapLens(
 
         val componentCallbacks = object : ComponentCallbacks {
             override fun onConfigurationChanged(newConfig: Configuration) = Unit
+            @Suppress("OVERRIDE_DEPRECATION")
             override fun onLowMemory() {
                 if (!isDestroyed) {
                     mapView.onLowMemory()

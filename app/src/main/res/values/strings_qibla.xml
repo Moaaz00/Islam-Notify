@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Header & navigation -->
+    <string name="qibla_title">Qibla</string>
+    <string name="qibla_back">Back</string>
+    <string name="qibla_help">How to use</string>
+
+    <!-- Cardinal directions (True North ring) -->
+    <string name="qibla_cardinal_n">N</string>
+    <string name="qibla_cardinal_e">E</string>
+    <string name="qibla_cardinal_s">S</string>
+    <string name="qibla_cardinal_w">W</string>
+
+    <!-- Inline status / turn cues -->
+    <string name="qibla_facing">Facing Qibla</string>
+    <string name="qibla_turn_left">Turn left</string>
+    <string name="qibla_turn_right">Turn right</string>
+    <string name="qibla_hold_flat">Hold phone flat</string>
+
+    <!-- Auto-rotate prompts -->
+    <string name="qibla_auto_aligned_title">You are facing Qibla</string>
+    <string name="qibla_auto_turn_left_title">Turn left until the Kaaba arrow points up</string>
+    <string name="qibla_auto_turn_right_title">Turn right until the Kaaba arrow points up</string>
+    <string name="qibla_meta_city_bearing">%1$s · %2$d° True North</string>
+    <string name="qibla_meta_bearing_only">%1$d° True North</string>
+    <string name="qibla_meta_at_kaaba">You are at the Kaaba</string>
+    <string name="qibla_meta_antipodal">Any direction faces the Kaaba from here</string>
+
+    <!-- Primary & secondary actions -->
+    <string name="qibla_align_manually">Align manually</string>
+    <string name="qibla_change_location">Change location</string>
+    <string name="qibla_choose_location">Choose location</string>
+    <string name="qibla_done_aligning">Done aligning</string>
+    <string name="qibla_adjust_map">Adjust map</string>
+    <string name="qibla_guide_me_to_turn">Guide me to turn</string>
+    <string name="qibla_stop_guide">Stop guide</string>
+    <string name="qibla_back_to_auto">Back to auto-rotate</string>
+
+    <!-- Layer toggle -->
+    <string name="qibla_layer_satellite">Satellite</string>
+    <string name="qibla_layer_map">Map</string>
+
+    <!-- Manual 2-step flow -->
+    <string name="qibla_manual_step_1">Align map</string>
+    <string name="qibla_manual_step_2">Face the arrow</string>
+    <string name="qibla_manual_drag_hint">Drag map to spin</string>
+    <string name="qibla_manual_step_1_pill">Align map</string>
+    <string name="qibla_manual_step_2_locked_pill">Map locked</string>
+    <string name="qibla_manual_step_1_title">Spin the map so a street you see is at the top</string>
+    <string name="qibla_manual_step_2_locked_title">Map is locked — turn your body to face the green arrow</string>
+    <string name="qibla_manual_step_2_no_gyro_title">Face the green arrow directly</string>
+    <string name="qibla_manual_step_1_meta">%1$d° True North · No auto-rotation while aligning</string>
+    <string name="qibla_manual_step_1_meta_city">%1$s · %2$d° True North · No auto-rotation while aligning</string>
+    <string name="qibla_manual_step_2_locked_meta">Static view · Tap below for live turn guide</string>
+    <string name="qibla_manual_step_2_locked_meta_city">%1$s · Static view · Tap below for live turn guide</string>
+    <string name="qibla_manual_step_2_no_gyro_meta">Static view · Follow the green arrow by sight</string>
+    <string name="qibla_manual_step_2_no_gyro_meta_city">%1$s · Static view · Follow the green arrow by sight</string>
+    <string name="qibla_manual_step_2_guide_meta">Live turn guide active</string>
+    <string name="qibla_manual_step_2_guide_meta_city">%1$s · Live turn guide active</string>
+
+    <!-- Empty location state -->
+    <string name="qibla_empty_pill">One quick step</string>
+    <string name="qibla_empty_title">Where are you praying?</string>
+    <string name="qibla_empty_subtitle">Pick your city or place the pin on your street — Qibla works offline once set.</string>
+
+    <!-- Content descriptions -->
+    <string name="qibla_kaaba_cd">Kaaba direction marker</string>
+    <string name="qibla_compass_cd">Qibla direction map</string>
+
+    <!-- Visual tutorial sheet -->
+    <string name="qibla_tut_kicker">Quick guide</string>
+    <string name="qibla_tut_back">Back</string>
+    <string name="qibla_tut_next">Next</string>
+    <string name="qibla_tut_done">Got it</string>
+    <string name="qibla_tut_close">Close</string>
+
+    <string name="qibla_tut_auto_title">Auto-Rotate Map</string>
+    <string name="qibla_tut_auto_tip">If the map doesn\'t match the real street in front of you, use Align manually.</string>
+    <string name="qibla_tut_auto_s1_title">Hold your phone flat</string>
+    <string name="qibla_tut_auto_s1_body">Keep it level like a tray, away from magnets.</string>
+    <string name="qibla_tut_auto_s2_title">Turn slowly with your body</string>
+    <string name="qibla_tut_auto_s2_body">Follow the turn arrow until the Kaaba points up.</string>
+    <string name="qibla_tut_auto_s3_title">Wait for the green glow</string>
+    <string name="qibla_tut_auto_s3_body">A soft pulse tells you that you are facing Qibla.</string>
+
+    <string name="qibla_tut_manual_title">Align Manually</string>
+    <string name="qibla_tut_manual_s1_title">Face a street you can see</string>
+    <string name="qibla_tut_manual_s1_body">Stand facing a road, mosque, or straight window outside.</string>
+    <string name="qibla_tut_manual_s2_title">Align the map with one finger</string>
+    <string name="qibla_tut_manual_s2_body">Spin that same street to the top, then tap Done aligning.</string>
+    <string name="qibla_tut_manual_s3_title">Face the green arrow</string>
+    <string name="qibla_tut_manual_s3_body">Turn your body toward it, or tap Guide me to turn.</string>
+</resources>
