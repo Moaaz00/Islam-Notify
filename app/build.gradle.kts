@@ -148,6 +148,7 @@ dependencies {
     implementation(libs.firebase.analytics) // Crashlytics uses Analytics for velocity/session data
 
     implementation(libs.batoul.adhan2)
+    implementation(libs.maplibre.android.opengl)
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 
     implementation("androidx.datastore:datastore-preferences:1.1.7")
