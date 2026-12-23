@@ -220,10 +220,16 @@ class QiblaStage7IntegrationTest {
         try {
             assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
 
+            // Brief drop must be debounced (~1.5s) before leaving AUTO_ROTATE_MAP.
             connectivity.onlineFlow.value = false
+            assertTrue(vm.uiState.value.hasMapTilesOrInternet)
+            assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
+
+            delay(QiblaViewModel.CONNECTIVITY_OFFLINE_DEBOUNCE_MS + 150L)
             assertFalse(vm.uiState.value.hasMapTilesOrInternet)
             assertEquals(QiblaMode.SHADOW_MATCH, vm.uiState.value.mode)
 
+            // Recovery back online applies immediately.
             connectivity.onlineFlow.value = true
             assertTrue(vm.uiState.value.hasMapTilesOrInternet)
             assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)

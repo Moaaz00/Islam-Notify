@@ -16,19 +16,27 @@ import com.islamnotify.qibla.domain.model.QiblaModeInputs
  *    Tier 4: offline without usable sun -> [QiblaMode.HONEST_COMPASS]
  */
 object QiblaModeResolver {
-    fun resolveMode(inputs: QiblaModeInputs): QiblaMode = when {
-        inputs.isPanPinOpen -> QiblaMode.PAN_PIN
-        inputs.isUserManualOverride && inputs.hasMapTilesOrInternet -> QiblaMode.MANUAL_MAP
-        !inputs.hasLocationForMap -> when {
-            inputs.hasMapTilesOrInternet -> QiblaMode.PAN_PIN
+    fun resolveMode(inputs: QiblaModeInputs): QiblaMode {
+        val magAllowsAutoRotate = when {
+            inputs.forceAutoRotate -> inputs.hasMagnetometer
+            inputs.allowAutoRotateOnCaution ->
+                inputs.hasMagnetometer &&
+                    (inputs.magneticHealth == MagneticHealth.CLEAN || inputs.magneticHealth == MagneticHealth.CAUTION)
+            else ->
+                inputs.hasMagnetometer && inputs.magneticHealth == MagneticHealth.CLEAN
+        }
+        return when {
+            inputs.isPanPinOpen -> QiblaMode.PAN_PIN
+            inputs.isUserManualOverride && inputs.hasMapTilesOrInternet -> QiblaMode.MANUAL_MAP
+            !inputs.hasLocationForMap -> when {
+                inputs.hasMapTilesOrInternet -> QiblaMode.PAN_PIN
+                inputs.isSunUsable -> QiblaMode.SHADOW_MATCH
+                else -> QiblaMode.HONEST_COMPASS
+            }
+            magAllowsAutoRotate && inputs.hasMapTilesOrInternet -> QiblaMode.AUTO_ROTATE_MAP
+            inputs.hasMapTilesOrInternet -> QiblaMode.MANUAL_MAP
             inputs.isSunUsable -> QiblaMode.SHADOW_MATCH
             else -> QiblaMode.HONEST_COMPASS
         }
-        inputs.hasMagnetometer &&
-            inputs.magneticHealth == MagneticHealth.CLEAN &&
-            inputs.hasMapTilesOrInternet -> QiblaMode.AUTO_ROTATE_MAP
-        inputs.hasMapTilesOrInternet -> QiblaMode.MANUAL_MAP
-        inputs.isSunUsable -> QiblaMode.SHADOW_MATCH
-        else -> QiblaMode.HONEST_COMPASS
     }
 }

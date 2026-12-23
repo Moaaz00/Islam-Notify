@@ -22,6 +22,8 @@ class QiblaModeResolverTest {
         isSunUsable: Boolean = false,
         isUserManualOverride: Boolean = false,
         isPanPinOpen: Boolean = false,
+        allowAutoRotateOnCaution: Boolean = false,
+        forceAutoRotate: Boolean = false,
     ) = QiblaModeInputs(
         hasMagnetometer = hasMagnetometer,
         magneticHealth = magneticHealth,
@@ -31,6 +33,8 @@ class QiblaModeResolverTest {
         isSunUsable = isSunUsable,
         isUserManualOverride = isUserManualOverride,
         isPanPinOpen = isPanPinOpen,
+        allowAutoRotateOnCaution = allowAutoRotateOnCaution,
+        forceAutoRotate = forceAutoRotate,
     )
 
     @Test
@@ -111,6 +115,38 @@ class QiblaModeResolverTest {
                 QiblaModeResolver.resolveMode(baseInputs(magneticHealth = health)),
             )
         }
+    }
+
+    @Test
+    fun `allowAutoRotateOnCaution keeps AUTO_ROTATE_MAP on CAUTION only`() {
+        assertEquals(
+            QiblaMode.AUTO_ROTATE_MAP,
+            QiblaModeResolver.resolveMode(
+                baseInputs(magneticHealth = MagneticHealth.CAUTION, allowAutoRotateOnCaution = true),
+            ),
+        )
+        assertEquals(
+            QiblaMode.MANUAL_MAP,
+            QiblaModeResolver.resolveMode(
+                baseInputs(magneticHealth = MagneticHealth.JAMMED, allowAutoRotateOnCaution = true),
+            ),
+        )
+    }
+
+    @Test
+    fun `forceAutoRotate keeps AUTO_ROTATE_MAP even when JAMMED when magnetometer exists`() {
+        assertEquals(
+            QiblaMode.AUTO_ROTATE_MAP,
+            QiblaModeResolver.resolveMode(
+                baseInputs(magneticHealth = MagneticHealth.JAMMED, forceAutoRotate = true),
+            ),
+        )
+        assertEquals(
+            QiblaMode.MANUAL_MAP,
+            QiblaModeResolver.resolveMode(
+                baseInputs(hasMagnetometer = false, magneticHealth = MagneticHealth.UNAVAILABLE, forceAutoRotate = true),
+            ),
+        )
     }
 
     @Test

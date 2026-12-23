@@ -123,8 +123,8 @@ fun NavigationRoot(
 
     val navController = rememberNavController()
 
-    // ===== Bottom navigation (Home · Alarms · Calendar · Athkar) =====
-    // The four tab roots live inside a single HorizontalPager at Screen.Main so swiping between
+    // ===== Bottom navigation (Home · Alarms · Calendar · Athkar · Qibla) =====
+    // The five tab roots live inside a single HorizontalPager at Screen.Main so swiping between
     // tabs follows the layout direction (LTR/RTL) and keeps each tab's ViewModel/scroll state alive.
     val navContext = LocalContext.current
     val tabs = remember { BottomTab.visible(navContext) }
@@ -169,8 +169,7 @@ fun NavigationRoot(
         onTabRoot -> currentTab != BottomTab.ALARMS
         else -> currentDestination.hasRoute<Screen.AthkarList>() ||
             currentDestination.hasRoute<Screen.AthkarOccasions>() ||
-            currentDestination.hasRoute<Screen.AthkarEdit>() ||
-            currentDestination.hasRoute<Screen.Qibla>()
+            currentDestination.hasRoute<Screen.AthkarEdit>()
     }
     SystemBarsEffect(
         SystemBarsSpec.of(
@@ -278,11 +277,12 @@ fun NavigationRoot(
 
             // Nested-pager behaviour on Calendar: Calendar's month grid HorizontalPager receives
             // horizontal drags first (changing months), while dragging on Calendar's header or day
-            // panel below switches between tabs.
+            // panel below switches between tabs. Swiping is disabled on Qibla so horizontal map
+            // drags in Align manually / Change location never trigger tab switches.
             HorizontalPager(
                 state = pagerState,
                 key = { pages[it].name },
-                userScrollEnabled = activeSlide == null,
+                userScrollEnabled = activeSlide == null && currentTab != BottomTab.QIBLA,
                 modifier = Modifier.fillMaxSize()
             ) { page ->
                 when (pages[page]) {
@@ -310,9 +310,6 @@ fun NavigationRoot(
                             onRefresh = { viewModel.refreshData() },
                             onSettingsClick = {
                                 navController.navigate(Screen.Settings)
-                            },
-                            onQiblaClick = {
-                                navController.navigateFromResumed(Screen.Qibla)
                             },
                             onOpenLocation = openLocationSettings,
                             onChooseCity = { navController.navigate(Screen.CitySearch) },
@@ -354,6 +351,13 @@ fun NavigationRoot(
                             onOpenList = { navController.navigate(Screen.AthkarList(it)) },
                             onOpenOccasions = { navController.navigate(Screen.AthkarOccasions) },
                             onListCreated = { navController.navigate(Screen.AthkarEdit(it)) }
+                        )
+                    }
+
+                    BottomTab.QIBLA -> {
+                        QiblaRoute(
+                            isActiveTab = onTabRoot && currentTab == BottomTab.QIBLA && activeSlide == null,
+                            onBack = null
                         )
                     }
                 }
@@ -658,11 +662,6 @@ fun NavigationRoot(
         // ===== Prayer Alarms (pushed editor; tab root is hosted by the bottom-bar pager) =====
         composable<Screen.AlarmEdit> {
             AlarmEditRoute(onClose = { navController.popBackStack() })
-        }
-
-        // ===== Qibla =====
-        composable<Screen.Qibla> {
-            QiblaRoute(onBack = { navController.popBackStack() })
         }
 
         // ===== Athkar ===== (pushed screens; tab root is hosted by the bottom-bar pager)

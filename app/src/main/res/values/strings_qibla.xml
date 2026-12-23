@@ -97,7 +97,12 @@
     <string name="qibla_search_offline_badge">Offline list</string>
     <string name="qibla_search_searching">Searching…</string>
     <string name="qibla_search_no_results">No matching places found. Slide the map to your building.</string>
-    <string name="qibla_gps_weak_hint">GPS weak indoors — slide map to your building.</string>
+    <string name="qibla_gps_weak_hint">GPS is weak indoors — slide the map onto your building.</string>
+    <string name="qibla_gps_weak_hint_meters">GPS is weak indoors (~%1$d m off) — slide the map onto your building.</string>
+    <string name="qibla_gps_approx_hint">Using approximate location — slide the map onto your building.</string>
+    <string name="qibla_interference_still_nearby">Metal interference is still nearby — move away from walls/electronics, or align manually.</string>
+    <string name="qibla_auto_dropped_note">Metal interference detected — switched to manual alignment.</string>
+    <string name="qibla_auto_caution_hint">Mild interference nearby — keep away from metal, or align manually if the map drifts.</string>
     <string name="qibla_confirm_location">Confirm location</string>
     <string name="qibla_cancel">Cancel</string>
     <string name="qibla_recenter_gps">Recenter on GPS</string>

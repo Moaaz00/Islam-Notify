@@ -33,7 +33,7 @@ import androidx.lifecycle.repeatOnLifecycle
  *
  * [useMyLocation] is the only entry: it takes whatever step stands in the way, then finds and saves
  * the position as the automatic location:
- * - no access yet: Android's dialog for approximate location;
+ * - no access yet: Android's dialog offering precise and approximate location;
  * - access blocked: the app's page in Android's settings, after one more request that Android
  *   refuses at once if it really is blocked (back from there, it carries on by itself);
  * - the phone's location off: Android's "Turn on location" dialog, or its location settings when
@@ -65,11 +65,14 @@ fun rememberLocationAccessController(
     // Read right after each answer: it tells a refusal, a block and a dismissal apart.
     val rationale = rememberUpdatedState {
         activity?.let {
-            ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.ACCESS_COARSE_LOCATION)
+            ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.ACCESS_FINE_LOCATION) ||
+                ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.ACCESS_COARSE_LOCATION)
         } ?: false
     }
 
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+        val granted = results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         viewModel.onPermissionResult(granted, rationale.value())
     }
     val appSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -88,9 +91,14 @@ fun rememberLocationAccessController(
             viewModel.commands.collect { command ->
                 try {
                     when (command) {
-                        // Approximate only: Android's dialog then has no precise/approximate choice.
+                        // Request fine + coarse together so Android 12+ offers Precise and Approximate.
                         LocationAccessCommand.RequestPermission ->
-                            permission.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                            permission.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                                )
+                            )
                         LocationAccessCommand.OpenAppSettings -> appSettings.launch(
                             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
                                 .setData(Uri.fromParts("package", context.packageName, null))

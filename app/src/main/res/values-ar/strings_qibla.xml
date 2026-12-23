@@ -98,6 +98,11 @@
     <string name="qibla_search_searching">جارٍ البحث…</string>
     <string name="qibla_search_no_results">لا توجد نتائج مطابقة. حرّك الخريطة إلى مبناك.</string>
     <string name="qibla_gps_weak_hint">إشارة GPS ضعيفة بالداخل — حرّك الخريطة إلى مبناك.</string>
+    <string name="qibla_gps_weak_hint_meters">إشارة GPS ضعيفة بالداخل (~%1$d م تقريباً) — حرّك الخريطة إلى مبناك.</string>
+    <string name="qibla_gps_approx_hint">يتم استخدام الموقع التقريبي — حرّك الخريطة إلى مبناك.</string>
+    <string name="qibla_interference_still_nearby">لا يزال هناك تشويش معدني قريب — ابتعد عن الجدران أو الأجهزة الإلكترونية، أو اضبط الاتجاه يدوياً.</string>
+    <string name="qibla_auto_dropped_note">تم رصد تشويش معدني — تم التحويل للضبط اليدوي.</string>
+    <string name="qibla_auto_caution_hint">تشويش بسيط قريب — ابتعد عن المعادن أو اضبط يدوياً إذا انحرفت الخريطة.</string>
     <string name="qibla_confirm_location">تأكيد الموقع</string>
     <string name="qibla_cancel">إلغاء</string>
     <string name="qibla_recenter_gps">العودة لموقع GPS</string>

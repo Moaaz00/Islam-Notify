@@ -22,6 +22,7 @@ import com.islamnotify.qibla.domain.model.ShadowGuidance
 import com.islamnotify.qibla.domain.sensor.GyroTurnTracker
 import com.islamnotify.qibla.domain.sensor.HeadingReading
 import com.islamnotify.qibla.domain.sensor.MagneticHealthReport
+import com.islamnotify.qibla.domain.sensor.TiltGuard
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlin.math.abs
@@ -83,6 +84,7 @@ class QiblaViewModel internal constructor(
     private val gyroTurnTracker = GyroTurnTracker()
 
     private var isUserManualOverride: Boolean = false
+    private var autoDroppedDueToInterference: Boolean = false
     private var isUserCompassOverride: Boolean = false
     private var hasReceivedAutoHeading: Boolean = false
     private var hasReceivedGyroHeading: Boolean = false
@@ -91,6 +93,16 @@ class QiblaViewModel internal constructor(
     private var hasUserLocationMutation: Boolean = false
     private val persistedLocationLoaded = CompletableDeferred<Unit>()
     private var internalSmoothedHeadingDeg: Double? = null
+
+    // Anti-thrash / debounce state
+    private var latestRawMagneticHealth: MagneticHealth = MagneticHealth.CLEAN
+    private var jammedStartMillis: Long? = null
+    private var consecutiveJammedSamples: Int = 0
+    private var pendingHealthRecoveryCandidate: MagneticHealth? = null
+    private var pendingHealthRecoveryStartMillis: Long? = null
+    private var offlineDebounceJob: Job? = null
+    private var feedbackClearJob: Job? = null
+    private var lastShadowLocation: GeoPoint? = null
 
     // Saved snapshot so Cancel in Pan/Pin restores prior mode cleanly without side effects.
     private var savedModeBeforePanPin: QiblaMode? = null
@@ -126,6 +138,9 @@ class QiblaViewModel internal constructor(
             mode = initialMode,
             hasRealGyroscope = caps.hasRealGyroscope,
             hasMagnetometer = caps.hasMagnetometer,
+            debugTelemetry = QiblaDebugTelemetry(
+                hasRealGyroscope = caps.hasRealGyroscope,
+            ),
         )
     }
 
@@ -188,12 +203,29 @@ class QiblaViewModel internal constructor(
 
     /**
      * Collects validated network availability and updates [setHasMapTilesOrInternet].
+     * Debounces `online -> offline` drops to avoid rapid mode flicker while applying
+     * `offline -> online` recovery immediately.
      * Cancelling the caller coroutine cleanly unregisters the underlying `NetworkCallback`.
      */
-    suspend fun collectConnectivity() {
-        val observer = connectivityObserver ?: return
-        observer.observeIsOnline().collect { isOnline ->
-            setHasMapTilesOrInternet(isOnline)
+    suspend fun collectConnectivity() = coroutineScope {
+        val observer = connectivityObserver ?: return@coroutineScope
+        try {
+            observer.observeIsOnline().collect { isOnline ->
+                if (isOnline) {
+                    offlineDebounceJob?.cancel()
+                    offlineDebounceJob = null
+                    setHasMapTilesOrInternet(true)
+                } else {
+                    if (offlineDebounceJob?.isActive == true) return@collect
+                    offlineDebounceJob = launch {
+                        delay(CONNECTIVITY_OFFLINE_DEBOUNCE_MS)
+                        setHasMapTilesOrInternet(false)
+                    }
+                }
+            }
+        } finally {
+            offlineDebounceJob?.cancel()
+            offlineDebounceJob = null
         }
     }
 
@@ -205,7 +237,11 @@ class QiblaViewModel internal constructor(
         persistedLocationLoaded.await()
         val source = appLocationSource ?: return
         val appFix = source.getLastKnownFixIfPermitted() ?: return
-        onGpsFix(fix = appFix.fix, label = appFix.label)
+        onGpsFix(
+            fix = appFix.fix,
+            label = appFix.label,
+            hasFineLocationPermission = appFix.hasFineLocationPermission,
+        )
     }
 
     /** Updates the current display rotation (`Surface.ROTATION_*`) on the sensor engine. */
@@ -264,7 +300,11 @@ class QiblaViewModel internal constructor(
      * drifted blue dot + accuracy halo) and updates the physical WMM / FOP availability flags,
      * while never overwriting a manually pinned Qibla bearing or selected location.
      */
-    fun onGpsFix(fix: LocationFix, label: String? = null) {
+    fun onGpsFix(
+        fix: LocationFix,
+        label: String? = null,
+        hasFineLocationPermission: Boolean? = null,
+    ) {
         if (!fix.point.isValid()) return
         val wasPinned = _uiState.value.locationState.isLocationManuallyPinned
         val newBearing = if (!wasPinned) QiblaCalculator.calculate(fix.point) else null
@@ -272,10 +312,19 @@ class QiblaViewModel internal constructor(
         var finalLocationState: com.islamnotify.qibla.domain.model.QiblaLocationState? = null
 
         _uiState.update { current ->
+            val resolvedHasFine = hasFineLocationPermission ?: current.hasFineLocationPermission
             val updatedLocation = current.locationState.withGpsUpdate(fix)
             finalLocationState = updatedLocation
+            val updatedTelemetry = current.debugTelemetry.copy(
+                gpsAccuracyMeters = fix.accuracyMeters,
+                hasFineLocation = resolvedHasFine,
+            )
             if (current.locationState.isLocationManuallyPinned) {
-                return@update current.copy(locationState = updatedLocation)
+                return@update current.copy(
+                    locationState = updatedLocation,
+                    hasFineLocationPermission = resolvedHasFine,
+                    debugTelemetry = updatedTelemetry,
+                )
             }
             val nextBearing = newBearing ?: QiblaCalculator.calculate(fix.point)
             val nextShadow = newShadow ?: computeShadowGuidanceFor(fix.point, clockMillis())
@@ -284,6 +333,8 @@ class QiblaViewModel internal constructor(
                 locationLabel = label ?: current.locationLabel,
                 bearingResult = nextBearing,
                 shadowGuidance = nextShadow,
+                hasFineLocationPermission = resolvedHasFine,
+                debugTelemetry = updatedTelemetry,
             )
             val nextMode = if (current.isPanPinOpen) QiblaMode.PAN_PIN else resolveModeFor(candidate)
             val next = candidate.copy(mode = nextMode)
@@ -298,6 +349,7 @@ class QiblaViewModel internal constructor(
     fun openPanPin() {
         val current = _uiState.value
         if (current.isPanPinOpen) return
+        clearFeedbackBanner()
 
         savedModeBeforePanPin = current.mode
         savedManualStepBeforePanPin = current.manualStep
@@ -366,7 +418,11 @@ class QiblaViewModel internal constructor(
                 base.hasMapTilesOrInternet &&
                     prevMode == QiblaMode.AUTO_ROTATE_MAP &&
                     base.hasMagnetometer &&
-                    base.magneticHealth == MagneticHealth.CLEAN -> QiblaMode.AUTO_ROTATE_MAP
+                    (
+                        base.debugForceAutoRotate ||
+                            base.magneticHealth == MagneticHealth.CLEAN ||
+                            base.magneticHealth == MagneticHealth.CAUTION
+                        ) -> QiblaMode.AUTO_ROTATE_MAP
                 else -> resolveModeFor(base)
             }
             applyAlignmentHysteresis(
@@ -645,7 +701,11 @@ class QiblaViewModel internal constructor(
      */
     fun refreshShadowGuidance(utcMillis: Long = clockMillis()) {
         _uiState.update { current ->
-            val shadow = computeShadowGuidanceFor(current.locationState.selectedLocation, utcMillis)
+            val shadow = computeShadowGuidanceFor(
+                point = current.locationState.selectedLocation,
+                utcMillis = utcMillis,
+                previousGuidance = current.shadowGuidance,
+            )
             val updated = current.copy(shadowGuidance = shadow)
             if (updated.isPanPinOpen) return@update updated
             val nextMode = resolveModeFor(updated)
@@ -681,7 +741,9 @@ class QiblaViewModel internal constructor(
 
     /** Enters Step 1 of the honest **Align manually** flow (no auto-rotation). */
     fun enterManualAlign() {
+        clearFeedbackBanner()
         isUserManualOverride = true
+        autoDroppedDueToInterference = false
         gyroTurnTracker.reset()
         needsGyroAnchor = false
         hasReceivedGyroHeading = false
@@ -697,6 +759,8 @@ class QiblaViewModel internal constructor(
                 manualMapAngleDeg = AngleMath.normalizeDegrees(startingAngle),
                 isManualGuideActive = false,
                 isAligned = false,
+                wasAutoDroppedForInterference = false,
+                feedbackBanner = null,
             )
         }
     }
@@ -704,6 +768,7 @@ class QiblaViewModel internal constructor(
     /** Returns to Step 1 from Step 2 while stopping any active pure-gyro guide. */
     fun returnToManualStep1() {
         if (_uiState.value.mode != QiblaMode.MANUAL_MAP) return
+        clearFeedbackBanner()
         gyroTurnTracker.reset()
         needsGyroAnchor = false
         hasReceivedGyroHeading = false
@@ -712,6 +777,7 @@ class QiblaViewModel internal constructor(
                 manualStep = 1,
                 isManualGuideActive = false,
                 isAligned = false,
+                feedbackBanner = null,
             )
         }
     }
@@ -740,6 +806,7 @@ class QiblaViewModel internal constructor(
      */
     fun confirmManualStep1() {
         if (_uiState.value.mode != QiblaMode.MANUAL_MAP) return
+        clearFeedbackBanner()
         isUserManualOverride = true
         gyroTurnTracker.reset()
         needsGyroAnchor = false
@@ -749,6 +816,7 @@ class QiblaViewModel internal constructor(
                 manualStep = 2,
                 isManualGuideActive = false,
                 isAligned = false,
+                feedbackBanner = null,
             )
         }
     }
@@ -794,14 +862,33 @@ class QiblaViewModel internal constructor(
         }
     }
 
-    /** Exits manual override and lets [QiblaModeResolver] select the best available mode. */
+    /**
+     * Exits manual override and lets [QiblaModeResolver] select the best available mode.
+     *
+     * Never acts as a silent dead button: if raw magnetic health is still `JAMMED` (and debug
+     * force auto-rotate is off), preserves the user's manual step/alignment and shows a calm
+     * feedback banner explaining interference is still nearby.
+     */
     fun onBackToAutoRotate() {
+        val snapshot = _uiState.value
+        if (!snapshot.hasMagnetometer) return
+
+        val stillJammed = latestRawMagneticHealth == MagneticHealth.JAMMED ||
+            snapshot.magneticHealth == MagneticHealth.JAMMED
+        if (stillJammed && !snapshot.debugForceAutoRotate) {
+            showFeedbackBanner(QiblaFeedbackBanner.INTERFERENCE_STILL_NEARBY)
+            return
+        }
+
+        clearFeedbackBanner()
         isUserManualOverride = false
+        autoDroppedDueToInterference = false
         isUserCompassOverride = false
+        jammedStartMillis = null
+        consecutiveJammedSamples = 0
         _uiState.update { current ->
             val nextMode = resolveModeFor(current)
             if (nextMode == QiblaMode.MANUAL_MAP && current.mode == QiblaMode.MANUAL_MAP) {
-                // Keep the user's manual step/alignment intact when magnetic health is still degraded.
                 return@update current
             }
             gyroTurnTracker.reset()
@@ -812,8 +899,53 @@ class QiblaViewModel internal constructor(
                 manualStep = 1,
                 isManualGuideActive = false,
                 isAligned = false,
+                wasAutoDroppedForInterference = false,
+                feedbackBanner = null,
             )
             applyAlignmentHysteresis(next, previousAligned = false)
+        }
+    }
+
+    /** Dismisses any active feedback banner immediately. */
+    fun dismissFeedbackBanner() {
+        clearFeedbackBanner()
+        _uiState.update { current ->
+            if (current.feedbackBanner == null) current else current.copy(feedbackBanner = null)
+        }
+    }
+
+    /**
+     * Debug-only switch allowing developers to keep [QiblaMode.AUTO_ROTATE_MAP] active even when
+     * indoor magnetic interference reports `JAMMED`.
+     */
+    fun setDebugForceAutoRotate(enabled: Boolean) {
+        clearFeedbackBanner()
+        if (enabled) {
+            autoDroppedDueToInterference = false
+            isUserManualOverride = false
+        } else {
+            jammedStartMillis = null
+            consecutiveJammedSamples = 0
+        }
+        _uiState.update { current ->
+            val updated = current.copy(
+                debugForceAutoRotate = enabled,
+                wasAutoDroppedForInterference = if (enabled) false else current.wasAutoDroppedForInterference,
+                feedbackBanner = null,
+            )
+            if (updated.isPanPinOpen) return@update updated
+            val nextMode = resolveModeFor(updated)
+            if (nextMode != current.mode) {
+                gyroTurnTracker.reset()
+                needsGyroAnchor = false
+                hasReceivedGyroHeading = false
+            }
+            val next = updated.copy(
+                mode = nextMode,
+                manualStep = if (nextMode == QiblaMode.MANUAL_MAP) updated.manualStep else 1,
+                isManualGuideActive = if (nextMode == QiblaMode.MANUAL_MAP) updated.isManualGuideActive else false,
+            )
+            applyAlignmentHysteresis(next, previousAligned = false, emitHaptic = false)
         }
     }
 
@@ -836,22 +968,39 @@ class QiblaViewModel internal constructor(
         val normalized = AngleMath.normalizeDegrees(reading.trueNorthHeadingDeg)
 
         _uiState.update { current ->
+            val effectiveTilted = if (reading.pitchDeg != 0.0 || reading.rollDeg != 0.0) {
+                TiltGuard.isTooTilted(
+                    pitchDeg = reading.pitchDeg,
+                    rollDeg = reading.rollDeg,
+                    wasTilted = current.isTooTilted,
+                )
+            } else {
+                reading.isTooTilted
+            }
+            val updatedTelemetry = if (current.debugTelemetry.provider != reading.provider) {
+                current.debugTelemetry.copy(provider = reading.provider)
+            } else {
+                current.debugTelemetry
+            }
+
             val isLiveHeadingMode = current.mode == QiblaMode.AUTO_ROTATE_MAP ||
                 (current.mode == QiblaMode.HONEST_COMPASS &&
                     current.hasMagnetometer &&
                     current.magneticHealth != MagneticHealth.UNAVAILABLE)
             if (!isLiveHeadingMode) {
-                val clearedAligned = if (reading.isTooTilted) false else current.isAligned
-                if (current.isTooTilted == reading.isTooTilted &&
+                val clearedAligned = if (effectiveTilted) false else current.isAligned
+                if (current.isTooTilted == effectiveTilted &&
                     current.conservativeErrorDeg == reading.conservativeErrorDeg &&
-                    current.isAligned == clearedAligned
+                    current.isAligned == clearedAligned &&
+                    current.debugTelemetry == updatedTelemetry
                 ) {
                     return@update current
                 }
                 return@update current.copy(
-                    isTooTilted = reading.isTooTilted,
+                    isTooTilted = effectiveTilted,
                     conservativeErrorDeg = reading.conservativeErrorDeg,
                     isAligned = clearedAligned,
+                    debugTelemetry = updatedTelemetry,
                 )
             }
 
@@ -868,15 +1017,17 @@ class QiblaViewModel internal constructor(
             internalSmoothedHeadingDeg = smoothedHeading
 
             val withMeta = current.copy(
-                isTooTilted = reading.isTooTilted,
+                isTooTilted = effectiveTilted,
                 conservativeErrorDeg = reading.conservativeErrorDeg,
                 headingDeg = smoothedHeading,
+                debugTelemetry = updatedTelemetry,
             )
             val evaluated = applyAlignmentHysteresis(withMeta, previousAligned = current.isAligned)
             val headingDelta = abs(AngleMath.shortestAngleDelta(current.headingDeg, smoothedHeading))
             val metaChanged = current.isTooTilted != evaluated.isTooTilted ||
                 current.conservativeErrorDeg != evaluated.conservativeErrorDeg ||
-                current.isAligned != evaluated.isAligned
+                current.isAligned != evaluated.isAligned ||
+                current.debugTelemetry != evaluated.debugTelemetry
             if (!metaChanged && headingDelta < HEADING_DEADBAND_DEG) {
                 return@update current
             }
@@ -885,22 +1036,99 @@ class QiblaViewModel internal constructor(
     }
 
     /**
-     * Ingests a magnetometer health report and drops gracefully to **Align manually** (online)
-     * or keeps **Honest Compass** honest (offline) if the magnetic field is degraded/unavailable.
-     *
-     * Never overwrites hardware [QiblaUiState.hasMagnetometer] capability from a transient report.
+     * Ingests a magnetometer health report with anti-thrash debouncing:
+     * - Mild [MagneticHealth.CAUTION] keeps [QiblaMode.AUTO_ROTATE_MAP] active with a calm hint.
+     * - Only **sustained** [MagneticHealth.JAMMED] (`>= 1_800 ms` or `>= 15` consecutive samples)
+     *   drops [QiblaMode.AUTO_ROTATE_MAP] -> [QiblaMode.MANUAL_MAP], and stays sticky until the
+     *   user explicitly taps **Back to auto-rotate**.
+     * - Recovery transitions hold for [HEALTH_RECOVERY_HOLD_MS] so cones/pills never strobe.
+     * - Never overwrites hardware [QiblaUiState.hasMagnetometer] capability from a transient report.
      */
     internal fun onMagneticHealthReport(report: MagneticHealthReport) {
+        val now = clockMillis()
+        latestRawMagneticHealth = report.health
+
+        val isSustainedJammed = if (report.health == MagneticHealth.JAMMED) {
+            val start = jammedStartMillis
+            if (start == null) {
+                jammedStartMillis = now
+                consecutiveJammedSamples = 1
+            } else {
+                consecutiveJammedSamples++
+            }
+            val elapsed = now - (jammedStartMillis ?: now)
+            elapsed >= SUSTAINED_JAMMED_MS || consecutiveJammedSamples >= SUSTAINED_JAMMED_SAMPLE_COUNT
+        } else {
+            jammedStartMillis = null
+            consecutiveJammedSamples = 0
+            false
+        }
+
         _uiState.update { current ->
-            val updated = current.copy(
+            val updatedTelemetry = current.debugTelemetry.copy(
+                measuredMicroTesla = report.measuredMicroTesla,
+                expectedMicroTesla = report.expectedMicroTesla,
+                inclinationErrorDeg = report.inclinationErrorDeg,
                 magneticHealth = report.health,
-                conservativeErrorDeg = if (report.health == MagneticHealth.UNAVAILABLE) {
+                healthReasons = report.reasons,
+            )
+
+            // Safety-first display smoothing: degradations show immediately, recoveries hold
+            // for HEALTH_RECOVERY_HOLD_MS so rapid CLEAN <-> CAUTION <-> JAMMED flips don't strobe.
+            val displayedHealth = smoothDisplayedMagneticHealth(
+                currentDisplayed = current.magneticHealth,
+                incoming = report.health,
+                nowMillis = now,
+            )
+
+            val shouldAutoDropFromAutoRotate = current.mode == QiblaMode.AUTO_ROTATE_MAP &&
+                current.hasMapTilesOrInternet &&
+                !current.isPanPinOpen &&
+                !current.debugForceAutoRotate &&
+                (isSustainedJammed || report.health == MagneticHealth.UNAVAILABLE)
+
+            if (shouldAutoDropFromAutoRotate) {
+                val isInterferenceDrop = report.health == MagneticHealth.JAMMED
+                if (isInterferenceDrop) {
+                    autoDroppedDueToInterference = true
+                }
+                gyroTurnTracker.reset()
+                needsGyroAnchor = false
+                hasReceivedGyroHeading = false
+                return@update current.copy(
+                    mode = QiblaMode.MANUAL_MAP,
+                    magneticHealth = displayedHealth,
+                    conservativeErrorDeg = if (report.health == MagneticHealth.UNAVAILABLE) {
+                        null
+                    } else {
+                        current.conservativeErrorDeg
+                    },
+                    manualStep = 1,
+                    manualMapAngleDeg = AngleMath.normalizeDegrees(current.headingDeg),
+                    isManualGuideActive = false,
+                    isAligned = false,
+                    wasAutoDroppedForInterference = isInterferenceDrop,
+                    debugTelemetry = updatedTelemetry,
+                )
+            }
+
+            val updated = current.copy(
+                magneticHealth = displayedHealth,
+                conservativeErrorDeg = if (displayedHealth == MagneticHealth.UNAVAILABLE) {
                     null
                 } else {
                     current.conservativeErrorDeg
                 },
+                debugTelemetry = updatedTelemetry,
             )
             if (current.isPanPinOpen) {
+                return@update updated
+            }
+            // In AUTO_ROTATE_MAP, transient JAMMED samples (< 1.8s / < 15 samples) never kick out.
+            if (current.mode == QiblaMode.AUTO_ROTATE_MAP &&
+                displayedHealth == MagneticHealth.JAMMED &&
+                !isSustainedJammed
+            ) {
                 return@update updated
             }
             val resolvedMode = resolveModeFor(updated)
@@ -934,6 +1162,66 @@ class QiblaViewModel internal constructor(
                 )
             }
         }
+    }
+
+    private fun smoothDisplayedMagneticHealth(
+        currentDisplayed: MagneticHealth,
+        incoming: MagneticHealth,
+        nowMillis: Long,
+    ): MagneticHealth {
+        if (incoming == MagneticHealth.UNAVAILABLE ||
+            currentDisplayed == MagneticHealth.UNAVAILABLE ||
+            incoming == currentDisplayed
+        ) {
+            pendingHealthRecoveryCandidate = null
+            pendingHealthRecoveryStartMillis = null
+            return incoming
+        }
+        val currentSeverity = healthSeverity(currentDisplayed)
+        val incomingSeverity = healthSeverity(incoming)
+        if (incomingSeverity > currentSeverity) {
+            // Degradation applies immediately for honesty/safety.
+            pendingHealthRecoveryCandidate = null
+            pendingHealthRecoveryStartMillis = null
+            return incoming
+        }
+        // Recovery holds for HEALTH_RECOVERY_HOLD_MS to avoid strobing.
+        if (pendingHealthRecoveryCandidate != incoming) {
+            pendingHealthRecoveryCandidate = incoming
+            pendingHealthRecoveryStartMillis = nowMillis
+            return currentDisplayed
+        }
+        val elapsed = nowMillis - (pendingHealthRecoveryStartMillis ?: nowMillis)
+        return if (elapsed >= HEALTH_RECOVERY_HOLD_MS) {
+            pendingHealthRecoveryCandidate = null
+            pendingHealthRecoveryStartMillis = null
+            incoming
+        } else {
+            currentDisplayed
+        }
+    }
+
+    private fun healthSeverity(health: MagneticHealth): Int = when (health) {
+        MagneticHealth.CLEAN -> 0
+        MagneticHealth.CAUTION -> 1
+        MagneticHealth.JAMMED -> 2
+        MagneticHealth.UNAVAILABLE -> 3
+    }
+
+    private fun showFeedbackBanner(banner: QiblaFeedbackBanner) {
+        feedbackClearJob?.cancel()
+        _uiState.update { it.copy(feedbackBanner = banner) }
+        feedbackClearJob = workScope.launch {
+            delay(FEEDBACK_BANNER_DURATION_MS)
+            _uiState.update { current ->
+                if (current.feedbackBanner == banner) current.copy(feedbackBanner = null) else current
+            }
+        }
+    }
+
+    private fun clearFeedbackBanner() {
+        feedbackClearJob?.cancel()
+        feedbackClearJob = null
     }
 
     /**
@@ -986,9 +1274,36 @@ class QiblaViewModel internal constructor(
         sensorSource.setFopLocationAvailable(gpsPoint != null)
     }
 
-    private fun computeShadowGuidanceFor(point: GeoPoint?, utcMillis: Long): ShadowGuidance? {
+    private fun computeShadowGuidanceFor(
+        point: GeoPoint?,
+        utcMillis: Long,
+        previousGuidance: ShadowGuidance? = null,
+    ): ShadowGuidance? {
         val validPoint = point?.takeIf { it.isValid() } ?: return null
-        return SolarCalculator.computeShadowGuidance(validPoint, utcMillis)
+        val raw = SolarCalculator.computeShadowGuidance(validPoint, utcMillis)
+        val prev = previousGuidance
+        val sameLocation = lastShadowLocation?.let { prevPoint ->
+            abs(prevPoint.latitude - validPoint.latitude) <= SHADOW_HYSTERESIS_LOCATION_DEG &&
+                abs(prevPoint.longitude - validPoint.longitude) <= SHADOW_HYSTERESIS_LOCATION_DEG
+        } ?: false
+        lastShadowLocation = validPoint
+        if (prev == null || !sameLocation) return raw
+
+        val elevation = SolarCalculator.computeSolarPosition(validPoint, utcMillis).elevationDegrees
+        return when {
+            prev is ShadowGuidance.SunBelowHorizon &&
+                raw is ShadowGuidance.Usable &&
+                elevation < SHADOW_HORIZON_ENTER_DEG -> prev
+            prev is ShadowGuidance.Usable &&
+                raw is ShadowGuidance.SunTooHighOverhead &&
+                elevation <= SolarCalculator.MAX_USABLE_ELEVATION_DEGREES + SHADOW_OVERHEAD_HYSTERESIS_DEG ->
+                prev.copy(sunElevationDegrees = elevation)
+            prev is ShadowGuidance.SunTooHighOverhead &&
+                raw is ShadowGuidance.Usable &&
+                elevation > SolarCalculator.MAX_USABLE_ELEVATION_DEGREES - SHADOW_OVERHEAD_HYSTERESIS_DEG ->
+                ShadowGuidance.SunTooHighOverhead(elevationDegrees = elevation)
+            else -> raw
+        }
     }
 
     private fun resolveModeFor(state: QiblaUiState): QiblaMode {
@@ -1003,8 +1318,10 @@ class QiblaViewModel internal constructor(
                 hasLocationForMap = true,
                 isLocationManuallyPinned = state.locationState.isLocationManuallyPinned,
                 isSunUsable = effectiveSunUsable,
-                isUserManualOverride = isUserManualOverride,
+                isUserManualOverride = isUserManualOverride || autoDroppedDueToInterference,
                 isPanPinOpen = state.isPanPinOpen,
+                allowAutoRotateOnCaution = true,
+                forceAutoRotate = state.debugForceAutoRotate,
             ),
         )
     }
@@ -1046,6 +1363,14 @@ class QiblaViewModel internal constructor(
         const val HEADING_SMOOTHING_ALPHA: Double = 0.22
         const val HEADING_DEADBAND_DEG: Double = 0.2
         const val SHADOW_REFRESH_INTERVAL_MS: Long = 60_000L
+        const val SUSTAINED_JAMMED_MS: Long = 1_800L
+        const val SUSTAINED_JAMMED_SAMPLE_COUNT: Int = 15
+        const val HEALTH_RECOVERY_HOLD_MS: Long = 400L
+        const val CONNECTIVITY_OFFLINE_DEBOUNCE_MS: Long = 1_500L
+        const val FEEDBACK_BANNER_DURATION_MS: Long = 4_000L
+        const val SHADOW_HORIZON_ENTER_DEG: Double = 0.5
+        const val SHADOW_OVERHEAD_HYSTERESIS_DEG: Double = 0.5
+        private const val SHADOW_HYSTERESIS_LOCATION_DEG: Double = 0.1
         const val SEARCH_RESULT_ZOOM: Double = 15.5
         const val FALLBACK_PAN_PIN_ZOOM: Double = 4.5
         private const val LABEL_CLEAR_DISTANCE_DEG: Double = 0.01

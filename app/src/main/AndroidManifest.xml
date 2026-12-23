@@ -7,11 +7,9 @@
     <!-- City search tells "no internet" apart from a failed search. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <!-- MapLibre / Play Services merge in precise location and Wi-Fi state permissions that this
-         app intentionally does not request or use. -->
-    <uses-permission
-        android:name="android.permission.ACCESS_FINE_LOCATION"
-        tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- MapLibre / Play Services merge in Wi-Fi state permission that this app intentionally does
+         not request or use. -->
     <uses-permission
         android:name="android.permission.ACCESS_WIFI_STATE"
         tools:node="remove" />

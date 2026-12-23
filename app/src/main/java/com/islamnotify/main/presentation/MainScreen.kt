@@ -141,7 +141,6 @@ fun MainScreenContent(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onSettingsClick: () -> Unit,
-    onQiblaClick: () -> Unit = {},
     /** Opens the app's location settings (the home warning card's location action). */
     onOpenLocation: () -> Unit,
     onChooseCity: () -> Unit,
@@ -234,7 +233,6 @@ fun MainScreenContent(
                 countDown = countDown,
                 showCountdown = nextPrayer.type != PrayerTypes.EMPTY && nextPrayer.millis > 0,
                 onSettingsClick = onSettingsClick,
-                onQiblaClick = onQiblaClick,
                 onUseMyLocation = locationAccess::useMyLocation,
                 onRetry = viewModel::retry,
                 onChooseCity = onChooseCity,

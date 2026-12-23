@@ -141,9 +141,25 @@ internal fun QiblaPanPinSection(
             lineHeight = 17.sp,
         )
 
-        // Calm amber hint when indoor GPS is weak (> 25m accuracy)
+        // Calm amber hint when indoor GPS is weak (> 25m accuracy with Fine permission) OR when
+        // only Approximate location permission was granted.
+        val locationHintText = when {
+            uiState.showWeakGpsHintInPanPin -> {
+                val accuracy = uiState.locationState.gpsFix?.accuracyMeters
+                    ?.takeIf { it.isFinite() && it > 0f }
+                    ?.toInt()
+                if (accuracy != null) {
+                    stringResource(R.string.qibla_gps_weak_hint_meters, accuracy)
+                } else {
+                    stringResource(R.string.qibla_gps_weak_hint)
+                }
+            }
+            uiState.showApproximateLocationHintInPanPin ->
+                stringResource(R.string.qibla_gps_approx_hint)
+            else -> null
+        }
         AnimatedVisibility(
-            visible = uiState.showWeakGpsHintInPanPin,
+            visible = locationHintText != null,
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically(),
         ) {
@@ -156,7 +172,7 @@ internal fun QiblaPanPinSection(
                 border = BorderStroke(1.dp, palette.caution.copy(alpha = 0.30f)),
             ) {
                 Text(
-                    text = stringResource(R.string.qibla_gps_weak_hint),
+                    text = locationHintText.orEmpty(),
                     color = palette.caution,
                     fontFamily = MainFont,
                     fontSize = 12.sp,

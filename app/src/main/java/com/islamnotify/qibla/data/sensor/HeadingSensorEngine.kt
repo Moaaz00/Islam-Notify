@@ -113,6 +113,7 @@ class HeadingSensorEngine(
         val remappedMatrix = FloatArray(9)
         val orientationAngles = FloatArray(3)
         val inclinationMatrix = FloatArray(9)
+        var lastIsTooTilted = false
 
         fun emitHeading(
             rawAzimuthDeg: Double,
@@ -138,6 +139,12 @@ class HeadingSensorEngine(
             )
             val safePitch = if (pitchDeg.isFinite()) pitchDeg else 0.0
             val safeRoll = if (rollDeg.isFinite()) rollDeg else 0.0
+            val isTilted = TiltGuard.isTooTilted(
+                pitchDeg = safePitch,
+                rollDeg = safeRoll,
+                wasTilted = lastIsTooTilted,
+            )
+            lastIsTooTilted = isTilted
             trySend(
                 HeadingReading(
                     trueNorthHeadingDeg = trueNorthHeading,
@@ -146,7 +153,7 @@ class HeadingSensorEngine(
                     isTrueNorthCorrected = isCorrected,
                     pitchDeg = safePitch,
                     rollDeg = safeRoll,
-                    isTooTilted = TiltGuard.isTooTilted(safePitch, safeRoll),
+                    isTooTilted = isTilted,
                     timestampNanos = timestampNanos,
                 ),
             )

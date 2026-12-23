@@ -323,10 +323,12 @@ class QiblaFallbackTest {
         val daytimeMillis = utc("2026-06-21T05:00:00Z")
         val nightMillis = utc("2026-06-21T22:00:00Z")
 
-        // Cached map tiles available + jammed compass -> stays MANUAL_MAP
+        // Cached map tiles available + sustained jammed compass -> stays MANUAL_MAP
         val vmDay = createVm(nowMillis = daytimeMillis)
         vmDay.setLocation(cairo, "Cairo")
-        vmDay.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
+        repeat(QiblaViewModel.SUSTAINED_JAMMED_SAMPLE_COUNT) {
+            vmDay.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
+        }
         vmDay.setHasMapTilesOrInternet(true)
         assertEquals(QiblaMode.MANUAL_MAP, vmDay.uiState.value.mode)
 

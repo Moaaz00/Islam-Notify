@@ -9,6 +9,31 @@ import com.islamnotify.qibla.domain.model.QiblaBearingResult
 import com.islamnotify.qibla.domain.model.QiblaLocationState
 import com.islamnotify.qibla.domain.model.QiblaMode
 import com.islamnotify.qibla.domain.model.ShadowGuidance
+import com.islamnotify.qibla.domain.sensor.HeadingProviderType
+
+/**
+ * Calm inline feedback messages surfaced after explicit user actions (e.g. "Back to auto-rotate"
+ * while magnetic interference is still present).
+ */
+enum class QiblaFeedbackBanner {
+    INTERFERENCE_STILL_NEARBY,
+}
+
+/**
+ * Live sensor/location telemetry rendered strictly in debuggable builds inside the collapsible
+ * Debug card.
+ */
+data class QiblaDebugTelemetry(
+    val provider: HeadingProviderType = HeadingProviderType.NONE,
+    val measuredMicroTesla: Double? = null,
+    val expectedMicroTesla: Double? = null,
+    val inclinationErrorDeg: Double? = null,
+    val magneticHealth: MagneticHealth = MagneticHealth.CLEAN,
+    val healthReasons: List<String> = emptyList(),
+    val gpsAccuracyMeters: Float? = null,
+    val hasFineLocation: Boolean = false,
+    val hasRealGyroscope: Boolean = false,
+)
 
 /**
  * Immutable UI state for the unified Qibla screen shell (Stages 4–6).
@@ -29,6 +54,8 @@ data class QiblaUiState(
     val manualMapAngleDeg: Double = 0.0,
     val isManualGuideActive: Boolean = false,
     val isHelpSheetOpen: Boolean = false,
+    val wasAutoDroppedForInterference: Boolean = false,
+    val feedbackBanner: QiblaFeedbackBanner? = null,
     // Stage 5: Pan/Pin mode + Search-on-Submit state
     val isPanPinOpen: Boolean = false,
     val pendingPinLocation: GeoPoint? = null,
@@ -41,9 +68,13 @@ data class QiblaUiState(
     val isSearching: Boolean = false,
     val hasSearched: Boolean = false,
     val isSearchOfflineFallback: Boolean = false,
+    val hasFineLocationPermission: Boolean = false,
     // Stage 6: Offline fallbacks (Shadow Match + Honest Compass)
     val shadowGuidance: ShadowGuidance? = null,
     val hasMapTilesOrInternet: Boolean = true,
+    // Debug-only controls & live telemetry (never displayed in release builds)
+    val debugForceAutoRotate: Boolean = false,
+    val debugTelemetry: QiblaDebugTelemetry = QiblaDebugTelemetry(),
 ) {
     /** True North Qibla bearing in `[0.0, 360.0)` when a valid directional bearing exists. */
     val qiblaBearingDeg: Double?
@@ -121,7 +152,14 @@ data class QiblaUiState(
     val canRecenterOnGps: Boolean
         get() = locationState.gpsFix != null && locationState.isLocationManuallyPinned
 
-    /** `true` when Pan/Pin should show the calm indoor weak-GPS hint. */
+    /** `true` when Pan/Pin should show the calm indoor weak-GPS hint (fine permission granted). */
     val showWeakGpsHintInPanPin: Boolean
-        get() = isPanPinOpen && locationState.gpsFix != null && locationState.isGpsWeak(25f)
+        get() = isPanPinOpen &&
+            hasFineLocationPermission &&
+            locationState.gpsFix != null &&
+            locationState.isGpsWeak(25f)
+
+    /** `true` when Pan/Pin should clarify that only Approximate location permission is granted. */
+    val showApproximateLocationHintInPanPin: Boolean
+        get() = isPanPinOpen && !hasFineLocationPermission && locationState.gpsFix != null
 }

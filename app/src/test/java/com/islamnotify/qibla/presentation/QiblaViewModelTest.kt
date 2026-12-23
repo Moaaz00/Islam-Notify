@@ -317,27 +317,169 @@ class QiblaViewModelTest {
     }
 
     @Test
-    fun `magnetic jam drops auto-rotate to manual map gracefully`() {
+    fun `magnetic jam drops auto-rotate to manual map gracefully after sustained samples`() {
         val vm = createVm(FakeSensorSource())
         vm.setLocation(cairo, "Cairo")
         assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
 
-        vm.onMagneticHealthReport(
-            MagneticHealthReport(
-                health = MagneticHealth.JAMMED,
-                measuredMicroTesla = 95.0,
-                expectedMicroTesla = 43.0,
-                inclinationErrorDeg = 20.0,
-                fieldVarianceMicroTesla = 8.0,
-                gyroMagMismatchDeg = null,
-                reasons = listOf("High field"),
-            ),
+        val jammed = MagneticHealthReport(
+            health = MagneticHealth.JAMMED,
+            measuredMicroTesla = 95.0,
+            expectedMicroTesla = 43.0,
+            inclinationErrorDeg = 20.0,
+            fieldVarianceMicroTesla = 8.0,
+            gyroMagMismatchDeg = null,
+            reasons = listOf("High field"),
         )
 
+        // Short transient JAMMED bursts must NOT kick the user out of AUTO_ROTATE_MAP.
+        repeat(QiblaViewModel.SUSTAINED_JAMMED_SAMPLE_COUNT - 1) {
+            vm.onMagneticHealthReport(jammed)
+        }
+        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
+        assertFalse(vm.uiState.value.wasAutoDroppedForInterference)
+
+        // Sustained JAMMED drops once to MANUAL_MAP cleanly.
+        vm.onMagneticHealthReport(jammed)
         assertEquals(MagneticHealth.JAMMED, vm.uiState.value.magneticHealth)
         assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
         assertEquals(1, vm.uiState.value.manualStep)
         assertFalse(vm.uiState.value.isManualGuideActive)
+        assertTrue(vm.uiState.value.wasAutoDroppedForInterference)
+    }
+
+    @Test
+    fun `caution health stays in auto rotate without thrashing`() {
+        val vm = createVm(FakeSensorSource())
+        vm.setLocation(cairo, "Cairo")
+        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
+
+        val caution = MagneticHealthReport(
+            health = MagneticHealth.CAUTION,
+            measuredMicroTesla = 35.0,
+            expectedMicroTesla = 43.0,
+            inclinationErrorDeg = 12.0,
+            fieldVarianceMicroTesla = 2.0,
+            gyroMagMismatchDeg = null,
+            reasons = listOf("Field deviation"),
+        )
+        repeat(30) { vm.onMagneticHealthReport(caution) }
+        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
+        assertEquals(MagneticHealth.CAUTION, vm.uiState.value.magneticHealth)
+        assertFalse(vm.uiState.value.wasAutoDroppedForInterference)
+    }
+
+    @Test
+    fun `sustained jammed triggers drop by elapsed monotonic time`() {
+        var now = 10_000L
+        val vm = QiblaViewModel(
+            sensorSource = FakeSensorSource(),
+            locationRepository = FakeLocationRepository(),
+            searchRepository = FakeSearchRepository(),
+            overrideScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            clockMillis = { now },
+        )
+        vm.setLocation(cairo, "Cairo")
+        val jammed = MagneticHealthReport(
+            health = MagneticHealth.JAMMED,
+            measuredMicroTesla = 30.25,
+            expectedMicroTesla = 43.8,
+            inclinationErrorDeg = 34.0,
+            fieldVarianceMicroTesla = 0.4,
+            gyroMagMismatchDeg = null,
+            reasons = listOf("Field", "Dip"),
+        )
+        vm.onMagneticHealthReport(jammed)
+        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
+
+        now += QiblaViewModel.SUSTAINED_JAMMED_MS - 1L
+        vm.onMagneticHealthReport(jammed)
+        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
+
+        now += 1L
+        vm.onMagneticHealthReport(jammed)
+        assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
+        assertTrue(vm.uiState.value.wasAutoDroppedForInterference)
+    }
+
+    @Test
+    fun `back to auto rotate while jammed emits feedback banner and preserves step 2`() {
+        val vm = createVm(FakeSensorSource())
+        vm.setLocation(cairo, "Cairo")
+        val jammed = MagneticHealthReport(
+            health = MagneticHealth.JAMMED,
+            measuredMicroTesla = 30.25,
+            expectedMicroTesla = 43.8,
+            inclinationErrorDeg = 34.0,
+            fieldVarianceMicroTesla = 0.4,
+            gyroMagMismatchDeg = null,
+            reasons = listOf("Field"),
+        )
+        repeat(QiblaViewModel.SUSTAINED_JAMMED_SAMPLE_COUNT) { vm.onMagneticHealthReport(jammed) }
+        assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
+
+        vm.onManualMapDrag(42.0)
+        vm.confirmManualStep1()
+        assertEquals(2, vm.uiState.value.manualStep)
+        assertEquals(42.0, vm.uiState.value.manualMapAngleDeg, 1e-6)
+
+        vm.onBackToAutoRotate()
+        assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
+        assertEquals(2, vm.uiState.value.manualStep)
+        assertEquals(42.0, vm.uiState.value.manualMapAngleDeg, 1e-6)
+        assertEquals(QiblaFeedbackBanner.INTERFERENCE_STILL_NEARBY, vm.uiState.value.feedbackBanner)
+    }
+
+    @Test
+    fun `debug force auto rotate overrides jammed and recovers immediately`() {
+        val vm = createVm(FakeSensorSource())
+        vm.setLocation(cairo, "Cairo")
+        val jammed = MagneticHealthReport(
+            health = MagneticHealth.JAMMED,
+            measuredMicroTesla = 30.25,
+            expectedMicroTesla = 43.8,
+            inclinationErrorDeg = 34.0,
+            fieldVarianceMicroTesla = 0.4,
+            gyroMagMismatchDeg = null,
+            reasons = listOf("Field"),
+        )
+        repeat(QiblaViewModel.SUSTAINED_JAMMED_SAMPLE_COUNT) { vm.onMagneticHealthReport(jammed) }
+        assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
+
+        vm.setDebugForceAutoRotate(true)
+        assertTrue(vm.uiState.value.debugForceAutoRotate)
+        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
+        assertFalse(vm.uiState.value.wasAutoDroppedForInterference)
+
+        // Further JAMMED reports stay in AUTO_ROTATE_MAP while forced.
+        repeat(30) { vm.onMagneticHealthReport(jammed) }
+        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
+    }
+
+    @Test
+    fun `tilt hysteresis uses 58 enter and 48 exit when pitch or roll are present`() {
+        val vm = createVm(FakeSensorSource())
+        vm.setLocation(cairo, "Cairo")
+        fun readingWithPitch(pitch: Double) = HeadingReading(
+            trueNorthHeadingDeg = 120.0,
+            conservativeErrorDeg = null,
+            provider = HeadingProviderType.GEOMAGNETIC_ROTATION_VECTOR,
+            isTrueNorthCorrected = true,
+            pitchDeg = pitch,
+            rollDeg = 0.0,
+            isTooTilted = false,
+            timestampNanos = 1L,
+        )
+
+        vm.onHeadingReading(readingWithPitch(56.0))
+        assertFalse(vm.uiState.value.isTooTilted)
+        vm.onHeadingReading(readingWithPitch(59.0))
+        assertTrue(vm.uiState.value.isTooTilted)
+        vm.onHeadingReading(readingWithPitch(50.0))
+        assertTrue(vm.uiState.value.isTooTilted)
+        vm.onHeadingReading(readingWithPitch(47.0))
+        assertFalse(vm.uiState.value.isTooTilted)
+        assertEquals(HeadingProviderType.GEOMAGNETIC_ROTATION_VECTOR, vm.uiState.value.debugTelemetry.provider)
     }
 
     @Test
@@ -486,8 +628,15 @@ class QiblaViewModelTest {
     }
 
     @Test
-    fun `magnetic recovery returns to auto only before manual interaction, stays sticky after`() = runBlocking {
-        val vm = createVm(FakeSensorSource())
+    fun `auto drop from sustained magnetic jam stays sticky until user taps back to auto rotate`() = runBlocking {
+        var now = 1_000L
+        val vm = QiblaViewModel(
+            sensorSource = FakeSensorSource(),
+            locationRepository = FakeLocationRepository(),
+            searchRepository = FakeSearchRepository(),
+            overrideScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            clockMillis = { now },
+        )
         val haptics = mutableListOf<Unit>()
         val job = launch { vm.hapticEvents.collect { haptics.add(it) } }
         kotlinx.coroutines.yield()
@@ -516,33 +665,22 @@ class QiblaViewModelTest {
             reasons = emptyList(),
         )
 
-        // Jam drops auto-rotate to manual Step 1 without user interaction
-        vm.onMagneticHealthReport(jammedReport)
+        // Sustained jam drops auto-rotate to manual Step 1 and sets sticky flag
+        repeat(QiblaViewModel.SUSTAINED_JAMMED_SAMPLE_COUNT) { vm.onMagneticHealthReport(jammedReport) }
         assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
+        assertTrue(vm.uiState.value.wasAutoDroppedForInterference)
 
-        // Before user interacts, a CLEAN recovery returns cleanly to AUTO_ROTATE_MAP
+        // CLEAN recovery must NOT auto-bounce back to AUTO_ROTATE_MAP!
         vm.onMagneticHealthReport(cleanReport)
-        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
-
-        // Jam again, then user advances to Step 2 and enables gyro guide
-        vm.onMagneticHealthReport(jammedReport)
-        assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
-        vm.confirmManualStep1()
-        vm.toggleManualGyroGuide()
-        kotlinx.coroutines.yield()
-        assertEquals(2, vm.uiState.value.manualStep)
-        assertTrue(vm.uiState.value.isManualGuideActive)
-
-        // Transient CLEAN flicker must NOT kick user out of Step 2 gyro guide
+        now += QiblaViewModel.HEALTH_RECOVERY_HOLD_MS + 100L
         vm.onMagneticHealthReport(cleanReport)
-        kotlinx.coroutines.yield()
+        assertEquals(MagneticHealth.CLEAN, vm.uiState.value.magneticHealth)
         assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
-        assertEquals(2, vm.uiState.value.manualStep)
-        assertTrue(vm.uiState.value.isManualGuideActive)
 
-        // Tapping Back to auto-rotate now exits cleanly
+        // User explicitly taps Back to auto-rotate -> cleanly restores AUTO_ROTATE_MAP
         vm.onBackToAutoRotate()
         assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
+        assertFalse(vm.uiState.value.wasAutoDroppedForInterference)
         assertEquals(1, vm.uiState.value.manualStep)
         assertFalse(vm.uiState.value.isManualGuideActive)
 
@@ -746,16 +884,23 @@ class QiblaViewModelTest {
     }
 
     @Test
-    fun `weak gps hint appears only in pan pin when fix accuracy exceeds 25m`() {
+    fun `weak gps hint appears only in pan pin with fine permission when fix accuracy exceeds 25m`() {
         val vm = createVm()
-        vm.onGpsFix(LocationFix(cairo, accuracyMeters = 60f))
+        vm.onGpsFix(LocationFix(cairo, accuracyMeters = 60f), hasFineLocationPermission = true)
         assertFalse(vm.uiState.value.showWeakGpsHintInPanPin)
+        assertFalse(vm.uiState.value.showApproximateLocationHintInPanPin)
 
         vm.openPanPin()
         assertTrue(vm.uiState.value.showWeakGpsHintInPanPin)
+        assertFalse(vm.uiState.value.showApproximateLocationHintInPanPin)
 
-        vm.onGpsFix(LocationFix(cairo, accuracyMeters = 10f))
+        vm.onGpsFix(LocationFix(cairo, accuracyMeters = 10f), hasFineLocationPermission = true)
         assertFalse(vm.uiState.value.showWeakGpsHintInPanPin)
+        assertFalse(vm.uiState.value.showApproximateLocationHintInPanPin)
+
+        vm.onGpsFix(LocationFix(cairo, accuracyMeters = 1200f), hasFineLocationPermission = false)
+        assertFalse(vm.uiState.value.showWeakGpsHintInPanPin)
+        assertTrue(vm.uiState.value.showApproximateLocationHintInPanPin)
     }
 
     @Test
@@ -856,23 +1001,25 @@ class QiblaViewModelTest {
     fun `onBackToAutoRotate while jammed does not bounce Step 2 back to Step 1`() {
         val vm = createVm()
         vm.setLocation(cairo, "Cairo")
-        vm.onMagneticHealthReport(
-            MagneticHealthReport(
-                health = MagneticHealth.JAMMED,
-                measuredMicroTesla = 95.0,
-                expectedMicroTesla = 43.0,
-                inclinationErrorDeg = 20.0,
-                fieldVarianceMicroTesla = 8.0,
-                gyroMagMismatchDeg = null,
-                reasons = listOf("Jammed"),
-            ),
+        val jammed = MagneticHealthReport(
+            health = MagneticHealth.JAMMED,
+            measuredMicroTesla = 95.0,
+            expectedMicroTesla = 43.0,
+            inclinationErrorDeg = 20.0,
+            fieldVarianceMicroTesla = 8.0,
+            gyroMagMismatchDeg = null,
+            reasons = listOf("Jammed"),
         )
+        repeat(QiblaViewModel.SUSTAINED_JAMMED_SAMPLE_COUNT) {
+            vm.onMagneticHealthReport(jammed)
+        }
         vm.confirmManualStep1()
         assertEquals(2, vm.uiState.value.manualStep)
 
         vm.onBackToAutoRotate()
         assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
         assertEquals(2, vm.uiState.value.manualStep)
+        assertEquals(QiblaFeedbackBanner.INTERFERENCE_STILL_NEARBY, vm.uiState.value.feedbackBanner)
     }
 
     @Test

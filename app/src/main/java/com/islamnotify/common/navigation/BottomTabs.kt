@@ -38,7 +38,7 @@ import com.islamnotify.common.Screen
 import com.islamnotify.main.presentation.MainFont
 
 /**
- * The bottom navigation bar: Home · Alarms · Calendar · Athkar.
+ * The bottom navigation bar: Home · Alarms · Calendar · Athkar · Qibla.
  *
  * A tab whose feature isn't finished has [readyForRelease] = false: it shows in debug builds only.
  *
@@ -54,7 +54,8 @@ enum class BottomTab(
     HOME(Screen.Main, R.string.tab_home, R.drawable.ic_drawer_mosque, readyForRelease = true),
     ALARMS(Screen.Alarms, R.string.tab_alarms, R.drawable.ic_drawer_clock, readyForRelease = true),
     CALENDAR(Screen.Calendar, R.string.tab_calendar, R.drawable.ic_drawer_calendar, readyForRelease = true),
-    ATHKAR(Screen.Athkar, R.string.tab_athkar, R.drawable.ic_athkar_tab, readyForRelease = true);
+    ATHKAR(Screen.Athkar, R.string.tab_athkar, R.drawable.ic_athkar_tab, readyForRelease = true),
+    QIBLA(Screen.Qibla, R.string.qibla_title, R.drawable.ic_qibla, readyForRelease = true);
 
     @Composable
     fun painter(): Painter = painterResource(iconRes)

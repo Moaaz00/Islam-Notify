@@ -30,5 +30,18 @@ class TiltGuardTest {
         assertFalse(TiltGuard.isTooTilted(Double.NaN, 0.0))
         assertFalse(TiltGuard.isTooTilted(0.0, Double.POSITIVE_INFINITY))
         assertFalse(TiltGuard.isTooTilted(60.0, 0.0, thresholdDeg = Double.NaN))
+        assertFalse(TiltGuard.isTooTilted(Double.NaN, 0.0, wasTilted = true))
+    }
+
+    @Test
+    fun `hysteresis enters above 58 deg, holds in 48 to 58 band, exits below 48 deg`() {
+        assertFalse(TiltGuard.isTooTilted(58.0, 0.0, wasTilted = false))
+        assertTrue(TiltGuard.isTooTilted(58.1, 0.0, wasTilted = false))
+        assertTrue(TiltGuard.isTooTilted(0.0, -58.5, wasTilted = false))
+
+        assertTrue(TiltGuard.isTooTilted(54.0, 0.0, wasTilted = true))
+        assertTrue(TiltGuard.isTooTilted(48.0, 0.0, wasTilted = true))
+        assertFalse(TiltGuard.isTooTilted(47.9, 0.0, wasTilted = true))
+        assertFalse(TiltGuard.isTooTilted(0.0, -47.9, wasTilted = true))
     }
 }

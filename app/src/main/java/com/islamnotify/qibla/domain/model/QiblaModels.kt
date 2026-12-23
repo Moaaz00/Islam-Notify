@@ -118,6 +118,8 @@ data class QiblaModeInputs(
     val isSunUsable: Boolean,
     val isUserManualOverride: Boolean,
     val isPanPinOpen: Boolean,
+    val allowAutoRotateOnCaution: Boolean = false,
+    val forceAutoRotate: Boolean = false,
 )
 
 /**

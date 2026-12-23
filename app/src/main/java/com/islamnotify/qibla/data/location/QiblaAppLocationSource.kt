@@ -6,7 +6,10 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
 import androidx.core.content.ContextCompat
+import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.FusedLocationProviderClient
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 import com.islamnotify.location.domain.LocationRepository
 import com.islamnotify.location.domain.model.LocationMode
 import com.islamnotify.qibla.domain.model.GeoPoint
@@ -22,6 +25,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 data class QiblaAppLocationFix(
     val fix: LocationFix,
     val label: String? = null,
+    val hasFineLocationPermission: Boolean = false,
 )
 
 /**
@@ -53,7 +57,9 @@ class AndroidQiblaAppLocationSource(
 
     @SuppressLint("MissingPermission")
     override suspend fun getLastKnownFixIfPermitted(): QiblaAppLocationFix? {
-        if (!hasLocationPermission()) return null
+        val hasFine = hasFineLocationPermission()
+        val hasCoarse = hasCoarseLocationPermission()
+        if (!hasFine && !hasCoarse) return null
 
         val savedAutomatic = try {
             locationRepository.observeSavedLocation().firstOrNull()
@@ -64,7 +70,7 @@ class AndroidQiblaAppLocationSource(
             null
         }
 
-        val fusedLocation = try {
+        val lastLocation = try {
             withTimeoutOrNull(LAST_KNOWN_TIMEOUT_MS) {
                 fusedClient.lastLocation.await()
             }
@@ -73,6 +79,16 @@ class AndroidQiblaAppLocationSource(
         } catch (_: Throwable) {
             null
         }
+
+        // When Fine location is granted and the cached fix is missing or coarser than 25m,
+        // request a quick high-accuracy fix before falling back to lastLocation.
+        val needsFreshFineFix = hasFine && (
+            lastLocation == null ||
+                !lastLocation.hasAccuracy() ||
+                lastLocation.accuracy > FINE_ACCURACY_THRESHOLD_METERS
+            )
+        val freshLocation = if (needsFreshFineFix) requestFreshHighAccuracyLocation() else null
+        val fusedLocation = chooseBestLocation(lastLocation, freshLocation)
 
         if (fusedLocation != null) {
             val point = GeoPoint(fusedLocation.latitude, fusedLocation.longitude)
@@ -91,6 +107,7 @@ class AndroidQiblaAppLocationSource(
                         timestampMillis = fusedLocation.time.takeIf { it > 0L } ?: System.currentTimeMillis(),
                     ),
                     label = matchedLabel,
+                    hasFineLocationPermission = hasFine,
                 )
             }
         }
@@ -105,6 +122,7 @@ class AndroidQiblaAppLocationSource(
                         timestampMillis = savedAutomatic.updatedAt,
                     ),
                     label = savedAutomatic.name?.trim()?.takeIf { it.isNotEmpty() },
+                    hasFineLocationPermission = hasFine,
                 )
             }
         }
@@ -112,17 +130,47 @@ class AndroidQiblaAppLocationSource(
         return null
     }
 
-    private fun hasLocationPermission(): Boolean {
-        val fineGranted = ContextCompat.checkSelfPermission(
+    @SuppressLint("MissingPermission")
+    private suspend fun requestFreshHighAccuracyLocation(): Location? {
+        val cancellation = CancellationTokenSource()
+        return try {
+            val request = CurrentLocationRequest.Builder()
+                .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
+                .setMaxUpdateAgeMillis(FRESH_MAX_AGE_MS)
+                .setDurationMillis(FRESH_DURATION_MS)
+                .build()
+            withTimeoutOrNull(FRESH_DURATION_MS + 500L) {
+                fusedClient.getCurrentLocation(request, cancellation.token).await()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        } finally {
+            cancellation.cancel()
+        }
+    }
+
+    private fun chooseBestLocation(last: Location?, fresh: Location?): Location? = when {
+        fresh == null -> last
+        last == null -> fresh
+        !fresh.hasAccuracy() -> last
+        !last.hasAccuracy() -> fresh
+        fresh.accuracy <= last.accuracy -> fresh
+        else -> last
+    }
+
+    private fun hasFineLocationPermission(): Boolean =
+        ContextCompat.checkSelfPermission(
             appContext,
             Manifest.permission.ACCESS_FINE_LOCATION,
         ) == PackageManager.PERMISSION_GRANTED
-        val coarseGranted = ContextCompat.checkSelfPermission(
+
+    private fun hasCoarseLocationPermission(): Boolean =
+        ContextCompat.checkSelfPermission(
             appContext,
             Manifest.permission.ACCESS_COARSE_LOCATION,
         ) == PackageManager.PERMISSION_GRANTED
-        return fineGranted || coarseGranted
-    }
 
     private fun isWithinMeters(
         point: GeoPoint,
@@ -141,6 +189,9 @@ class AndroidQiblaAppLocationSource(
 
     private companion object {
         const val LAST_KNOWN_TIMEOUT_MS = 2_000L
+        const val FRESH_DURATION_MS = 3_500L
+        const val FRESH_MAX_AGE_MS = 60_000L
+        const val FINE_ACCURACY_THRESHOLD_METERS = 25f
         const val LABEL_MATCH_RADIUS_METERS = 25_000f
     }
 }

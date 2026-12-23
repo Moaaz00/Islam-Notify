@@ -42,9 +42,7 @@ class FusedDeviceLocationSource @Inject constructor(
     private var currentRequest: Deferred<DeviceFix?>? = null
 
     override fun unavailableCause(): LocationFailureCause? {
-        val hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED
-        if (!hasCoarse) return LocationFailureCause.PERMISSION_DENIED
+        if (!hasFinePermission() && !hasCoarsePermission()) return LocationFailureCause.PERMISSION_DENIED
 
         val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
             ?: return LocationFailureCause.GPS_DISABLED
@@ -72,46 +70,67 @@ class FusedDeviceLocationSource @Inject constructor(
     }
 
     private suspend fun requestCurrent(): DeviceFix? {
-        // Fast path: if the fused provider already holds a fresh fix (within FRESH_LAST_KNOWN_MS),
-        // return it at once instead of waiting seconds for a balanced-power Wi-Fi/cell scan.
-        freshLastKnown()?.let { return it }
+        val hasFine = hasFinePermission()
+        val cachedFresh = freshLastKnown()
+        // Fast path: reuse a fresh last-known fix if we only have approximate permission or if
+        // the cached fix already has fine accuracy (<= 25 m).
+        if (cachedFresh != null && (!hasFine || cachedFresh.isFineEnough())) {
+            return cachedFresh.location.toFix()
+        }
 
         val cancellation = CancellationTokenSource()
         return try {
+            val priority = if (hasFine) {
+                Priority.PRIORITY_HIGH_ACCURACY
+            } else {
+                Priority.PRIORITY_BALANCED_POWER_ACCURACY
+            }
             val request = CurrentLocationRequest.Builder()
-                // Approximate location is all the app requests; balanced accuracy matches coarse
-                // permission without waking GPS.
-                .setPriority(Priority.PRIORITY_BALANCED_POWER_ACCURACY)
+                .setPriority(priority)
                 // A position this recent is good enough for prayer times and comes back at once.
-                .setMaxUpdateAgeMillis(MAX_FIX_AGE_MS)
+                .setMaxUpdateAgeMillis(if (hasFine) MAX_FINE_FIX_AGE_MS else MAX_FIX_AGE_MS)
                 .setDurationMillis(CURRENT_DURATION_MS)
                 .build()
             // The provider ends the request after CURRENT_DURATION_MS; the extra margin only guards
             // against a provider that never answers.
-            withTimeoutOrNull(CURRENT_DURATION_MS + 1_000L) {
+            val fresh = withTimeoutOrNull(CURRENT_DURATION_MS + 1_000L) {
                 fusedClient.getCurrentLocation(request, cancellation.token).await()
-            }?.toFix()
+            }
+            (fresh ?: cachedFresh?.location)?.toFix()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "current failed: ${e.javaClass.simpleName}")
-            null
+            cachedFresh?.location?.toFix()
         } finally {
             cancellation.cancel()
         }
     }
 
-    private suspend fun freshLastKnown(): DeviceFix? = try {
+    private data class FreshLocation(val location: Location) {
+        fun isFineEnough(): Boolean =
+            location.hasAccuracy() && location.accuracy.isFinite() && location.accuracy <= FINE_ACCURACY_THRESHOLD_METERS
+    }
+
+    private suspend fun freshLastKnown(): FreshLocation? = try {
         val loc = withTimeoutOrNull(FRESH_LAST_KNOWN_TIMEOUT_MS) { fusedClient.lastLocation.await() }
             ?: return null
         val ageMs = (SystemClock.elapsedRealtimeNanos() - loc.elapsedRealtimeNanos) / 1_000_000L
-        if (ageMs in 0..FRESH_LAST_KNOWN_MS) loc.toFix() else null
+        if (ageMs in 0..FRESH_LAST_KNOWN_MS) FreshLocation(loc) else null
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         Log.w(TAG, "freshLastKnown failed: ${e.javaClass.simpleName}")
         null
     }
+
+    private fun hasFinePermission(): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+
+    private fun hasCoarsePermission(): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
 
     private fun Location.toFix() = DeviceFix(latitude, longitude)
 
@@ -121,8 +140,10 @@ class FusedDeviceLocationSource @Inject constructor(
         const val FRESH_LAST_KNOWN_MS = 5 * 60_000L
         const val LAST_KNOWN_TIMEOUT_MS = 5_000L
         const val MAX_FIX_AGE_MS = 10 * 60_000L
-        // Keep cold balanced-power scans short so indoors/offline devices fall back to lastKnown()
-        // promptly instead of appearing frozen for 15+ seconds.
+        const val MAX_FINE_FIX_AGE_MS = 60_000L
+        const val FINE_ACCURACY_THRESHOLD_METERS = 25f
+        // Keep cold scans short so indoors/offline devices fall back to lastKnown() promptly
+        // instead of appearing frozen for 15+ seconds.
         const val CURRENT_DURATION_MS = 4_000L
     }
 }
