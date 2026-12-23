@@ -1,0 +1,283 @@
+package com.islamnotify.qibla.domain.sensor
+
+import com.islamnotify.qibla.domain.math.AngleMath
+import com.islamnotify.qibla.domain.model.MagneticHealth
+import kotlin.math.abs
+import kotlin.math.asin
+import kotlin.math.sqrt
+
+/**
+ * Stateful per-session magnetic interference smoke-alarm evaluator (pure Kotlin, zero Android deps).
+ *
+ * Combines up to five checks:
+ * 1. Bias-corrected field magnitude `|B|` vs WMM expectation (±15% clean / ±20% caution / >±20% jammed),
+ *    or fallback sanity range `20..70 µT` when no location expectation is available.
+ * 2. Magnetic dip (inclination) error against expected inclination when gravity is provided.
+ *    Convention: Earth's field points **downward** in the Northern Hemisphere (`+` inclination) and
+ *    **upward** in the Southern Hemisphere (`-` inclination). Android's `TYPE_ACCELEROMETER` /
+ *    `TYPE_GRAVITY` points **upward** `(0, 0, +9.81)` when flat face-up on a table, so
+ *    `sin(inclination) = -dot(B, gravityUnit) / |B|`.
+ * 3. Sliding-window magnitude swing (`max - min`) while rotating to detect soft-iron distortion.
+ * 4. Hard-iron bias jump relative to the session's initial uncalibrated bias estimate.
+ * 5. Optional gyro-vs-magnetometer turn cross-check via [recordTurnComparison].
+ */
+class MagneticInterferenceEvaluator(
+    private val windowSize: Int = DEFAULT_WINDOW_SIZE,
+) {
+    init {
+        require(windowSize >= 2) { "windowSize must be >= 2, was $windowSize" }
+    }
+
+    private val magnitudeWindow = ArrayDeque<Double>(windowSize)
+    private var baselineBias: Triple<Float, Float, Float>? = null
+    private var lastGyroMagMismatchDeg: Double? = null
+
+    /**
+     * Evaluates a single [sample] against optional WMM [expectation] and optional [gravityVector]
+     * (Android accelerometer/gravity convention: `(0, 0, +9.81)` when flat face-up).
+     */
+    fun evaluate(
+        sample: MagneticSample,
+        expectation: MagneticExpectation? = null,
+        gravityVector: FloatArray? = null,
+    ): MagneticHealthReport {
+        val bx: Double
+        val by: Double
+        val bz: Double
+        if (sample.isUncalibrated) {
+            if (!sample.rawX.isFinite() || !sample.rawY.isFinite() || !sample.rawZ.isFinite() ||
+                !sample.biasX.isFinite() || !sample.biasY.isFinite() || !sample.biasZ.isFinite()
+            ) {
+                return unavailableReport(expectation, "Non-finite uncalibrated magnetic sample")
+            }
+            bx = (sample.rawX - sample.biasX).toDouble()
+            by = (sample.rawY - sample.biasY).toDouble()
+            bz = (sample.rawZ - sample.biasZ).toDouble()
+        } else {
+            if (!sample.rawX.isFinite() || !sample.rawY.isFinite() || !sample.rawZ.isFinite()) {
+                return unavailableReport(expectation, "Non-finite magnetic sample")
+            }
+            bx = sample.rawX.toDouble()
+            by = sample.rawY.toDouble()
+            bz = sample.rawZ.toDouble()
+        }
+
+        val magnitude = sqrt(bx * bx + by * by + bz * bz)
+        if (!magnitude.isFinite()) {
+            return unavailableReport(expectation, "Non-finite magnetic field magnitude")
+        }
+
+        var health = MagneticHealth.CLEAN
+        val reasons = mutableListOf<String>()
+
+        fun escalate(candidate: MagneticHealth, reason: String) {
+            reasons.add(reason)
+            if (severityOf(candidate) > severityOf(health)) {
+                health = candidate
+            }
+        }
+
+        // 1. Magnitude vs expectation (or fallback sanity range).
+        val expectedUt = expectation?.expectedMicroTesla
+        if (expectedUt != null && expectedUt.isFinite() && expectedUt > 0.0) {
+            val relativeError = abs(magnitude - expectedUt) / expectedUt
+            when {
+                relativeError > CAUTION_RELATIVE_TOLERANCE ->
+                    escalate(
+                        MagneticHealth.JAMMED,
+                        "Field magnitude ${fmt(magnitude)} µT deviates ${fmt(relativeError * 100.0)}% from expected ${fmt(expectedUt)} µT (>20%)",
+                    )
+                relativeError > CLEAN_RELATIVE_TOLERANCE ->
+                    escalate(
+                        MagneticHealth.CAUTION,
+                        "Field magnitude ${fmt(magnitude)} µT deviates ${fmt(relativeError * 100.0)}% from expected ${fmt(expectedUt)} µT (>15%)",
+                    )
+            }
+        } else if (magnitude < FALLBACK_MIN_MICRO_TESLA || magnitude > FALLBACK_MAX_MICRO_TESLA) {
+            escalate(
+                MagneticHealth.JAMMED,
+                "Field magnitude ${fmt(magnitude)} µT outside sanity range ${FALLBACK_MIN_MICRO_TESLA.toInt()}..${FALLBACK_MAX_MICRO_TESLA.toInt()} µT",
+            )
+        }
+
+        // 2. Dip / inclination error when gravity vector and expectation are available.
+        var inclinationErrorDeg: Double? = null
+        val expectedInclination = expectation?.expectedInclinationDeg
+        if (gravityVector != null &&
+            gravityVector.size >= 3 &&
+            expectedInclination != null &&
+            expectedInclination.isFinite() &&
+            magnitude > MIN_VECTOR_NORM
+        ) {
+            val gx = gravityVector[0].toDouble()
+            val gy = gravityVector[1].toDouble()
+            val gz = gravityVector[2].toDouble()
+            val gMag = sqrt(gx * gx + gy * gy + gz * gz)
+            if (gMag.isFinite() && gMag > MIN_VECTOR_NORM) {
+                // gravityUnit points UP (Android accelerometer/gravity convention).
+                // Earth's field points DOWN in Northern Hemisphere (+inclination), so dot(B, gravityUnit) < 0.
+                val dotBG = bx * (gx / gMag) + by * (gy / gMag) + bz * (gz / gMag)
+                val sinInclination = (-dotBG / magnitude).coerceIn(-1.0, 1.0)
+                val measuredInclinationDeg = Math.toDegrees(asin(sinInclination))
+                val error = abs(measuredInclinationDeg - expectedInclination)
+                inclinationErrorDeg = error
+                when {
+                    error > INCLINATION_JAMMED_ERROR_DEG ->
+                        escalate(
+                            MagneticHealth.JAMMED,
+                            "Inclination ${fmt(measuredInclinationDeg)}° differs by ${fmt(error)}° from expected ${fmt(expectedInclination)}°",
+                        )
+                    error > INCLINATION_CAUTION_ERROR_DEG ->
+                        escalate(
+                            MagneticHealth.CAUTION,
+                            "Inclination ${fmt(measuredInclinationDeg)}° differs by ${fmt(error)}° from expected ${fmt(expectedInclination)}°",
+                        )
+                }
+            }
+        }
+
+        // 3. Soft-iron variance swing across recent magnitude window.
+        if (magnitudeWindow.size >= windowSize) {
+            magnitudeWindow.removeFirst()
+        }
+        magnitudeWindow.addLast(magnitude)
+
+        var fieldVariance: Double? = null
+        if (magnitudeWindow.size >= 2) {
+            var minVal = Double.POSITIVE_INFINITY
+            var maxVal = Double.NEGATIVE_INFINITY
+            for (v in magnitudeWindow) {
+                if (v < minVal) minVal = v
+                if (v > maxVal) maxVal = v
+            }
+            val swing = maxVal - minVal
+            fieldVariance = swing
+            when {
+                swing > VARIANCE_JAMMED_MICRO_TESLA ->
+                    escalate(
+                        MagneticHealth.JAMMED,
+                        "Soft-iron field swing ${fmt(swing)} µT exceeds ${VARIANCE_JAMMED_MICRO_TESLA.toInt()} µT",
+                    )
+                swing > VARIANCE_CAUTION_MICRO_TESLA ->
+                    escalate(
+                        MagneticHealth.CAUTION,
+                        "Soft-iron field swing ${fmt(swing)} µT exceeds ${VARIANCE_CAUTION_MICRO_TESLA.toInt()} µT",
+                    )
+            }
+        }
+
+        // 4. Hard-iron bias jump for uncalibrated samples.
+        if (sample.isUncalibrated) {
+            val baseline = baselineBias
+            if (baseline == null) {
+                baselineBias = Triple(sample.biasX, sample.biasY, sample.biasZ)
+            } else {
+                val dbx = (sample.biasX - baseline.first).toDouble()
+                val dby = (sample.biasY - baseline.second).toDouble()
+                val dbz = (sample.biasZ - baseline.third).toDouble()
+                val biasDelta = sqrt(dbx * dbx + dby * dby + dbz * dbz)
+                when {
+                    biasDelta > BIAS_JUMP_JAMMED_MICRO_TESLA ->
+                        escalate(
+                            MagneticHealth.JAMMED,
+                            "Hard-iron bias jumped ${fmt(biasDelta)} µT (>${BIAS_JUMP_JAMMED_MICRO_TESLA.toInt()} µT)",
+                        )
+                    biasDelta > BIAS_JUMP_CAUTION_MICRO_TESLA ->
+                        escalate(
+                            MagneticHealth.CAUTION,
+                            "Hard-iron bias jumped ${fmt(biasDelta)} µT (>${BIAS_JUMP_CAUTION_MICRO_TESLA.toInt()} µT)",
+                        )
+                }
+            }
+        }
+
+        // 5. Gyro-vs-magnetometer cross-check from latest significant turn.
+        val mismatch = lastGyroMagMismatchDeg
+        if (mismatch != null) {
+            when {
+                mismatch >= GYRO_MAG_JAMMED_MISMATCH_DEG ->
+                    escalate(
+                        MagneticHealth.JAMMED,
+                        "Gyro vs magnetometer turn mismatch ${fmt(mismatch)}° (>=${GYRO_MAG_JAMMED_MISMATCH_DEG.toInt()}°)",
+                    )
+                mismatch >= GYRO_MAG_CAUTION_MISMATCH_DEG ->
+                    escalate(
+                        MagneticHealth.CAUTION,
+                        "Gyro vs magnetometer turn mismatch ${fmt(mismatch)}° (>=${GYRO_MAG_CAUTION_MISMATCH_DEG.toInt()}°)",
+                    )
+            }
+        }
+
+        return MagneticHealthReport(
+            health = health,
+            measuredMicroTesla = magnitude,
+            expectedMicroTesla = expectedUt?.takeIf { it.isFinite() && it > 0.0 },
+            inclinationErrorDeg = inclinationErrorDeg,
+            fieldVarianceMicroTesla = fieldVariance,
+            gyroMagMismatchDeg = mismatch,
+            reasons = reasons,
+        )
+    }
+
+    /**
+     * Records a gyro vs magnetometer turn comparison over the same interval.
+     *
+     * Turns smaller than [GYRO_MIN_TURN_DEG] are ignored to avoid sensor-noise false alarms.
+     * Larger turns update the active mismatch used in subsequent [evaluate] calls.
+     */
+    fun recordTurnComparison(
+        gyroDeltaDeg: Double,
+        magDeltaDeg: Double,
+    ) {
+        if (!gyroDeltaDeg.isFinite() || !magDeltaDeg.isFinite()) return
+        if (abs(gyroDeltaDeg) < GYRO_MIN_TURN_DEG) return
+        lastGyroMagMismatchDeg = abs(AngleMath.shortestAngleDelta(gyroDeltaDeg, magDeltaDeg))
+    }
+
+    /** Clears sliding-window history, bias baseline, and gyro-vs-mag mismatch state. */
+    fun reset() {
+        magnitudeWindow.clear()
+        baselineBias = null
+        lastGyroMagMismatchDeg = null
+    }
+
+    private fun unavailableReport(
+        expectation: MagneticExpectation?,
+        reason: String,
+    ): MagneticHealthReport = MagneticHealthReport(
+        health = MagneticHealth.UNAVAILABLE,
+        measuredMicroTesla = null,
+        expectedMicroTesla = expectation?.expectedMicroTesla?.takeIf { it.isFinite() && it > 0.0 },
+        inclinationErrorDeg = null,
+        fieldVarianceMicroTesla = null,
+        gyroMagMismatchDeg = lastGyroMagMismatchDeg,
+        reasons = listOf(reason),
+    )
+
+    private fun severityOf(health: MagneticHealth): Int = when (health) {
+        MagneticHealth.CLEAN -> 0
+        MagneticHealth.CAUTION -> 1
+        MagneticHealth.JAMMED -> 2
+        MagneticHealth.UNAVAILABLE -> 3
+    }
+
+    private fun fmt(value: Double): String = "%.1f".format(java.util.Locale.US, value)
+
+    companion object {
+        const val DEFAULT_WINDOW_SIZE = 20
+        const val CLEAN_RELATIVE_TOLERANCE = 0.15
+        const val CAUTION_RELATIVE_TOLERANCE = 0.20
+        const val FALLBACK_MIN_MICRO_TESLA = 20.0
+        const val FALLBACK_MAX_MICRO_TESLA = 70.0
+        const val INCLINATION_CAUTION_ERROR_DEG = 15.0
+        const val INCLINATION_JAMMED_ERROR_DEG = 25.0
+        const val VARIANCE_CAUTION_MICRO_TESLA = 5.0
+        const val VARIANCE_JAMMED_MICRO_TESLA = 10.0
+        const val BIAS_JUMP_CAUTION_MICRO_TESLA = 15.0
+        const val BIAS_JUMP_JAMMED_MICRO_TESLA = 30.0
+        const val GYRO_MIN_TURN_DEG = 15.0
+        const val GYRO_MAG_CAUTION_MISMATCH_DEG = 20.0
+        const val GYRO_MAG_JAMMED_MISMATCH_DEG = 35.0
+        private const val MIN_VECTOR_NORM = 1e-3
+    }
+}
