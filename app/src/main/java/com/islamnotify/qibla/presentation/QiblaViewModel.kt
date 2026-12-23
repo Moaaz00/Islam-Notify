@@ -10,12 +10,14 @@ import com.islamnotify.qibla.data.map.QiblaMapConfig
 import com.islamnotify.qibla.domain.QiblaModeResolver
 import com.islamnotify.qibla.domain.math.AngleMath
 import com.islamnotify.qibla.domain.math.QiblaCalculator
+import com.islamnotify.qibla.domain.math.SolarCalculator
 import com.islamnotify.qibla.domain.model.GeoPoint
 import com.islamnotify.qibla.domain.model.LocationFix
 import com.islamnotify.qibla.domain.model.MagneticHealth
 import com.islamnotify.qibla.domain.model.QiblaBearingResult
 import com.islamnotify.qibla.domain.model.QiblaMode
 import com.islamnotify.qibla.domain.model.QiblaModeInputs
+import com.islamnotify.qibla.domain.model.ShadowGuidance
 import com.islamnotify.qibla.domain.sensor.GyroTurnTracker
 import com.islamnotify.qibla.domain.sensor.HeadingReading
 import com.islamnotify.qibla.domain.sensor.MagneticHealthReport
@@ -51,6 +53,7 @@ class QiblaViewModel internal constructor(
     private val locationRepository: QiblaLocationRepository,
     private val searchRepository: QiblaLocationSearchRepository,
     overrideScope: CoroutineScope?,
+    private val clockMillis: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
     @Inject
@@ -58,18 +61,23 @@ class QiblaViewModel internal constructor(
         sensorSource: QiblaSensorSource,
         locationRepository: QiblaLocationRepository,
         searchRepository: QiblaLocationSearchRepository,
-    ) : this(sensorSource, locationRepository, searchRepository, overrideScope = null)
+    ) : this(
+        sensorSource = sensorSource,
+        locationRepository = locationRepository,
+        searchRepository = searchRepository,
+        overrideScope = null,
+        clockMillis = System::currentTimeMillis,
+    )
 
     private val workScope: CoroutineScope = overrideScope ?: viewModelScope
     private val gyroTurnTracker = GyroTurnTracker()
 
     private var isUserManualOverride: Boolean = false
+    private var isUserCompassOverride: Boolean = false
     private var hasReceivedAutoHeading: Boolean = false
     private var hasReceivedGyroHeading: Boolean = false
     private var lastGameRotationAzimuthDeg: Double? = null
     private var needsGyroAnchor: Boolean = false
-    private var hasMapTilesOrInternet: Boolean = true
-    private var isSunUsable: Boolean = false
     private var hasUserLocationMutation: Boolean = false
 
     // Saved snapshot so Cancel in Pan/Pin restores prior mode cleanly without side effects.
@@ -121,6 +129,7 @@ class QiblaViewModel internal constructor(
 
         sensorSource.updateLocation(point)
         val bearing = QiblaCalculator.calculate(point)
+        val shadow = computeShadowGuidanceFor(point, clockMillis())
         _uiState.update { current ->
             if (hasUserLocationMutation) return@update current
             if (!persisted.state.isLocationManuallyPinned && current.hasSelectedLocation) {
@@ -134,6 +143,7 @@ class QiblaViewModel internal constructor(
                 locationState = mergedLocation,
                 locationLabel = persisted.label,
                 bearingResult = bearing,
+                shadowGuidance = shadow,
             )
             val nextMode = if (current.isPanPinOpen) QiblaMode.PAN_PIN else resolveModeFor(updated)
             applyAlignmentHysteresis(
@@ -166,21 +176,21 @@ class QiblaViewModel internal constructor(
         hasUserLocationMutation = true
         sensorSource.updateLocation(point)
         val bearing = QiblaCalculator.calculate(point)
+        val shadow = computeShadowGuidanceFor(point, clockMillis())
         _uiState.update { current ->
             val updatedLocation = if (isManuallyPinned) {
                 current.locationState.withManualPin(point)
             } else {
                 current.locationState.withGpsUpdate(LocationFix(point))
             }
-            val nextMode = if (current.isPanPinOpen) QiblaMode.PAN_PIN else resolveModeFor(
-                current.copy(locationState = updatedLocation),
-            )
-            val next = current.copy(
-                mode = nextMode,
+            val candidate = current.copy(
                 locationState = updatedLocation,
                 locationLabel = label ?: current.locationLabel,
                 bearingResult = bearing,
+                shadowGuidance = shadow,
             )
+            val nextMode = if (current.isPanPinOpen) QiblaMode.PAN_PIN else resolveModeFor(candidate)
+            val next = candidate.copy(mode = nextMode)
             applyAlignmentHysteresis(next, previousAligned = false, emitHaptic = false)
         }
     }
@@ -196,6 +206,7 @@ class QiblaViewModel internal constructor(
             sensorSource.updateLocation(fix.point)
         }
         val newBearing = if (!wasPinned) QiblaCalculator.calculate(fix.point) else null
+        val newShadow = if (!wasPinned) computeShadowGuidanceFor(fix.point, clockMillis()) else null
 
         _uiState.update { current ->
             val updatedLocation = current.locationState.withGpsUpdate(fix)
@@ -203,15 +214,15 @@ class QiblaViewModel internal constructor(
                 return@update current.copy(locationState = updatedLocation)
             }
             val nextBearing = newBearing ?: QiblaCalculator.calculate(fix.point)
-            val nextMode = if (current.isPanPinOpen) QiblaMode.PAN_PIN else resolveModeFor(
-                current.copy(locationState = updatedLocation),
-            )
-            val next = current.copy(
-                mode = nextMode,
+            val nextShadow = newShadow ?: computeShadowGuidanceFor(fix.point, clockMillis())
+            val candidate = current.copy(
                 locationState = updatedLocation,
                 locationLabel = label ?: current.locationLabel,
                 bearingResult = nextBearing,
+                shadowGuidance = nextShadow,
             )
+            val nextMode = if (current.isPanPinOpen) QiblaMode.PAN_PIN else resolveModeFor(candidate)
+            val next = candidate.copy(mode = nextMode)
             applyAlignmentHysteresis(next, previousAligned = false, emitHaptic = false)
         }
     }
@@ -286,9 +297,11 @@ class QiblaViewModel internal constructor(
                 isManualGuideActive = prevGuide,
             )
             val restoredMode = when {
-                prevMode == QiblaMode.MANUAL_MAP -> QiblaMode.MANUAL_MAP
-                prevMode == QiblaMode.AUTO_ROTATE_MAP && base.hasMagnetometer && base.magneticHealth == MagneticHealth.CLEAN ->
-                    QiblaMode.AUTO_ROTATE_MAP
+                base.hasMapTilesOrInternet && prevMode == QiblaMode.MANUAL_MAP -> QiblaMode.MANUAL_MAP
+                base.hasMapTilesOrInternet &&
+                    prevMode == QiblaMode.AUTO_ROTATE_MAP &&
+                    base.hasMagnetometer &&
+                    base.magneticHealth == MagneticHealth.CLEAN -> QiblaMode.AUTO_ROTATE_MAP
                 else -> resolveModeFor(base)
             }
             applyAlignmentHysteresis(
@@ -444,6 +457,7 @@ class QiblaViewModel internal constructor(
 
         sensorSource.updateLocation(target)
         val bearing = QiblaCalculator.calculate(target)
+        val shadow = computeShadowGuidanceFor(target, clockMillis())
 
         _uiState.update { state ->
             val updatedLocation = state.locationState.withManualPin(target)
@@ -451,6 +465,7 @@ class QiblaViewModel internal constructor(
                 locationState = updatedLocation,
                 locationLabel = resolvedLabel,
                 bearingResult = bearing,
+                shadowGuidance = shadow,
                 isPanPinOpen = false,
                 pendingPinLocation = null,
                 pendingPinLabel = null,
@@ -465,7 +480,8 @@ class QiblaViewModel internal constructor(
                 isManualGuideActive = prevGuide,
             )
             val nextMode = when {
-                prevMode == QiblaMode.MANUAL_MAP && isUserManualOverride -> QiblaMode.MANUAL_MAP
+                base.hasMapTilesOrInternet && prevMode == QiblaMode.MANUAL_MAP && isUserManualOverride ->
+                    QiblaMode.MANUAL_MAP
                 else -> resolveModeFor(base)
             }
             applyAlignmentHysteresis(
@@ -493,12 +509,14 @@ class QiblaViewModel internal constructor(
         val recentered = current.locationState.recenterOnGps()
         sensorSource.updateLocation(gpsFix.point)
         val bearing = QiblaCalculator.calculate(gpsFix.point)
+        val shadow = computeShadowGuidanceFor(gpsFix.point, clockMillis())
 
         _uiState.update { state ->
             val updated = state.copy(
                 locationState = recentered,
                 locationLabel = null,
                 bearingResult = bearing,
+                shadowGuidance = shadow,
                 pendingPinLocation = if (state.isPanPinOpen) gpsFix.point else state.pendingPinLocation,
                 pendingPinLabel = if (state.isPanPinOpen) null else state.pendingPinLabel,
                 panPinZoom = if (state.isPanPinOpen) QiblaMapConfig.DEFAULT_ZOOM else state.panPinZoom,
@@ -515,6 +533,80 @@ class QiblaViewModel internal constructor(
         workScope.launch {
             locationRepository.clearManualPin()
         }
+    }
+
+    // ------------------------------------------------------------------ Stage 6: Offline fallbacks
+
+    /**
+     * Updates whether map tiles or internet connectivity are available.
+     *
+     * Stage 7 wires Android `ConnectivityManager` into this entry point. When offline (`false`),
+     * [QiblaModeResolver] selects [QiblaMode.SHADOW_MATCH] if sunlight is usable, otherwise
+     * [QiblaMode.HONEST_COMPASS].
+     */
+    fun setHasMapTilesOrInternet(available: Boolean) {
+        if (available) {
+            isUserCompassOverride = false
+        }
+        val now = clockMillis()
+        _uiState.update { current ->
+            val shadow = computeShadowGuidanceFor(current.locationState.selectedLocation, now)
+            val updated = current.copy(
+                hasMapTilesOrInternet = available,
+                shadowGuidance = shadow,
+            )
+            if (updated.isPanPinOpen) return@update updated
+            val nextMode = resolveModeFor(updated)
+            if (nextMode != current.mode) {
+                gyroTurnTracker.reset()
+                needsGyroAnchor = false
+                hasReceivedGyroHeading = false
+            }
+            val next = updated.copy(
+                mode = nextMode,
+                manualStep = if (nextMode == QiblaMode.MANUAL_MAP) updated.manualStep else 1,
+                isManualGuideActive = if (nextMode == QiblaMode.MANUAL_MAP) updated.isManualGuideActive else false,
+            )
+            applyAlignmentHysteresis(next, previousAligned = false, emitHaptic = false)
+        }
+    }
+
+    /**
+     * Recomputes [QiblaUiState.shadowGuidance] for the current selected location at [utcMillis].
+     * Never produces a usable shadow when coordinates are missing.
+     */
+    fun refreshShadowGuidance(utcMillis: Long = clockMillis()) {
+        _uiState.update { current ->
+            val shadow = computeShadowGuidanceFor(current.locationState.selectedLocation, utcMillis)
+            val updated = current.copy(shadowGuidance = shadow)
+            if (updated.isPanPinOpen) return@update updated
+            val nextMode = resolveModeFor(updated)
+            val next = updated.copy(mode = nextMode)
+            applyAlignmentHysteresis(
+                state = next,
+                previousAligned = if (nextMode == current.mode) current.isAligned else false,
+                emitHaptic = false,
+            )
+        }
+    }
+
+    /** Lets the user switch voluntarily from [QiblaMode.SHADOW_MATCH] to [QiblaMode.HONEST_COMPASS] (e.g., indoors/shade). */
+    fun useHonestCompassOffline() {
+        val current = _uiState.value
+        if (current.hasMapTilesOrInternet || current.isPanPinOpen) return
+        isUserCompassOverride = true
+        _uiState.update { state ->
+            val next = state.copy(mode = QiblaMode.HONEST_COMPASS)
+            applyAlignmentHysteresis(next, previousAligned = false, emitHaptic = false)
+        }
+    }
+
+    /** Clears voluntary compass override and returns to [QiblaMode.SHADOW_MATCH] when sunlight is usable. */
+    fun useShadowMatchOffline() {
+        val current = _uiState.value
+        if (current.hasMapTilesOrInternet || current.isPanPinOpen) return
+        isUserCompassOverride = false
+        refreshShadowGuidance(clockMillis())
     }
 
     // ------------------------------------------------------------------ Stage 4: Manual align
@@ -634,6 +726,7 @@ class QiblaViewModel internal constructor(
     /** Exits manual override and lets [QiblaModeResolver] select the best available mode. */
     fun onBackToAutoRotate() {
         isUserManualOverride = false
+        isUserCompassOverride = false
         gyroTurnTracker.reset()
         needsGyroAnchor = false
         hasReceivedGyroHeading = false
@@ -679,12 +772,19 @@ class QiblaViewModel internal constructor(
         val normalized = AngleMath.normalizeDegrees(reading.trueNorthHeadingDeg)
 
         _uiState.update { current ->
-            val withTilt = current.copy(isTooTilted = reading.isTooTilted)
-            if (current.mode != QiblaMode.AUTO_ROTATE_MAP) {
+            val withMeta = current.copy(
+                isTooTilted = reading.isTooTilted,
+                conservativeErrorDeg = reading.conservativeErrorDeg,
+            )
+            val isLiveHeadingMode = current.mode == QiblaMode.AUTO_ROTATE_MAP ||
+                (current.mode == QiblaMode.HONEST_COMPASS &&
+                    current.hasMagnetometer &&
+                    current.magneticHealth != MagneticHealth.UNAVAILABLE)
+            if (!isLiveHeadingMode) {
                 return@update if (reading.isTooTilted && current.isAligned) {
-                    withTilt.copy(isAligned = false)
+                    withMeta.copy(isAligned = false)
                 } else {
-                    withTilt
+                    withMeta
                 }
             }
 
@@ -699,14 +799,14 @@ class QiblaViewModel internal constructor(
                 )
             }
 
-            val next = withTilt.copy(headingDeg = smoothedHeading)
+            val next = withMeta.copy(headingDeg = smoothedHeading)
             applyAlignmentHysteresis(next, previousAligned = current.isAligned)
         }
     }
 
     /**
-     * Ingests a magnetometer health report and drops gracefully to **Align manually** if the
-     * magnetic field is jammed or unavailable.
+     * Ingests a magnetometer health report and drops gracefully to **Align manually** (online)
+     * or keeps **Honest Compass** honest (offline) if the magnetic field is degraded/unavailable.
      */
     internal fun onMagneticHealthReport(report: MagneticHealthReport) {
         _uiState.update { current ->
@@ -714,6 +814,11 @@ class QiblaViewModel internal constructor(
             val updated = current.copy(
                 magneticHealth = report.health,
                 hasMagnetometer = hasMag,
+                conservativeErrorDeg = if (report.health == MagneticHealth.UNAVAILABLE) {
+                    null
+                } else {
+                    current.conservativeErrorDeg
+                },
             )
             if (current.isPanPinOpen) {
                 return@update updated
@@ -742,7 +847,11 @@ class QiblaViewModel internal constructor(
                 )
                 applyAlignmentHysteresis(next, previousAligned = false, emitHaptic = false)
             } else {
-                updated.copy(mode = resolvedMode)
+                applyAlignmentHysteresis(
+                    state = updated.copy(mode = resolvedMode),
+                    previousAligned = if (resolvedMode == current.mode) current.isAligned else false,
+                    emitHaptic = false,
+                )
             }
         }
     }
@@ -786,18 +895,28 @@ class QiblaViewModel internal constructor(
         }
     }
 
-    private fun resolveModeFor(state: QiblaUiState): QiblaMode = QiblaModeResolver.resolveMode(
-        QiblaModeInputs(
-            hasMagnetometer = state.hasMagnetometer,
-            magneticHealth = state.magneticHealth,
-            hasMapTilesOrInternet = hasMapTilesOrInternet,
-            hasLocationForMap = true,
-            isLocationManuallyPinned = state.locationState.isLocationManuallyPinned,
-            isSunUsable = isSunUsable,
-            isUserManualOverride = isUserManualOverride,
-            isPanPinOpen = state.isPanPinOpen,
-        ),
-    )
+    private fun computeShadowGuidanceFor(point: GeoPoint?, utcMillis: Long): ShadowGuidance? {
+        val validPoint = point?.takeIf { it.isValid() } ?: return null
+        return SolarCalculator.computeShadowGuidance(validPoint, utcMillis)
+    }
+
+    private fun resolveModeFor(state: QiblaUiState): QiblaMode {
+        val effectiveSunUsable = state.hasSelectedLocation &&
+            state.isSunUsable &&
+            !isUserCompassOverride
+        return QiblaModeResolver.resolveMode(
+            QiblaModeInputs(
+                hasMagnetometer = state.hasMagnetometer,
+                magneticHealth = state.magneticHealth,
+                hasMapTilesOrInternet = state.hasMapTilesOrInternet,
+                hasLocationForMap = true,
+                isLocationManuallyPinned = state.locationState.isLocationManuallyPinned,
+                isSunUsable = effectiveSunUsable,
+                isUserManualOverride = isUserManualOverride,
+                isPanPinOpen = state.isPanPinOpen,
+            ),
+        )
+    }
 
     private fun applyAlignmentHysteresis(
         state: QiblaUiState,
@@ -807,7 +926,9 @@ class QiblaViewModel internal constructor(
         val isGuidanceActive = when (state.mode) {
             QiblaMode.AUTO_ROTATE_MAP -> true
             QiblaMode.MANUAL_MAP -> state.manualStep == 2 && state.isManualGuideActive
-            else -> false
+            QiblaMode.HONEST_COMPASS ->
+                state.hasMagnetometer && state.magneticHealth == MagneticHealth.CLEAN
+            QiblaMode.SHADOW_MATCH, QiblaMode.PAN_PIN -> false
         }
         val bearingDeg = (state.bearingResult as? QiblaBearingResult.Bearing)?.degreesFromTrueNorth
 

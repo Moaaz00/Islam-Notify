@@ -107,4 +107,46 @@
     <string name="qibla_pin_cd">Selected location pin</string>
     <string name="qibla_north_badge_cd">North is up</string>
     <string name="qibla_jump_to_gps_cd">Center map on GPS dot</string>
+
+    <!-- Stage 6: Shadow Match (Offline Daytime Backup) -->
+    <string name="qibla_shadow_pill">Shadow match</string>
+    <string name="qibla_shadow_title">Stand a pen on the dot and turn your phone until its shadow matches the gray line</string>
+    <string name="qibla_shadow_too_high_pill">Sun too high</string>
+    <string name="qibla_shadow_too_high_note">Sun is too high right now — shadows are too short to match.</string>
+    <string name="qibla_shadow_no_sun_note">No sunlight right now — using compass backup.</string>
+    <string name="qibla_shadow_cd">Shadow matching Qibla dial</string>
+    <string name="qibla_use_compass">Use compass</string>
+    <string name="qibla_use_sunlight">Use sunlight</string>
+    <string name="qibla_shadow_clock_tip">Make sure your clock is accurate — every 4 minutes of drift shifts the shadow by about 1°.</string>
+
+    <!-- Stage 6: Honest Compass (Offline Night / Uncached Backup) -->
+    <string name="qibla_compass_offline_cd">Offline Qibla compass with confidence cone</string>
+    <string name="qibla_compass_caution_pill">Low confidence</string>
+    <string name="qibla_compass_jammed_pill">Near metal or magnets</string>
+    <string name="qibla_compass_unavailable_pill">No compass sensor</string>
+    <string name="qibla_compass_interference_guidance">Remove magnetic case or step 2 paces away from walls/metal</string>
+    <string name="qibla_compass_unavailable_notice">This phone has no compass sensor — use map alignment or sunlight.</string>
+    <string name="qibla_compass_clean_meta">Narrow green cone means steady reading</string>
+    <string name="qibla_compass_clean_meta_city">%1$s · %2$d° True North · Steady reading</string>
+    <string name="qibla_compass_caution_meta">Wide amber cone means uncertain reading</string>
+    <string name="qibla_compass_caution_meta_city">%1$s · %2$d° True North · Wide cone, uncertain</string>
+    <string name="qibla_compass_jammed_meta">Very wide cone — wait before praying</string>
+    <string name="qibla_compass_jammed_meta_city">%1$s · %2$d° True North · Reading disturbed</string>
+
+    <!-- Stage 6: Fallback Tutorials -->
+    <string name="qibla_tut_shadow_title">Shadow Match</string>
+    <string name="qibla_tut_shadow_s1_title">Lay your phone flat in the sun</string>
+    <string name="qibla_tut_shadow_s1_body">Find an open sunny spot and keep the screen facing straight up.</string>
+    <string name="qibla_tut_shadow_s2_title">Stand a pen on the center dot</string>
+    <string name="qibla_tut_shadow_s2_body">Hold a pen, stick, or your finger straight up so it casts a clear shadow.</string>
+    <string name="qibla_tut_shadow_s3_title">Match the shadow to the gray line</string>
+    <string name="qibla_tut_shadow_s3_body">Spin the flat phone until the real shadow sits on the gray line, then face the green arrow.</string>
+
+    <string name="qibla_tut_compass_title">Honest Compass</string>
+    <string name="qibla_tut_compass_s1_title">Remove magnetic cases</string>
+    <string name="qibla_tut_compass_s1_body">Magnetic flaps, rings, and wallets pull the needle off course.</string>
+    <string name="qibla_tut_compass_s2_title">Step away from metal</string>
+    <string name="qibla_tut_compass_s2_body">Move 2 paces away from laptops, speakers, furniture, or concrete walls.</string>
+    <string name="qibla_tut_compass_s3_title">Trust a narrow green cone</string>
+    <string name="qibla_tut_compass_s3_body">Only follow the arrow confidently when the shaded cone is narrow and green.</string>
 </resources>

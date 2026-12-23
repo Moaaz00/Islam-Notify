@@ -278,9 +278,10 @@ fun QiblaArrowOverlay(
     lensSize: Dp,
     isAligned: Boolean,
     modifier: Modifier = Modifier,
+    accentColor: Color? = null,
 ) {
     val palette = rememberQiblaPalette()
-    val arrowColor = if (isAligned) palette.goodGlow else palette.good
+    val arrowColor = accentColor ?: if (isAligned) palette.goodGlow else palette.good
     val medallionSize = (lensSize * 0.165f).coerceIn(34.dp, 46.dp)
     val shaftTopOffset = (lensSize * 0.055f).coerceIn(10.dp, 16.dp)
 

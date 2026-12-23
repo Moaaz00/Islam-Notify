@@ -9,9 +9,10 @@ import com.islamnotify.qibla.domain.model.MagneticHealth
 import com.islamnotify.qibla.domain.model.QiblaBearingResult
 import com.islamnotify.qibla.domain.model.QiblaLocationState
 import com.islamnotify.qibla.domain.model.QiblaMode
+import com.islamnotify.qibla.domain.model.ShadowGuidance
 
 /**
- * Immutable UI state for the unified Qibla screen shell (Stages 4–5).
+ * Immutable UI state for the unified Qibla screen shell (Stages 4–6).
  */
 data class QiblaUiState(
     val mode: QiblaMode = QiblaMode.AUTO_ROTATE_MAP,
@@ -19,6 +20,7 @@ data class QiblaUiState(
     val locationLabel: String? = null,
     val bearingResult: QiblaBearingResult? = null,
     val headingDeg: Double = 0.0,
+    val conservativeErrorDeg: Double? = null,
     val isAligned: Boolean = false,
     val isTooTilted: Boolean = false,
     val magneticHealth: MagneticHealth = MagneticHealth.CLEAN,
@@ -41,30 +43,77 @@ data class QiblaUiState(
     val isSearching: Boolean = false,
     val hasSearched: Boolean = false,
     val isSearchOfflineFallback: Boolean = false,
+    // Stage 6: Offline fallbacks (Shadow Match + Honest Compass)
+    val shadowGuidance: ShadowGuidance? = null,
+    val hasMapTilesOrInternet: Boolean = true,
 ) {
     /** True North Qibla bearing in `[0.0, 360.0)` when a valid directional bearing exists. */
     val qiblaBearingDeg: Double?
         get() = (bearingResult as? QiblaBearingResult.Bearing)?.degreesFromTrueNorth
 
+    /** `true` when sunlight produces a usable cast shadow (`0° < elevation <= 80°`). */
+    val isSunUsable: Boolean
+        get() = shadowGuidance is ShadowGuidance.Usable
+
+    /** `true` when the sun is nearly overhead (`elevation > 80°`), making shadows too short. */
+    val isSunTooHigh: Boolean
+        get() = shadowGuidance is ShadowGuidance.SunTooHighOverhead
+
+    /**
+     * Angle (relative to screen top = Qibla `0°`) where the gray shadow guide line sits in
+     * [QiblaMode.SHADOW_MATCH]. `null` when sun is not usable or bearing is unavailable.
+     */
+    val shadowGuideAngleDeg: Double?
+        get() {
+            val bearing = qiblaBearingDeg ?: return null
+            val usable = shadowGuidance as? ShadowGuidance.Usable ?: return null
+            return QiblaFallbackMath.shadowGuideAngleDeg(bearing, usable.shadowAzimuthDegrees)
+        }
+
+    /**
+     * Angle (relative to screen top = Qibla `0°`) where the sun indicator sits in
+     * [QiblaMode.SHADOW_MATCH] (strictly opposite the shadow line).
+     */
+    val sunIconAngleDeg: Double?
+        get() {
+            val bearing = qiblaBearingDeg ?: return null
+            val usable = shadowGuidance as? ShadowGuidance.Usable ?: return null
+            return QiblaFallbackMath.sunIconAngleDeg(bearing, usable.sunAzimuthDegrees)
+        }
+
+    /** Translucent confidence cone half-angle in degrees for [QiblaMode.HONEST_COMPASS]. */
+    val confidenceConeHalfAngleDeg: Float
+        get() = QiblaFallbackMath.computeConfidenceConeHalfAngleDeg(
+            health = if (hasMagnetometer) magneticHealth else MagneticHealth.UNAVAILABLE,
+            conservativeErrorDeg = conservativeErrorDeg,
+        )
+
     /**
      * Heading currently displayed by the map camera and True North cardinal ring.
      *
-     * Strictly uses `0°` (North-up) in Pan/Pin mode and [manualMapAngleDeg] during manual
-     * alignment or locked Step 2 so sensor ticks never move the map behind the user's back.
+     * Strictly uses `0°` (North-up) in Pan/Pin mode, [manualMapAngleDeg] during manual alignment
+     * or locked Step 2, and [qiblaBearingDeg] in Shadow Match (so Qibla arrow points straight up).
      */
     val activeHeadingDeg: Double
         get() = when {
             mode == QiblaMode.PAN_PIN -> 0.0
             mode == QiblaMode.MANUAL_MAP && !isManualGuideActive -> manualMapAngleDeg
+            mode == QiblaMode.SHADOW_MATCH -> qiblaBearingDeg ?: 0.0
+            mode == QiblaMode.HONEST_COMPASS && !hasMagnetometer -> 0.0
             else -> headingDeg
         }
 
     /**
      * Signed shortest angle from [activeHeadingDeg] to Qibla in `(-180.0, 180.0]`.
      * Positive means turn right (clockwise); negative means turn left (counter-clockwise).
+     * Returns `null` in Honest Compass when the device lacks a magnetometer.
      */
     val relativeArrowDeg: Double?
-        get() = qiblaBearingDeg?.let { AngleMath.shortestAngleDelta(activeHeadingDeg, it) }
+        get() = when {
+            mode == QiblaMode.HONEST_COMPASS &&
+                (!hasMagnetometer || magneticHealth == MagneticHealth.UNAVAILABLE) -> null
+            else -> qiblaBearingDeg?.let { AngleMath.shortestAngleDelta(activeHeadingDeg, it) }
+        }
 
     /** `true` when the user has a valid selected location for rendering the map lens. */
     val hasSelectedLocation: Boolean

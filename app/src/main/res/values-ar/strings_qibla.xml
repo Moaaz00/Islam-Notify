@@ -107,4 +107,46 @@
     <string name="qibla_pin_cd">دبوس الموقع المحدد</string>
     <string name="qibla_north_badge_cd">الشمال للأعلى</string>
     <string name="qibla_jump_to_gps_cd">توسيط الخريطة على نقطة GPS</string>
+
+    <!-- Stage 6: Shadow Match (Offline Daytime Backup) -->
+    <string name="qibla_shadow_pill">مطابقة الظل</string>
+    <string name="qibla_shadow_title">ثبّت قلماً فوق النقطة وأدر الهاتف حتى يطابق ظله الخط الرمادي</string>
+    <string name="qibla_shadow_too_high_pill">الشمس عمودية تقريباً</string>
+    <string name="qibla_shadow_too_high_note">الشمس مرتفعة جداً الآن — الظلال قصيرة ولا يمكن مطابقتها بدقة.</string>
+    <string name="qibla_shadow_no_sun_note">لا توجد شمس الآن — يتم استخدام البوصلة الاحتياطية.</string>
+    <string name="qibla_shadow_cd">قرص مطابقة ظل الشمس لاتجاه القبلة</string>
+    <string name="qibla_use_compass">استخدم البوصلة</string>
+    <string name="qibla_use_sunlight">استخدم الشمس</string>
+    <string name="qibla_shadow_clock_tip">تأكد من دقة ساعة هاتفك — كل 4 دقائق فرق تغيّر اتجاه الظل بنحو 1°.</string>
+
+    <!-- Stage 6: Honest Compass (Offline Night / Uncached Backup) -->
+    <string name="qibla_compass_offline_cd">بوصلة القبلة مع نطاق الثقة</string>
+    <string name="qibla_compass_caution_pill">ثقة منخفضة</string>
+    <string name="qibla_compass_jammed_pill">تشويش قريب من معادن</string>
+    <string name="qibla_compass_unavailable_pill">لا يوجد مستشعر بوصلة</string>
+    <string name="qibla_compass_interference_guidance">انزع الغطاء المغناطيسي أو ابتعد خطوتين عن الجدران والمعادن</string>
+    <string name="qibla_compass_unavailable_notice">هذا الهاتف لا يحتوي على مستشعر بوصلة — استخدم ضبط الخريطة أو ضوء الشمس.</string>
+    <string name="qibla_compass_clean_meta">المخروط الأخضر الضيّق يعني قراءة مستقرة</string>
+    <string name="qibla_compass_clean_meta_city">%1$s · %2$d° من الشمال الحقيقي · قراءة مستقرة</string>
+    <string name="qibla_compass_caution_meta">المخروط الكهرماني العريض يعني قراءة غير مؤكدة</string>
+    <string name="qibla_compass_caution_meta_city">%1$s · %2$d° من الشمال الحقيقي · قراءة غير مؤكدة</string>
+    <string name="qibla_compass_jammed_meta">نطاق عريض جداً — تجنّب الاعتماد عليه الآن</string>
+    <string name="qibla_compass_jammed_meta_city">%1$s · %2$d° من الشمال الحقيقي · قراءة مشوّشة</string>
+
+    <!-- Stage 6: Fallback Tutorials -->
+    <string name="qibla_tut_shadow_title">مطابقة الظل</string>
+    <string name="qibla_tut_shadow_s1_title">ضع الهاتف مستوياً في الشمس</string>
+    <string name="qibla_tut_shadow_s1_body">اختر مكاناً مشمساً ومفتوحاً واجعل الشاشة مواجهة للأعلى.</string>
+    <string name="qibla_tut_shadow_s2_title">أوقف قلماً فوق النقطة</string>
+    <string name="qibla_tut_shadow_s2_body">ثبّت قلماً أو عصا أو إصبعك عمودياً ليصنع ظلاً واضحاً.</string>
+    <string name="qibla_tut_shadow_s3_title">طابق الظل مع الخط الرمادي</string>
+    <string name="qibla_tut_shadow_s3_body">أدر الهاتف وهو مستوٍ حتى ينطبق الظل الحقيقي على الخط الرمادي ثم واجه السهم الأخضر.</string>
+
+    <string name="qibla_tut_compass_title">البوصلة الصريحة</string>
+    <string name="qibla_tut_compass_s1_title">انزع الأغطية المغناطيسية</string>
+    <string name="qibla_tut_compass_s1_body">الأغطية والحلقات المغناطيسية تنحرف بقراءة البوصلة.</string>
+    <string name="qibla_tut_compass_s2_title">ابتعد عن المعادن</string>
+    <string name="qibla_tut_compass_s2_body">تحرّك خطوتين بعيداً عن الحواسيب والسماعات والجدران المسلحة.</string>
+    <string name="qibla_tut_compass_s3_title">اعتمد على المخروط الأخضر الضيّق</string>
+    <string name="qibla_tut_compass_s3_body">اتبع السهم بثقة فقط عندما يكون المخروط ضيّقاً وأخضر اللون.</string>
 </resources>
