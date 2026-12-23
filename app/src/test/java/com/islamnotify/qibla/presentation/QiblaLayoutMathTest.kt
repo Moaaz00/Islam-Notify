@@ -61,4 +61,16 @@ class QiblaLayoutMathTest {
         assertTrue(QiblaLayoutMath.shouldStackActionButtons(412f, 1.5f))
         assertFalse(QiblaLayoutMath.shouldStackActionButtons(412f, 1.0f))
     }
+
+    @Test
+    fun `pan pin map height stays within bounds across phone heights`() {
+        val small = QiblaLayoutMath.computePanPinMapHeightDp(sheetHeightFor(568f))
+        val compact = QiblaLayoutMath.computePanPinMapHeightDp(sheetHeightFor(640f))
+        val tall = QiblaLayoutMath.computePanPinMapHeightDp(sheetHeightFor(915f))
+
+        assertTrue(small in QiblaLayoutMath.MIN_PAN_PIN_MAP_HEIGHT_DP..QiblaLayoutMath.MAX_PAN_PIN_MAP_HEIGHT_DP)
+        assertTrue(compact in QiblaLayoutMath.MIN_PAN_PIN_MAP_HEIGHT_DP..QiblaLayoutMath.MAX_PAN_PIN_MAP_HEIGHT_DP)
+        assertTrue(tall in QiblaLayoutMath.MIN_PAN_PIN_MAP_HEIGHT_DP..QiblaLayoutMath.MAX_PAN_PIN_MAP_HEIGHT_DP)
+        assertTrue(tall >= compact && compact >= small)
+    }
 }

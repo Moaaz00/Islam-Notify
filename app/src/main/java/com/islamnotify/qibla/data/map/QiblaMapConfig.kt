@@ -68,6 +68,15 @@ object QiblaMapConfig {
     /** Runtime layer ID for the online-only Esri World Imagery raster overlay. */
     const val ESRI_LAYER_ID: String = "qibla-esri-world-imagery-layer"
 
+    /** Runtime GeoJSON source ID for the drifted GPS dot and accuracy halo in Pan/Pin mode. */
+    const val GPS_DOT_SOURCE_ID: String = "qibla-gps-dot-source"
+
+    /** Runtime layer ID for the GPS accuracy halo circle in Pan/Pin mode. */
+    const val GPS_HALO_LAYER_ID: String = "qibla-gps-halo-layer"
+
+    /** Runtime layer ID for the blue GPS dot circle in Pan/Pin mode. */
+    const val GPS_DOT_LAYER_ID: String = "qibla-gps-dot-layer"
+
     /** Minimum interval between consecutive `moveCamera` calls during continuous sensor updates (~20 fps). */
     const val DEFAULT_CAMERA_THROTTLE_MS: Long = 50L
 

@@ -90,4 +90,21 @@
     <string name="qibla_tut_manual_s2_body">Spin that same street to the top, then tap Done aligning.</string>
     <string name="qibla_tut_manual_s3_title">Face the green arrow</string>
     <string name="qibla_tut_manual_s3_body">Turn your body toward it, or tap Guide me to turn.</string>
+
+    <!-- Pan / Pin mode & Search-on-Submit -->
+    <string name="qibla_pan_pin_title">Set your location</string>
+    <string name="qibla_pan_pin_subtitle">Slide the map under the pin to your exact building.</string>
+    <string name="qibla_search_hint">Search city or street</string>
+    <string name="qibla_search_action">Search</string>
+    <string name="qibla_search_clear">Clear search</string>
+    <string name="qibla_search_offline_badge">Offline list</string>
+    <string name="qibla_search_searching">Searching…</string>
+    <string name="qibla_search_no_results">No matching places found. Slide the map to your building.</string>
+    <string name="qibla_gps_weak_hint">GPS weak indoors — slide map to your building.</string>
+    <string name="qibla_confirm_location">Confirm location</string>
+    <string name="qibla_cancel">Cancel</string>
+    <string name="qibla_recenter_gps">Recenter on GPS</string>
+    <string name="qibla_pin_cd">Selected location pin</string>
+    <string name="qibla_north_badge_cd">North is up</string>
+    <string name="qibla_jump_to_gps_cd">Center map on GPS dot</string>
 </resources>

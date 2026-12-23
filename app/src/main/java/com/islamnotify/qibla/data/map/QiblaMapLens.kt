@@ -23,6 +23,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.islamnotify.qibla.domain.model.GeoPoint
+import com.islamnotify.qibla.domain.model.LocationFix
 import kotlinx.coroutines.delay
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -66,9 +67,13 @@ fun QiblaMapLens(
     enableTilt: Boolean = false,
     showNativeAttribution: Boolean = false,
     driveCameraFromProps: Boolean = true,
+    cameraMoveToken: Int = 0,
+    gpsFix: LocationFix? = null,
+    showGpsDot: Boolean = false,
     cameraThrottleMs: Long = QiblaMapConfig.DEFAULT_CAMERA_THROTTLE_MS,
     onMapReady: ((MapLibreMap) -> Unit)? = null,
     onStyleLoaded: ((Style) -> Unit)? = null,
+    onCameraMoveStarted: (() -> Unit)? = null,
     onCameraIdle: ((CameraPosition) -> Unit)? = null,
     onRenderError: ((String?) -> Unit)? = null,
 ) {
@@ -77,10 +82,13 @@ fun QiblaMapLens(
 
     val currentOnMapReady by rememberUpdatedState(onMapReady)
     val currentOnStyleLoaded by rememberUpdatedState(onStyleLoaded)
+    val currentOnCameraMoveStarted by rememberUpdatedState(onCameraMoveStarted)
     val currentOnCameraIdle by rememberUpdatedState(onCameraIdle)
     val currentOnRenderError by rememberUpdatedState(onRenderError)
     val currentLayerStyle by rememberUpdatedState(layerStyle)
     val currentPreferArabic by rememberUpdatedState(preferArabicLabels)
+    val currentGpsFix by rememberUpdatedState(gpsFix)
+    val currentShowGpsDot by rememberUpdatedState(showGpsDot)
     val currentEnableScroll by rememberUpdatedState(enableScroll)
     val currentEnableZoom by rememberUpdatedState(enableZoom)
     val currentEnableRotate by rememberUpdatedState(enableRotate)
@@ -161,6 +169,11 @@ fun QiblaMapLens(
                 enableTilt = currentEnableTilt,
                 showNativeAttribution = currentShowNativeAttribution,
             )
+            map.addOnCameraMoveStartedListener { reason ->
+                if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                    currentOnCameraMoveStarted?.invoke()
+                }
+            }
             map.addOnCameraIdleListener {
                 currentOnCameraIdle?.invoke(map.cameraPosition)
             }
@@ -193,6 +206,11 @@ fun QiblaMapLens(
                 preferArabicLabels = currentPreferArabic,
                 originalTextFields = originalTextFields,
             )
+            QiblaMapStyleHelper.setGpsDot(
+                style = style,
+                gpsFix = currentGpsFix,
+                visible = currentShowGpsDot,
+            )
             loadedStyle = style
             currentOnStyleLoaded?.invoke(style)
         }
@@ -200,13 +218,18 @@ fun QiblaMapLens(
 
     // Dynamically toggle online-only satellite overlay and Arabic label preference without
     // reloading the base vector style.
-    LaunchedEffect(loadedStyle, layerStyle, preferArabicLabels) {
+    LaunchedEffect(loadedStyle, layerStyle, preferArabicLabels, gpsFix, showGpsDot) {
         val style = loadedStyle ?: return@LaunchedEffect
         QiblaMapStyleHelper.applyStylePreferences(
             style = style,
             layerStyle = layerStyle,
             preferArabicLabels = preferArabicLabels,
             originalTextFields = originalTextFields,
+        )
+        QiblaMapStyleHelper.setGpsDot(
+            style = style,
+            gpsFix = gpsFix,
+            visible = showGpsDot,
         )
     }
 
@@ -228,6 +251,27 @@ fun QiblaMapLens(
             enableTilt = enableTilt,
             showNativeAttribution = showNativeAttribution,
         )
+    }
+
+    // Explicit camera jumps when Pan/Pin mode is active (free user panning never fights props).
+    LaunchedEffect(mapInstance, cameraMoveToken, driveCameraFromProps) {
+        if (driveCameraFromProps) return@LaunchedEffect
+        val map = mapInstance ?: return@LaunchedEffect
+        if (!cameraTarget.isValid()) return@LaunchedEffect
+        val safeZoom = if (zoom.isFinite()) {
+            zoom.coerceIn(QiblaMapConfig.MIN_ZOOM, QiblaMapConfig.MAX_ZOOM)
+        } else {
+            QiblaMapConfig.DEFAULT_ZOOM
+        }
+        val safeBearing = if (bearingDegrees.isFinite()) bearingDegrees else 0.0
+        val safeTilt = if (tiltDegrees.isFinite()) tiltDegrees.coerceIn(0.0, 60.0) else 0.0
+        val cameraPosition = CameraPosition.Builder()
+            .target(LatLng(cameraTarget.latitude, cameraTarget.longitude))
+            .zoom(safeZoom)
+            .bearing(safeBearing)
+            .tilt(safeTilt)
+            .build()
+        map.moveCamera(CameraUpdateFactory.newCameraPosition(cameraPosition))
     }
 
     // Throttled camera updates using moveCamera (never animateCamera) for continuous sensor input.

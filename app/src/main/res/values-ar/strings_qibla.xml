@@ -90,4 +90,21 @@
     <string name="qibla_tut_manual_s2_body">اجعل نفس الشارع بالأعلى ثم اضغط تم الضبط.</string>
     <string name="qibla_tut_manual_s3_title">واجه السهم الأخضر</string>
     <string name="qibla_tut_manual_s3_body">استدر نحوه أو اضغط وجّهني للاستدارة.</string>
+
+    <!-- Pan / Pin mode & Search-on-Submit -->
+    <string name="qibla_pan_pin_title">حدد موقعك</string>
+    <string name="qibla_pan_pin_subtitle">حرّك الخريطة تحت الدبوس إلى مبناك تماماً.</string>
+    <string name="qibla_search_hint">ابحث عن مدينة أو شارع</string>
+    <string name="qibla_search_action">بحث</string>
+    <string name="qibla_search_clear">مسح البحث</string>
+    <string name="qibla_search_offline_badge">قائمة محلية</string>
+    <string name="qibla_search_searching">جارٍ البحث…</string>
+    <string name="qibla_search_no_results">لا توجد نتائج مطابقة. حرّك الخريطة إلى مبناك.</string>
+    <string name="qibla_gps_weak_hint">إشارة GPS ضعيفة بالداخل — حرّك الخريطة إلى مبناك.</string>
+    <string name="qibla_confirm_location">تأكيد الموقع</string>
+    <string name="qibla_cancel">إلغاء</string>
+    <string name="qibla_recenter_gps">العودة لموقع GPS</string>
+    <string name="qibla_pin_cd">دبوس الموقع المحدد</string>
+    <string name="qibla_north_badge_cd">الشمال للأعلى</string>
+    <string name="qibla_jump_to_gps_cd">توسيط الخريطة على نقطة GPS</string>
 </resources>

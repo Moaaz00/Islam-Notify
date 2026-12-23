@@ -1,23 +1,36 @@
 package com.islamnotify.qibla.presentation
 
+import com.islamnotify.qibla.data.location.PersistedQiblaLocation
+import com.islamnotify.qibla.data.location.QiblaLocationRepository
+import com.islamnotify.qibla.data.location.QiblaLocationSearchRepository
+import com.islamnotify.qibla.data.location.QiblaSearchResult
 import com.islamnotify.qibla.data.map.MapLayerStyle
 import com.islamnotify.qibla.domain.model.GeoPoint
+import com.islamnotify.qibla.domain.model.LocationFix
 import com.islamnotify.qibla.domain.model.MagneticHealth
 import com.islamnotify.qibla.domain.model.QiblaBearingResult
+import com.islamnotify.qibla.domain.model.QiblaLocationState
 import com.islamnotify.qibla.domain.model.QiblaMode
 import com.islamnotify.qibla.domain.sensor.DeviceSensorCapabilities
 import com.islamnotify.qibla.domain.sensor.HeadingProviderType
 import com.islamnotify.qibla.domain.sensor.HeadingReading
 import com.islamnotify.qibla.domain.sensor.MagneticHealthReport
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -49,7 +62,63 @@ class QiblaViewModelTest {
         override fun gameRotationAzimuthDegrees(): Flow<Double> = gameRotations
     }
 
+    private class FakeLocationRepository(
+        initial: PersistedQiblaLocation = PersistedQiblaLocation(),
+    ) : QiblaLocationRepository {
+        private val flow = MutableStateFlow(initial)
+        val savedPins = mutableListOf<Pair<GeoPoint, String?>>()
+        val savedGps = mutableListOf<Pair<GeoPoint, String?>>()
+        var clearManualPinCalls: Int = 0
+
+        override val persistedLocation: Flow<PersistedQiblaLocation> = flow
+        override val state: Flow<QiblaLocationState> = flow.map { it.state }.distinctUntilChanged()
+
+        override suspend fun savePinnedLocation(point: GeoPoint, label: String?) {
+            savedPins += point to label
+            flow.value = PersistedQiblaLocation(
+                state = QiblaLocationState(selectedLocation = point, isLocationManuallyPinned = true),
+                label = label,
+            )
+        }
+
+        override suspend fun saveGpsSelection(point: GeoPoint, label: String?) {
+            savedGps += point to label
+            flow.value = PersistedQiblaLocation(
+                state = QiblaLocationState(selectedLocation = point, isLocationManuallyPinned = false),
+                label = label,
+            )
+        }
+
+        override suspend fun clearManualPin() {
+            clearManualPinCalls++
+            val current = flow.value
+            flow.value = current.copy(
+                state = current.state.copy(isLocationManuallyPinned = false),
+            )
+        }
+    }
+
+    private class FakeSearchRepository(
+        private val handler: suspend (String) -> List<QiblaSearchResult> = { emptyList() },
+    ) : QiblaLocationSearchRepository {
+        val recordedQueries = mutableListOf<String>()
+
+        override suspend fun search(query: String): List<QiblaSearchResult> {
+            recordedQueries += query
+            return handler(query)
+        }
+    }
+
+    private fun createVm(
+        sensorSource: QiblaSensorSource = FakeSensorSource(),
+        locationRepository: QiblaLocationRepository = FakeLocationRepository(),
+        searchRepository: QiblaLocationSearchRepository = FakeSearchRepository(),
+        scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+    ): QiblaViewModel = QiblaViewModel(sensorSource, locationRepository, searchRepository, scope)
+
     private val cairo = GeoPoint(latitude = 30.0444, longitude = 31.2357)
+    private val alexandria = GeoPoint(latitude = 31.2001, longitude = 29.9187)
+    private val giza = GeoPoint(latitude = 30.0131, longitude = 31.2089)
 
     private fun heading(deg: Double, tilted: Boolean = false): HeadingReading = HeadingReading(
         trueNorthHeadingDeg = deg,
@@ -68,7 +137,7 @@ class QiblaViewModelTest {
 
     @Test
     fun `alignment hysteresis enters at 8 deg, holds at 10 deg, exits above 12 deg`() {
-        val vm = QiblaViewModel(FakeSensorSource())
+        val vm = createVm(FakeSensorSource())
         vm.setLocation(cairo, "Cairo")
         val qibla = (vm.uiState.value.bearingResult as QiblaBearingResult.Bearing).degreesFromTrueNorth
 
@@ -95,7 +164,7 @@ class QiblaViewModelTest {
 
     @Test
     fun `haptic fires exactly once on false to true alignment transition`() = runBlocking {
-        val vm = QiblaViewModel(FakeSensorSource())
+        val vm = createVm(FakeSensorSource())
         val haptics = mutableListOf<Unit>()
         val collectorJob = launch {
             vm.hapticEvents.collect { haptics.add(it) }
@@ -136,7 +205,7 @@ class QiblaViewModelTest {
 
     @Test
     fun `honest manual flow allows drag in step 1, locks step 2, and gates gyro guide`() {
-        val vm = QiblaViewModel(FakeSensorSource())
+        val vm = createVm(FakeSensorSource())
         vm.setLocation(cairo, "Cairo")
 
         vm.enterManualAlign()
@@ -197,7 +266,7 @@ class QiblaViewModelTest {
                 hasAccelerometer = true,
             ),
         )
-        val vm = QiblaViewModel(noGyroSource)
+        val vm = createVm(noGyroSource)
         assertFalse(vm.uiState.value.hasRealGyroscope)
 
         vm.enterManualAlign()
@@ -210,7 +279,7 @@ class QiblaViewModelTest {
 
     @Test
     fun `toggleSatelliteLayer switches between street vector and online-only satellite`() {
-        val vm = QiblaViewModel(FakeSensorSource())
+        val vm = createVm(FakeSensorSource())
         assertEquals(MapLayerStyle.STREET_VECTOR, vm.uiState.value.mapLayerStyle)
 
         vm.toggleSatelliteLayer()
@@ -222,7 +291,7 @@ class QiblaViewModelTest {
 
     @Test
     fun `help sheet opens and closes cleanly`() {
-        val vm = QiblaViewModel(FakeSensorSource())
+        val vm = createVm(FakeSensorSource())
         assertFalse(vm.uiState.value.isHelpSheetOpen)
 
         vm.openHelp()
@@ -234,7 +303,7 @@ class QiblaViewModelTest {
 
     @Test
     fun `tilted phone suppresses alignment and back to auto restores auto-rotate`() {
-        val vm = QiblaViewModel(FakeSensorSource())
+        val vm = createVm(FakeSensorSource())
         vm.setLocation(cairo, "Cairo")
         val qibla = (vm.uiState.value.bearingResult as QiblaBearingResult.Bearing).degreesFromTrueNorth
 
@@ -257,7 +326,7 @@ class QiblaViewModelTest {
 
     @Test
     fun `magnetic jam drops auto-rotate to manual map gracefully`() {
-        val vm = QiblaViewModel(FakeSensorSource())
+        val vm = createVm(FakeSensorSource())
         vm.setLocation(cairo, "Cairo")
         assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
 
@@ -282,7 +351,7 @@ class QiblaViewModelTest {
     @Test
     fun `collectSensors ingests flows and stops cleanly when cancelled`() = runBlocking {
         val headingFlow = MutableSharedFlow<HeadingReading>(extraBufferCapacity = 2)
-        val vm = QiblaViewModel(FakeSensorSource(headings = headingFlow))
+        val vm = createVm(FakeSensorSource(headings = headingFlow))
         vm.setLocation(cairo, "Cairo")
 
         val job = launch { vm.collectSensors() }
@@ -301,7 +370,7 @@ class QiblaViewModelTest {
 
     @Test
     fun `cairo sign math and manual clockwise drag stay end-to-end consistent`() {
-        val vm = QiblaViewModel(FakeSensorSource())
+        val vm = createVm(FakeSensorSource())
         vm.setLocation(cairo, "Cairo")
         val qibla = vm.uiState.value.qiblaBearingDeg!!
         assertEquals(136.1, qibla, 0.5)
@@ -336,7 +405,7 @@ class QiblaViewModelTest {
 
     @Test
     fun `deferred gyro anchoring waits for first sample without jumping to zero`() {
-        val vm = QiblaViewModel(FakeSensorSource())
+        val vm = createVm(FakeSensorSource())
         vm.setLocation(cairo, "Cairo")
         vm.enterManualAlign()
         vm.onManualMapDrag(45.0)
@@ -365,7 +434,7 @@ class QiblaViewModelTest {
     @Test
     fun `collectSensors restart clears stale gyro sample before re-anchoring`() = runBlocking {
         val gyroFlow = MutableSharedFlow<Double>(extraBufferCapacity = 2)
-        val vm = QiblaViewModel(FakeSensorSource(gameRotations = gyroFlow))
+        val vm = createVm(FakeSensorSource(gameRotations = gyroFlow))
         vm.setLocation(cairo, "Cairo")
 
         // First lifecycle session receives an old gyro azimuth at 10°
@@ -398,7 +467,7 @@ class QiblaViewModelTest {
     fun `setLocation updates bearing and sensor without spurious haptic buzz`() = runBlocking {
         val london = GeoPoint(latitude = 51.5074, longitude = -0.1278)
         val source = FakeSensorSource()
-        val vm = QiblaViewModel(source)
+        val vm = createVm(source)
         val haptics = mutableListOf<Unit>()
         val job = launch { vm.hapticEvents.collect { haptics.add(it) } }
         kotlinx.coroutines.yield()
@@ -426,7 +495,7 @@ class QiblaViewModelTest {
 
     @Test
     fun `magnetic recovery resets manual step and guide state cleanly without spurious haptic`() = runBlocking {
-        val vm = QiblaViewModel(FakeSensorSource())
+        val vm = createVm(FakeSensorSource())
         val haptics = mutableListOf<Unit>()
         val job = launch { vm.hapticEvents.collect { haptics.add(it) } }
         kotlinx.coroutines.yield()
@@ -481,7 +550,7 @@ class QiblaViewModelTest {
 
     @Test
     fun `onBackToAutoRotate resets manual guide, step, and gyro tracker`() {
-        val vm = QiblaViewModel(FakeSensorSource())
+        val vm = createVm(FakeSensorSource())
         vm.setLocation(cairo, "Cairo")
 
         vm.enterManualAlign()
@@ -502,5 +571,198 @@ class QiblaViewModelTest {
         vm.confirmManualStep1()
         vm.toggleManualGyroGuide()
         assertEquals(vm.uiState.value.manualMapAngleDeg, vm.uiState.value.headingDeg, 1e-6)
+    }
+
+    // ------------------------------------------------------------------ Stage 5 tests
+
+    @Test
+    fun `entering and canceling pan pin preserves previous location and mode`() {
+        val locationRepo = FakeLocationRepository()
+        val vm = createVm(locationRepository = locationRepo)
+        vm.setLocation(cairo, "Cairo")
+        val initialBearing = vm.uiState.value.qiblaBearingDeg
+
+        vm.enterManualAlign()
+        vm.onManualMapDrag(33.0)
+        assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
+
+        vm.openPanPin()
+        assertEquals(QiblaMode.PAN_PIN, vm.uiState.value.mode)
+        assertTrue(vm.uiState.value.isPanPinOpen)
+        assertEquals(0.0, vm.uiState.value.activeHeadingDeg, 1e-6)
+
+        vm.onPanPinCameraTargetChanged(alexandria)
+        vm.cancelPanPin()
+
+        assertFalse(vm.uiState.value.isPanPinOpen)
+        assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
+        assertEquals(33.0, vm.uiState.value.manualMapAngleDeg, 1e-6)
+        assertEquals(cairo, vm.uiState.value.locationState.selectedLocation)
+        assertEquals("Cairo", vm.uiState.value.locationLabel)
+        assertEquals(initialBearing, vm.uiState.value.qiblaBearingDeg)
+        assertTrue(locationRepo.savedPins.isEmpty())
+    }
+
+    @Test
+    fun `confirming pinned location persists, recomputes bearing, and ignores drifted gps`() {
+        val source = FakeSensorSource()
+        val locationRepo = FakeLocationRepository()
+        val vm = createVm(sensorSource = source, locationRepository = locationRepo)
+        vm.setLocation(cairo, "Cairo")
+        val cairoBearing = vm.uiState.value.qiblaBearingDeg!!
+
+        vm.openPanPin()
+        vm.onPanPinCameraTargetChanged(alexandria)
+        vm.confirmPinnedLocation()
+
+        assertFalse(vm.uiState.value.isPanPinOpen)
+        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
+        assertTrue(vm.uiState.value.locationState.isLocationManuallyPinned)
+        assertEquals(alexandria, vm.uiState.value.locationState.selectedLocation)
+        assertEquals(alexandria, source.lastUpdatedPoint)
+        assertEquals(1, locationRepo.savedPins.size)
+        assertEquals(alexandria, locationRepo.savedPins.first().first)
+
+        val alexBearing = vm.uiState.value.qiblaBearingDeg!!
+        val expectedAlexBearing = (
+            com.islamnotify.qibla.domain.math.QiblaCalculator.calculate(alexandria)
+                as QiblaBearingResult.Bearing
+            ).degreesFromTrueNorth
+        assertEquals(expectedAlexBearing, alexBearing, 1e-6)
+        assertTrue("Bearing should differ from Cairo", kotlin.math.abs(alexBearing - cairoBearing) > 0.1)
+
+        // Subsequent drifted indoor GPS fix must update gpsFix ONLY, never snapping selectedLocation away
+        val driftedFix = LocationFix(point = giza, accuracyMeters = 80f)
+        vm.onGpsFix(driftedFix)
+        assertEquals(driftedFix, vm.uiState.value.locationState.gpsFix)
+        assertEquals(alexandria, vm.uiState.value.locationState.selectedLocation)
+        assertEquals(alexBearing, vm.uiState.value.qiblaBearingDeg!!, 1e-6)
+        assertTrue(vm.uiState.value.canRecenterOnGps)
+    }
+
+    @Test
+    fun `recenter on gps clears manual pin and snaps back to gps fix`() {
+        val source = FakeSensorSource()
+        val locationRepo = FakeLocationRepository()
+        val vm = createVm(sensorSource = source, locationRepository = locationRepo)
+
+        val gpsFix = LocationFix(point = giza, accuracyMeters = 12f)
+        vm.onGpsFix(gpsFix)
+        vm.openPanPin()
+        vm.onPanPinCameraTargetChanged(alexandria)
+        vm.confirmPinnedLocation()
+        assertTrue(vm.uiState.value.locationState.isLocationManuallyPinned)
+        assertEquals(alexandria, vm.uiState.value.locationState.selectedLocation)
+
+        vm.recenterOnGps()
+        assertFalse(vm.uiState.value.locationState.isLocationManuallyPinned)
+        assertEquals(giza, vm.uiState.value.locationState.selectedLocation)
+        assertEquals(giza, source.lastUpdatedPoint)
+        assertEquals(1, locationRepo.clearManualPinCalls)
+        assertFalse(vm.uiState.value.canRecenterOnGps)
+    }
+
+    @Test
+    fun `search on submit does not fire per keystroke and selection stays in pan pin until confirm`() {
+        val alexResult = QiblaSearchResult(
+            name = "Alexandria",
+            region = "Egypt",
+            point = alexandria,
+            isOfflineFallback = true,
+        )
+        val searchRepo = FakeSearchRepository { listOf(alexResult) }
+        val locationRepo = FakeLocationRepository()
+        val vm = createVm(locationRepository = locationRepo, searchRepository = searchRepo)
+        vm.setLocation(cairo, "Cairo")
+
+        vm.openPanPin()
+        vm.onSearchQueryChanged("A")
+        vm.onSearchQueryChanged("Al")
+        vm.onSearchQueryChanged("Alex")
+        assertTrue("Search must NOT fire per keystroke", searchRepo.recordedQueries.isEmpty())
+
+        vm.submitSearch()
+        assertEquals(listOf("Alex"), searchRepo.recordedQueries)
+        assertEquals(listOf(alexResult), vm.uiState.value.searchResults)
+        assertTrue(vm.uiState.value.isSearchOfflineFallback)
+
+        val tokenBeforeSelect = vm.uiState.value.panPinCameraMoveToken
+        vm.onSearchResultSelected(alexResult)
+
+        // Still in PAN_PIN so user can fine-tune to exact roof before confirming
+        assertEquals(QiblaMode.PAN_PIN, vm.uiState.value.mode)
+        assertTrue(vm.uiState.value.isPanPinOpen)
+        assertEquals(alexandria, vm.uiState.value.pendingPinLocation)
+        assertEquals("Alexandria", vm.uiState.value.pendingPinLabel)
+        assertTrue(vm.uiState.value.panPinCameraMoveToken > tokenBeforeSelect)
+        assertTrue(vm.uiState.value.searchResults.isEmpty())
+        assertTrue(locationRepo.savedPins.isEmpty())
+
+        // Fine-tune slightly by ~50m (label retained) then confirm
+        val rooftop = GeoPoint(alexandria.latitude + 0.0005, alexandria.longitude + 0.0004)
+        vm.onPanPinCameraTargetChanged(rooftop)
+        assertEquals("Alexandria", vm.uiState.value.pendingPinLabel)
+        vm.confirmPinnedLocation()
+
+        assertFalse(vm.uiState.value.isPanPinOpen)
+        assertEquals(rooftop, vm.uiState.value.locationState.selectedLocation)
+        assertEquals("Alexandria", vm.uiState.value.locationLabel)
+        assertEquals(rooftop to "Alexandria", locationRepo.savedPins.single())
+    }
+
+    @Test
+    fun `persisted location loaded on viewmodel init restores pin, label, and bearing`() {
+        val persisted = PersistedQiblaLocation(
+            state = QiblaLocationState(
+                selectedLocation = alexandria,
+                isLocationManuallyPinned = true,
+            ),
+            label = "Alexandria",
+        )
+        val source = FakeSensorSource()
+        val vm = createVm(
+            sensorSource = source,
+            locationRepository = FakeLocationRepository(persisted),
+        )
+
+        assertEquals(alexandria, vm.uiState.value.locationState.selectedLocation)
+        assertEquals("Alexandria", vm.uiState.value.locationLabel)
+        assertTrue(vm.uiState.value.locationState.isLocationManuallyPinned)
+        assertEquals(alexandria, source.lastUpdatedPoint)
+        val expectedBearing = (
+            com.islamnotify.qibla.domain.math.QiblaCalculator.calculate(alexandria)
+                as QiblaBearingResult.Bearing
+            ).degreesFromTrueNorth
+        assertEquals(expectedBearing, vm.uiState.value.qiblaBearingDeg!!, 1e-6)
+
+        // Drifted GPS arriving after cold start must NOT override the restored manual pin
+        vm.onGpsFix(LocationFix(giza, accuracyMeters = 55f))
+        assertEquals(alexandria, vm.uiState.value.locationState.selectedLocation)
+        assertTrue(vm.uiState.value.locationState.isLocationManuallyPinned)
+    }
+
+    @Test
+    fun `weak gps hint appears only in pan pin when fix accuracy exceeds 25m`() {
+        val vm = createVm()
+        vm.onGpsFix(LocationFix(cairo, accuracyMeters = 60f))
+        assertFalse(vm.uiState.value.showWeakGpsHintInPanPin)
+
+        vm.openPanPin()
+        assertTrue(vm.uiState.value.showWeakGpsHintInPanPin)
+
+        vm.onGpsFix(LocationFix(cairo, accuracyMeters = 10f))
+        assertFalse(vm.uiState.value.showWeakGpsHintInPanPin)
+    }
+
+    @Test
+    fun `panning far from search result clears stale label`() {
+        val cairoResult = QiblaSearchResult("Cairo", "Egypt", cairo, isOfflineFallback = true)
+        val vm = createVm()
+        vm.openPanPin()
+        vm.onSearchResultSelected(cairoResult)
+        assertEquals("Cairo", vm.uiState.value.pendingPinLabel)
+
+        vm.onPanPinCameraTargetChanged(alexandria)
+        assertNull(vm.uiState.value.pendingPinLabel)
     }
 }

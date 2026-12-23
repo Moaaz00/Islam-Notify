@@ -25,6 +25,9 @@ object QiblaLayoutMath {
     const val MIN_LENS_SIZE_DP: Float = 176f
     const val MAX_LENS_SIZE_DP: Float = 272f
 
+    const val MIN_PAN_PIN_MAP_HEIGHT_DP: Float = 220f
+    const val MAX_PAN_PIN_MAP_HEIGHT_DP: Float = 380f
+
     /** Sheet width below which the two primary/secondary action buttons stack vertically. */
     const val BUTTON_STACK_WIDTH_THRESHOLD_DP: Float = 330f
 
@@ -44,6 +47,13 @@ object QiblaLayoutMath {
         val heightBound = sheetHeightDp * 0.44f
         return minOf(widthBound, heightBound).coerceIn(MIN_LENS_SIZE_DP, MAX_LENS_SIZE_DP)
     }
+
+    /**
+     * Computes the expanded North-up Pan/Pin map rectangle height in `dp`, keeping room for the
+     * search bar, satellite toggle, action buttons, and attribution footer on short screens.
+     */
+    fun computePanPinMapHeightDp(sheetHeightDp: Float): Float =
+        (sheetHeightDp * 0.48f).coerceIn(MIN_PAN_PIN_MAP_HEIGHT_DP, MAX_PAN_PIN_MAP_HEIGHT_DP)
 
     /** Outer diameter of the rotating `TrueNorthCardinalRing` in `dp`. */
     fun computeCardinalRingSizeDp(lensSizeDp: Float): Float = lensSizeDp + CARDINAL_RING_EXTRA_DP

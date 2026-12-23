@@ -5,6 +5,13 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -86,10 +93,12 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.islamnotify.R
 import com.islamnotify.main.presentation.MainFont
 import com.islamnotify.main.presentation.tightTextStyle
+import com.islamnotify.qibla.data.location.QiblaSearchResult
 import com.islamnotify.qibla.data.map.MapLayerStyle
 import com.islamnotify.qibla.data.map.QiblaMapConfig
 import com.islamnotify.qibla.data.map.QiblaMapLens
 import com.islamnotify.qibla.domain.model.GeoPoint
+import com.islamnotify.qibla.domain.model.LocationFix
 import com.islamnotify.qibla.domain.model.QiblaBearingResult
 import com.islamnotify.qibla.domain.model.QiblaMode
 import com.islamnotify.ui.theme.ExtendedTheme
@@ -97,10 +106,9 @@ import kotlin.math.atan2
 import kotlin.math.roundToInt
 
 /**
- * Self-contained Hilt entry point for the unified Qibla screen shell (Stage 4).
+ * Self-contained Hilt entry point for the unified Qibla screen shell (Stages 4–5).
  *
- * Stage 5 hooks [onChangeLocationClick] up to the Pan/Pin + Search flow; Stage 7 wires this route
- * into app navigation.
+ * Stage 7 wires this route into app navigation.
  */
 @Composable
 fun QiblaRoute(
@@ -135,7 +143,10 @@ fun QiblaRoute(
         uiState = uiState,
         alignmentPulseKey = alignmentPulseKey,
         onBack = onBack,
-        onChangeLocationClick = onChangeLocationClick,
+        onChangeLocationClick = {
+            viewModel.openPanPin()
+            onChangeLocationClick()
+        },
         onEnterManualAlign = viewModel::enterManualAlign,
         onReturnToManualStep1 = viewModel::returnToManualStep1,
         onManualMapDrag = viewModel::onManualMapDrag,
@@ -145,12 +156,21 @@ fun QiblaRoute(
         onToggleSatelliteLayer = viewModel::toggleSatelliteLayer,
         onOpenHelp = viewModel::openHelp,
         onCloseHelp = viewModel::closeHelp,
+        onSearchQueryChanged = viewModel::onSearchQueryChanged,
+        onSubmitSearch = viewModel::submitSearch,
+        onSearchResultSelected = viewModel::onSearchResultSelected,
+        onPanPinCameraTargetChanged = viewModel::onPanPinCameraTargetChanged,
+        onPanPinDragStateChanged = viewModel::onPanPinDragStateChanged,
+        onMovePendingPinToGps = viewModel::movePendingPinToGps,
+        onConfirmPinnedLocation = { viewModel.confirmPinnedLocation() },
+        onCancelPanPin = viewModel::cancelPanPin,
+        onRecenterOnGps = viewModel::recenterOnGps,
     )
 }
 
 /**
- * Stateless, responsive Stage 4 Qibla screen matching IslamNotify2's native gradient + rounded
- * parchment sheet architecture.
+ * Stateless, responsive Qibla screen matching IslamNotify2's native gradient + rounded
+ * parchment sheet architecture (Stages 4–5).
  */
 @Composable
 fun QiblaScreen(
@@ -167,6 +187,15 @@ fun QiblaScreen(
     onToggleSatelliteLayer: () -> Unit = {},
     onOpenHelp: () -> Unit = {},
     onCloseHelp: () -> Unit = {},
+    onSearchQueryChanged: (String) -> Unit = {},
+    onSubmitSearch: () -> Unit = {},
+    onSearchResultSelected: (QiblaSearchResult) -> Unit = {},
+    onPanPinCameraTargetChanged: (GeoPoint) -> Unit = {},
+    onPanPinDragStateChanged: (Boolean) -> Unit = {},
+    onMovePendingPinToGps: () -> Unit = {},
+    onConfirmPinnedLocation: () -> Unit = {},
+    onCancelPanPin: () -> Unit = {},
+    onRecenterOnGps: () -> Unit = {},
     mapContent: @Composable (
         target: GeoPoint,
         bearingDeg: Double,
@@ -182,6 +211,39 @@ fun QiblaScreen(
             enableRotate = false,
             enableTilt = false,
             showNativeAttribution = false,
+            modifier = modifier,
+        )
+    },
+    panPinMapContent: @Composable (
+        target: GeoPoint,
+        zoom: Double,
+        cameraMoveToken: Int,
+        layerStyle: MapLayerStyle,
+        gpsFix: LocationFix?,
+        onCameraMoveStarted: () -> Unit,
+        onCameraIdle: (GeoPoint) -> Unit,
+        modifier: Modifier,
+    ) -> Unit = { target, zoom, cameraMoveToken, layerStyle, gpsFix, onCameraMoveStarted, onCameraIdle, modifier ->
+        QiblaMapLens(
+            cameraTarget = target,
+            shape = RoundedCornerShape(20.dp),
+            zoom = zoom,
+            bearingDegrees = 0.0,
+            layerStyle = layerStyle,
+            enableScroll = true,
+            enableZoom = true,
+            enableRotate = false,
+            enableTilt = false,
+            showNativeAttribution = false,
+            driveCameraFromProps = false,
+            cameraMoveToken = cameraMoveToken,
+            gpsFix = gpsFix,
+            showGpsDot = true,
+            onCameraMoveStarted = onCameraMoveStarted,
+            onCameraIdle = { cameraPosition ->
+                val latLng = cameraPosition.target ?: return@QiblaMapLens
+                onCameraIdle(GeoPoint(latLng.latitude, latLng.longitude))
+            },
             modifier = modifier,
         )
     },
@@ -220,6 +282,9 @@ fun QiblaScreen(
                             sheetWidth = sheetWidth,
                             sheetHeight = sheetMinHeight,
                         )
+                        val panPinMapHeight = QiblaLayoutMath.computePanPinMapHeightDp(
+                            sheetHeightDp = sheetMinHeight.value,
+                        ).dp
                         val stackButtons = QiblaLayoutMath.shouldStackActionButtons(
                             sheetWidthDp = sheetWidth.value,
                             fontScale = fontScale,
@@ -239,71 +304,128 @@ fun QiblaScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                if (!uiState.hasSelectedLocation) {
-                                    EmptyLocationBody(
-                                        onChooseLocation = onChangeLocationClick,
-                                    )
-                                } else {
-                                    // Calm inline turn cue / alignment status pill
-                                    QiblaStatusPill(uiState = uiState)
-
-                                    // 2-step manual progress bar
-                                    if (uiState.mode == QiblaMode.MANUAL_MAP) {
-                                        Spacer(Modifier.height(sectionGap))
-                                        ManualStepBar(
-                                            currentStep = uiState.manualStep,
-                                            onSelectStep1 = onReturnToManualStep1,
+                            AnimatedContent(
+                                targetState = when {
+                                    uiState.isPanPinOpen || uiState.mode == QiblaMode.PAN_PIN -> 2
+                                    !uiState.hasSelectedLocation -> 0
+                                    else -> 1
+                                },
+                                transitionSpec = {
+                                    (fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(240)))
+                                        .togetherWith(
+                                            fadeOut(tween(160)) + scaleOut(targetScale = 0.96f, animationSpec = tween(160)),
                                         )
-                                    }
+                                },
+                                label = "qiblaModeMorph",
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { bodyKind ->
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    when (bodyKind) {
+                                        0 -> EmptyLocationBody(
+                                            onChooseLocation = onChangeLocationClick,
+                                        )
+                                        2 -> QiblaPanPinSection(
+                                            uiState = uiState,
+                                            mapHeight = panPinMapHeight,
+                                            stackButtons = stackButtons,
+                                            sectionGap = sectionGap,
+                                            onSearchQueryChanged = onSearchQueryChanged,
+                                            onSubmitSearch = onSubmitSearch,
+                                            onSearchResultSelected = onSearchResultSelected,
+                                            onPanPinCameraTargetChanged = onPanPinCameraTargetChanged,
+                                            onPanPinDragStateChanged = onPanPinDragStateChanged,
+                                            onMovePendingPinToGps = onMovePendingPinToGps,
+                                            onToggleSatelliteLayer = onToggleSatelliteLayer,
+                                            onConfirmLocation = onConfirmPinnedLocation,
+                                            onCancel = onCancelPanPin,
+                                            panPinMapContent = panPinMapContent,
+                                        )
+                                        else -> {
+                                            // Calm inline turn cue / alignment status pill
+                                            QiblaStatusPill(uiState = uiState)
 
-                                    Spacer(Modifier.height(sectionGap))
+                                            // 2-step manual progress bar
+                                            if (uiState.mode == QiblaMode.MANUAL_MAP) {
+                                                Spacer(Modifier.height(sectionGap))
+                                                ManualStepBar(
+                                                    currentStep = uiState.manualStep,
+                                                    onSelectStep1 = onReturnToManualStep1,
+                                                )
+                                            }
 
-                                    // Central circular lens stage with unclipped Satellite toggle sibling
-                                    QiblaLensStage(
-                                        uiState = uiState,
-                                        lensSize = lensSize,
-                                        alignmentPulseKey = alignmentPulseKey,
-                                        onManualMapDrag = onManualMapDrag,
-                                        onToggleSatelliteLayer = onToggleSatelliteLayer,
-                                        mapContent = mapContent,
-                                    )
+                                            Spacer(Modifier.height(sectionGap))
 
-                                    Spacer(Modifier.height(sectionGap))
-
-                                    // Single calm prompt + True North metadata line
-                                    QiblaPromptCard(uiState = uiState)
-
-                                    Spacer(Modifier.height(sectionGap))
-
-                                    // Responsive action buttons (>= 48dp touch target, stacks when narrow/large font)
-                                    QiblaActionButtons(
-                                        uiState = uiState,
-                                        stackVertically = stackButtons,
-                                        onChangeLocationClick = onChangeLocationClick,
-                                        onEnterManualAlign = onEnterManualAlign,
-                                        onReturnToManualStep1 = onReturnToManualStep1,
-                                        onConfirmManualStep1 = onConfirmManualStep1,
-                                        onToggleManualGyroGuide = onToggleManualGyroGuide,
-                                    )
-
-                                    // Escape link in manual mode only (no redundant "Doesn't match your street?" link)
-                                    if (uiState.mode == QiblaMode.MANUAL_MAP) {
-                                        Spacer(Modifier.height(2.dp))
-                                        TextButton(
-                                            onClick = onBackToAutoRotate,
-                                            modifier = Modifier.heightIn(min = 40.dp),
-                                        ) {
-                                            Text(
-                                                text = stringResource(R.string.qibla_back_to_auto),
-                                                color = MaterialTheme.colorScheme.primary,
-                                                fontFamily = MainFont,
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Medium,
+                                            // Central circular lens stage with unclipped Satellite toggle sibling
+                                            QiblaLensStage(
+                                                uiState = uiState,
+                                                lensSize = lensSize,
+                                                alignmentPulseKey = alignmentPulseKey,
+                                                onManualMapDrag = onManualMapDrag,
+                                                onToggleSatelliteLayer = onToggleSatelliteLayer,
+                                                mapContent = mapContent,
                                             )
+
+                                            Spacer(Modifier.height(sectionGap))
+
+                                            // Single calm prompt + True North metadata line
+                                            QiblaPromptCard(uiState = uiState)
+
+                                            Spacer(Modifier.height(sectionGap))
+
+                                            // Responsive action buttons (>= 48dp touch target, stacks when narrow/large font)
+                                            QiblaActionButtons(
+                                                uiState = uiState,
+                                                stackVertically = stackButtons,
+                                                onChangeLocationClick = onChangeLocationClick,
+                                                onEnterManualAlign = onEnterManualAlign,
+                                                onReturnToManualStep1 = onReturnToManualStep1,
+                                                onConfirmManualStep1 = onConfirmManualStep1,
+                                                onToggleManualGyroGuide = onToggleManualGyroGuide,
+                                            )
+
+                                            // Clean one-tap Recenter on GPS action when a manual pin overrides a live GPS fix
+                                            if (uiState.canRecenterOnGps) {
+                                                Spacer(Modifier.height(2.dp))
+                                                TextButton(
+                                                    onClick = onRecenterOnGps,
+                                                    modifier = Modifier.heightIn(min = 42.dp),
+                                                ) {
+                                                    Icon(
+                                                        painter = painterResource(R.drawable.ic_my_location),
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(15.dp),
+                                                    )
+                                                    Spacer(Modifier.width(6.dp))
+                                                    Text(
+                                                        text = stringResource(R.string.qibla_recenter_gps),
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        fontFamily = MainFont,
+                                                        fontSize = 13.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                    )
+                                                }
+                                            }
+
+                                            // Escape link in manual mode only (no redundant "Doesn't match your street?" link)
+                                            if (uiState.mode == QiblaMode.MANUAL_MAP) {
+                                                Spacer(Modifier.height(2.dp))
+                                                TextButton(
+                                                    onClick = onBackToAutoRotate,
+                                                    modifier = Modifier.heightIn(min = 40.dp),
+                                                ) {
+                                                    Text(
+                                                        text = stringResource(R.string.qibla_back_to_auto),
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        fontFamily = MainFont,
+                                                        fontSize = 13.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -903,38 +1025,51 @@ private fun QiblaLensStage(
 
         // Satellite / Map toggle pill placed OUTSIDE the stage Box so it can never overlap E/S
         // cardinal glyphs or the lens bezel on narrow screens, Arabic labels, or large fonts.
-        val isSat = uiState.mapLayerStyle == MapLayerStyle.SATELLITE_ONLINE_ONLY
-        Surface(
-            onClick = onToggleSatelliteLayer,
+        SatelliteMapTogglePill(
+            layerStyle = uiState.mapLayerStyle,
+            onToggle = onToggleSatelliteLayer,
             modifier = Modifier
                 .align(Alignment.End)
                 .padding(end = 4.dp),
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            shadowElevation = 3.dp,
+        )
+    }
+}
+
+@Composable
+internal fun SatelliteMapTogglePill(
+    layerStyle: MapLayerStyle,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isSat = layerStyle == MapLayerStyle.SATELLITE_ONLINE_ONLY
+    Surface(
+        onClick = onToggle,
+        modifier = modifier,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = 3.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                LayerStackIcon(
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(13.dp),
-                )
-                Text(
-                    text = stringResource(
-                        if (isSat) R.string.qibla_layer_map else R.string.qibla_layer_satellite,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontFamily = MainFont,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    style = tightTextStyle,
-                    maxLines = 1,
-                )
-            }
+            LayerStackIcon(
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(13.dp),
+            )
+            Text(
+                text = stringResource(
+                    if (isSat) R.string.qibla_layer_map else R.string.qibla_layer_satellite,
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+                fontFamily = MainFont,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                style = tightTextStyle,
+                maxLines = 1,
+            )
         }
     }
 }

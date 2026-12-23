@@ -1,7 +1,12 @@
 package com.islamnotify.qibla.presentation
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.islamnotify.qibla.data.location.QiblaLocationRepository
+import com.islamnotify.qibla.data.location.QiblaLocationSearchRepository
+import com.islamnotify.qibla.data.location.QiblaSearchResult
 import com.islamnotify.qibla.data.map.MapLayerStyle
+import com.islamnotify.qibla.data.map.QiblaMapConfig
 import com.islamnotify.qibla.domain.QiblaModeResolver
 import com.islamnotify.qibla.domain.math.AngleMath
 import com.islamnotify.qibla.domain.math.QiblaCalculator
@@ -17,6 +22,8 @@ import com.islamnotify.qibla.domain.sensor.MagneticHealthReport
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,21 +31,36 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * ViewModel for Stage 4's unified Qibla screen shell:
+ * ViewModel for the unified Qibla screen shell (Stages 4–5):
+ * - Loads persisted `selectedLocation` + `locationLabel` + `isLocationManuallyPinned` on init.
  * - Lifecycle-safe sensor collection via [collectSensors] (call inside `repeatOnLifecycle(STARTED)`).
  * - Circular low-pass smoothing preventing wrap-around snaps across `0°/360°`.
  * - Alignment hysteresis (enter `<= 8°`, exit `> 12°`) with single haptic pulse on `false -> true`.
  * - Honest 2-step **Align manually** state machine with strictly opt-in pure-gyro turn guide.
+ * - **Pan the Map** (Pin Mode) with search-on-submit geocoder + offline city fallback & persistence.
  */
 @HiltViewModel
-class QiblaViewModel @Inject constructor(
+class QiblaViewModel internal constructor(
     private val sensorSource: QiblaSensorSource,
+    private val locationRepository: QiblaLocationRepository,
+    private val searchRepository: QiblaLocationSearchRepository,
+    overrideScope: CoroutineScope?,
 ) : ViewModel() {
 
+    @Inject
+    constructor(
+        sensorSource: QiblaSensorSource,
+        locationRepository: QiblaLocationRepository,
+        searchRepository: QiblaLocationSearchRepository,
+    ) : this(sensorSource, locationRepository, searchRepository, overrideScope = null)
+
+    private val workScope: CoroutineScope = overrideScope ?: viewModelScope
     private val gyroTurnTracker = GyroTurnTracker()
 
     private var isUserManualOverride: Boolean = false
@@ -48,6 +70,16 @@ class QiblaViewModel @Inject constructor(
     private var needsGyroAnchor: Boolean = false
     private var hasMapTilesOrInternet: Boolean = true
     private var isSunUsable: Boolean = false
+    private var hasUserLocationMutation: Boolean = false
+
+    // Saved snapshot so Cancel in Pan/Pin restores prior mode cleanly without side effects.
+    private var savedModeBeforePanPin: QiblaMode? = null
+    private var savedManualStepBeforePanPin: Int = 1
+    private var savedManualAngleBeforePanPin: Double = 0.0
+    private var savedManualGuideBeforePanPin: Boolean = false
+    private var savedUserManualOverrideBeforePanPin: Boolean = false
+    private var pendingLabelOrigin: GeoPoint? = null
+    private var searchJob: Job? = null
 
     private val _uiState = MutableStateFlow(initialUiState())
     val uiState: StateFlow<QiblaUiState> = _uiState.asStateFlow()
@@ -55,6 +87,12 @@ class QiblaViewModel @Inject constructor(
     private val _hapticEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     /** Emits exactly once on each `false -> true` alignment transition in live-guided modes. */
     val hapticEvents: SharedFlow<Unit> = _hapticEvents.asSharedFlow()
+
+    init {
+        workScope.launch {
+            loadPersistedLocation()
+        }
+    }
 
     private fun initialUiState(): QiblaUiState {
         val caps = sensorSource.capabilities()
@@ -68,6 +106,42 @@ class QiblaViewModel @Inject constructor(
             hasRealGyroscope = caps.hasRealGyroscope,
             hasMagnetometer = caps.hasMagnetometer,
         )
+    }
+
+    private suspend fun loadPersistedLocation() {
+        val persisted = locationRepository.persistedLocation.firstOrNull() ?: return
+        val point = persisted.state.selectedLocation?.takeIf { it.isValid() } ?: return
+        if (hasUserLocationMutation) return
+
+        // If an unpinned GPS fix already arrived before DataStore finished loading, prefer the
+        // fresh GPS fix; if the persisted location was manually pinned, keep the pin intact.
+        val currentState = _uiState.value
+        val shouldApply = persisted.state.isLocationManuallyPinned || !currentState.hasSelectedLocation
+        if (!shouldApply) return
+
+        sensorSource.updateLocation(point)
+        val bearing = QiblaCalculator.calculate(point)
+        _uiState.update { current ->
+            if (hasUserLocationMutation) return@update current
+            if (!persisted.state.isLocationManuallyPinned && current.hasSelectedLocation) {
+                return@update current
+            }
+            val mergedLocation = current.locationState.copy(
+                selectedLocation = point,
+                isLocationManuallyPinned = persisted.state.isLocationManuallyPinned,
+            )
+            val updated = current.copy(
+                locationState = mergedLocation,
+                locationLabel = persisted.label,
+                bearingResult = bearing,
+            )
+            val nextMode = if (current.isPanPinOpen) QiblaMode.PAN_PIN else resolveModeFor(updated)
+            applyAlignmentHysteresis(
+                state = updated.copy(mode = nextMode),
+                previousAligned = false,
+                emitHaptic = false,
+            )
+        }
     }
 
     /**
@@ -84,11 +158,12 @@ class QiblaViewModel @Inject constructor(
     }
 
     /**
-     * Sets the active location (e.g., from a saved location or Stage 5 picker) and updates
+     * Sets the active location (e.g., from a saved location or fixture) and updates
      * the Qibla bearing and geomagnetic model expectation.
      */
     fun setLocation(point: GeoPoint, label: String? = null, isManuallyPinned: Boolean = false) {
         if (!point.isValid()) return
+        hasUserLocationMutation = true
         sensorSource.updateLocation(point)
         val bearing = QiblaCalculator.calculate(point)
         _uiState.update { current ->
@@ -97,7 +172,9 @@ class QiblaViewModel @Inject constructor(
             } else {
                 current.locationState.withGpsUpdate(LocationFix(point))
             }
-            val nextMode = resolveModeFor(current.copy(locationState = updatedLocation))
+            val nextMode = if (current.isPanPinOpen) QiblaMode.PAN_PIN else resolveModeFor(
+                current.copy(locationState = updatedLocation),
+            )
             val next = current.copy(
                 mode = nextMode,
                 locationState = updatedLocation,
@@ -107,6 +184,340 @@ class QiblaViewModel @Inject constructor(
             applyAlignmentHysteresis(next, previousAligned = false, emitHaptic = false)
         }
     }
+
+    /**
+     * Applies an incoming GPS reading. Always records [LocationFix] (so Pan/Pin can display the
+     * drifted blue dot + accuracy halo), and never overwrites a manually pinned location.
+     */
+    fun onGpsFix(fix: LocationFix, label: String? = null) {
+        if (!fix.point.isValid()) return
+        val wasPinned = _uiState.value.locationState.isLocationManuallyPinned
+        if (!wasPinned) {
+            sensorSource.updateLocation(fix.point)
+        }
+        val newBearing = if (!wasPinned) QiblaCalculator.calculate(fix.point) else null
+
+        _uiState.update { current ->
+            val updatedLocation = current.locationState.withGpsUpdate(fix)
+            if (current.locationState.isLocationManuallyPinned) {
+                return@update current.copy(locationState = updatedLocation)
+            }
+            val nextBearing = newBearing ?: QiblaCalculator.calculate(fix.point)
+            val nextMode = if (current.isPanPinOpen) QiblaMode.PAN_PIN else resolveModeFor(
+                current.copy(locationState = updatedLocation),
+            )
+            val next = current.copy(
+                mode = nextMode,
+                locationState = updatedLocation,
+                locationLabel = label ?: current.locationLabel,
+                bearingResult = nextBearing,
+            )
+            applyAlignmentHysteresis(next, previousAligned = false, emitHaptic = false)
+        }
+    }
+
+    // ------------------------------------------------------------------ Stage 5: Pan / Pin mode
+
+    /** Enters North-up **Pan the Map** (Pin Mode) without discarding the current location. */
+    fun openPanPin() {
+        val current = _uiState.value
+        if (current.isPanPinOpen) return
+
+        savedModeBeforePanPin = current.mode
+        savedManualStepBeforePanPin = current.manualStep
+        savedManualAngleBeforePanPin = current.manualMapAngleDeg
+        savedManualGuideBeforePanPin = current.isManualGuideActive
+        savedUserManualOverrideBeforePanPin = isUserManualOverride
+
+        val startingPoint = current.locationState.selectedLocation?.takeIf { it.isValid() }
+            ?: current.locationState.gpsFix?.point?.takeIf { it.isValid() }
+            ?: DEFAULT_PAN_PIN_CENTER
+        val hasKnownAnchor = current.locationState.selectedLocation?.isValid() == true ||
+            current.locationState.gpsFix?.point?.isValid() == true
+        val startingZoom = if (hasKnownAnchor) QiblaMapConfig.DEFAULT_ZOOM else FALLBACK_PAN_PIN_ZOOM
+
+        pendingLabelOrigin = current.locationLabel?.let { startingPoint }
+
+        _uiState.update { state ->
+            state.copy(
+                mode = QiblaMode.PAN_PIN,
+                isPanPinOpen = true,
+                pendingPinLocation = startingPoint,
+                pendingPinLabel = state.locationLabel,
+                panPinZoom = startingZoom,
+                panPinCameraMoveToken = state.panPinCameraMoveToken + 1,
+                isPinDragging = false,
+                searchQuery = "",
+                searchResults = emptyList(),
+                isSearching = false,
+                hasSearched = false,
+                isSearchOfflineFallback = false,
+                isAligned = false,
+            )
+        }
+    }
+
+    /** Exits Pan/Pin mode and restores the exact prior mode and location without persisting. */
+    fun cancelPanPin() {
+        searchJob?.cancel()
+        searchJob = null
+        pendingLabelOrigin = null
+        val prevMode = savedModeBeforePanPin
+        val prevStep = savedManualStepBeforePanPin
+        val prevAngle = savedManualAngleBeforePanPin
+        val prevGuide = savedManualGuideBeforePanPin
+        isUserManualOverride = savedUserManualOverrideBeforePanPin
+        savedModeBeforePanPin = null
+
+        _uiState.update { current ->
+            if (!current.isPanPinOpen) return@update current
+            val base = current.copy(
+                isPanPinOpen = false,
+                pendingPinLocation = null,
+                pendingPinLabel = null,
+                isPinDragging = false,
+                searchQuery = "",
+                searchResults = emptyList(),
+                isSearching = false,
+                hasSearched = false,
+                isSearchOfflineFallback = false,
+                manualStep = prevStep,
+                manualMapAngleDeg = prevAngle,
+                isManualGuideActive = prevGuide,
+            )
+            val restoredMode = when {
+                prevMode == QiblaMode.MANUAL_MAP -> QiblaMode.MANUAL_MAP
+                prevMode == QiblaMode.AUTO_ROTATE_MAP && base.hasMagnetometer && base.magneticHealth == MagneticHealth.CLEAN ->
+                    QiblaMode.AUTO_ROTATE_MAP
+                else -> resolveModeFor(base)
+            }
+            applyAlignmentHysteresis(
+                state = base.copy(mode = restoredMode),
+                previousAligned = false,
+                emitHaptic = false,
+            )
+        }
+    }
+
+    /** Records the latest camera center when panning stops inside Pan/Pin mode. */
+    fun onPanPinCameraTargetChanged(point: GeoPoint) {
+        if (!point.isValid()) return
+        _uiState.update { current ->
+            if (!current.isPanPinOpen) return@update current
+            val origin = pendingLabelOrigin
+            val keepLabel = if (origin == null) {
+                true
+            } else {
+                abs(point.latitude - origin.latitude) <= LABEL_CLEAR_DISTANCE_DEG &&
+                    abs(point.longitude - origin.longitude) <= LABEL_CLEAR_DISTANCE_DEG
+            }
+            if (!keepLabel) {
+                pendingLabelOrigin = null
+            }
+            current.copy(
+                pendingPinLocation = point,
+                pendingPinLabel = if (keepLabel) current.pendingPinLabel else null,
+                isPinDragging = false,
+            )
+        }
+    }
+
+    /** Lifts/drops the fixed center teardrop pin smoothly while the user drags the map. */
+    fun onPanPinDragStateChanged(isDragging: Boolean) {
+        _uiState.update { current ->
+            if (!current.isPanPinOpen || current.isPinDragging == isDragging) return@update current
+            current.copy(isPinDragging = isDragging)
+        }
+    }
+
+    /** Moves the pending Pan/Pin map camera back over the blue GPS dot without leaving Pan/Pin. */
+    fun movePendingPinToGps() {
+        val current = _uiState.value
+        val gpsPoint = current.locationState.gpsFix?.point?.takeIf { it.isValid() } ?: return
+        if (!current.isPanPinOpen) return
+        pendingLabelOrigin = null
+        _uiState.update { state ->
+            state.copy(
+                pendingPinLocation = gpsPoint,
+                pendingPinLabel = null,
+                panPinZoom = QiblaMapConfig.DEFAULT_ZOOM,
+                panPinCameraMoveToken = state.panPinCameraMoveToken + 1,
+                isPinDragging = false,
+            )
+        }
+    }
+
+    /**
+     * Updates the search text field strictly locally — **never** triggers geocoding per keystroke.
+     * Call [submitSearch] when the user submits the query.
+     */
+    fun onSearchQueryChanged(query: String) {
+        _uiState.update { current ->
+            if (query.isBlank()) {
+                current.copy(
+                    searchQuery = query,
+                    searchResults = emptyList(),
+                    hasSearched = false,
+                    isSearchOfflineFallback = false,
+                )
+            } else {
+                current.copy(searchQuery = query)
+            }
+        }
+    }
+
+    /** Executes a single search-on-submit request (Android Geocoder with offline city fallback). */
+    fun submitSearch() {
+        val current = _uiState.value
+        val query = current.searchQuery.trim()
+        if (!current.isPanPinOpen || query.isEmpty()) return
+
+        searchJob?.cancel()
+        _uiState.update {
+            it.copy(
+                isSearching = true,
+                hasSearched = false,
+                isSearchOfflineFallback = false,
+            )
+        }
+        searchJob = workScope.launch {
+            val results = searchRepository.search(query)
+            if (!isActive) return@launch
+            _uiState.update { state ->
+                if (!state.isPanPinOpen) return@update state
+                state.copy(
+                    searchResults = results,
+                    isSearching = false,
+                    hasSearched = true,
+                    isSearchOfflineFallback = results.isNotEmpty() && results.all { it.isOfflineFallback },
+                )
+            }
+        }
+    }
+
+    /**
+     * Centers the Pan/Pin map on the selected [result] and populates the pending label while
+     * staying in [QiblaMode.PAN_PIN] so the user can fine-tune the pin to their exact building.
+     */
+    fun onSearchResultSelected(result: QiblaSearchResult) {
+        if (!result.point.isValid()) return
+        pendingLabelOrigin = result.point
+        _uiState.update { current ->
+            if (!current.isPanPinOpen) return@update current
+            current.copy(
+                pendingPinLocation = result.point,
+                pendingPinLabel = result.name,
+                searchQuery = result.name,
+                searchResults = emptyList(),
+                isSearching = false,
+                hasSearched = false,
+                isSearchOfflineFallback = false,
+                panPinZoom = SEARCH_RESULT_ZOOM,
+                panPinCameraMoveToken = current.panPinCameraMoveToken + 1,
+                isPinDragging = false,
+            )
+        }
+    }
+
+    /**
+     * Confirms [cameraTarget] (or the current pending pin target) as the user's manually pinned
+     * location, persists it to DataStore, recomputes Qibla bearing & geomagnetic field, and exits
+     * Pan/Pin back to the circular Map-Compass view.
+     */
+    fun confirmPinnedLocation(cameraTarget: GeoPoint? = null) {
+        val current = _uiState.value
+        if (!current.isPanPinOpen) return
+        val target = (cameraTarget ?: current.pendingPinLocation)?.takeIf { it.isValid() } ?: return
+
+        searchJob?.cancel()
+        searchJob = null
+        hasUserLocationMutation = true
+
+        val resolvedLabel = current.pendingPinLabel?.trim()?.takeIf { it.isNotEmpty() }
+        val prevStep = savedManualStepBeforePanPin
+        val prevAngle = savedManualAngleBeforePanPin
+        val prevGuide = savedManualGuideBeforePanPin
+        val prevMode = savedModeBeforePanPin
+        isUserManualOverride = savedUserManualOverrideBeforePanPin
+        savedModeBeforePanPin = null
+        pendingLabelOrigin = null
+
+        sensorSource.updateLocation(target)
+        val bearing = QiblaCalculator.calculate(target)
+
+        _uiState.update { state ->
+            val updatedLocation = state.locationState.withManualPin(target)
+            val base = state.copy(
+                locationState = updatedLocation,
+                locationLabel = resolvedLabel,
+                bearingResult = bearing,
+                isPanPinOpen = false,
+                pendingPinLocation = null,
+                pendingPinLabel = null,
+                isPinDragging = false,
+                searchQuery = "",
+                searchResults = emptyList(),
+                isSearching = false,
+                hasSearched = false,
+                isSearchOfflineFallback = false,
+                manualStep = prevStep,
+                manualMapAngleDeg = prevAngle,
+                isManualGuideActive = prevGuide,
+            )
+            val nextMode = when {
+                prevMode == QiblaMode.MANUAL_MAP && isUserManualOverride -> QiblaMode.MANUAL_MAP
+                else -> resolveModeFor(base)
+            }
+            applyAlignmentHysteresis(
+                state = base.copy(mode = nextMode),
+                previousAligned = false,
+                emitHaptic = false,
+            )
+        }
+
+        workScope.launch {
+            locationRepository.savePinnedLocation(target, resolvedLabel)
+        }
+    }
+
+    /**
+     * Clears any manual pin and snaps back to the latest [QiblaLocationState.gpsFix], persisting
+     * the cleared pin flag and recomputing bearing & geomagnetic field.
+     */
+    fun recenterOnGps() {
+        val current = _uiState.value
+        val gpsFix = current.locationState.gpsFix ?: return
+        if (!gpsFix.point.isValid()) return
+
+        hasUserLocationMutation = true
+        val recentered = current.locationState.recenterOnGps()
+        sensorSource.updateLocation(gpsFix.point)
+        val bearing = QiblaCalculator.calculate(gpsFix.point)
+
+        _uiState.update { state ->
+            val updated = state.copy(
+                locationState = recentered,
+                locationLabel = null,
+                bearingResult = bearing,
+                pendingPinLocation = if (state.isPanPinOpen) gpsFix.point else state.pendingPinLocation,
+                pendingPinLabel = if (state.isPanPinOpen) null else state.pendingPinLabel,
+                panPinZoom = if (state.isPanPinOpen) QiblaMapConfig.DEFAULT_ZOOM else state.panPinZoom,
+                panPinCameraMoveToken = if (state.isPanPinOpen) state.panPinCameraMoveToken + 1 else state.panPinCameraMoveToken,
+            )
+            val nextMode = if (state.isPanPinOpen) QiblaMode.PAN_PIN else resolveModeFor(updated)
+            applyAlignmentHysteresis(
+                state = updated.copy(mode = nextMode),
+                previousAligned = false,
+                emitHaptic = false,
+            )
+        }
+
+        workScope.launch {
+            locationRepository.clearManualPin()
+        }
+    }
+
+    // ------------------------------------------------------------------ Stage 4: Manual align
 
     /** Enters Step 1 of the honest **Align manually** flow (no auto-rotation). */
     fun enterManualAlign() {
@@ -304,6 +715,9 @@ class QiblaViewModel @Inject constructor(
                 magneticHealth = report.health,
                 hasMagnetometer = hasMag,
             )
+            if (current.isPanPinOpen) {
+                return@update updated
+            }
             val resolvedMode = resolveModeFor(updated)
             if (resolvedMode != current.mode && resolvedMode == QiblaMode.MANUAL_MAP) {
                 gyroTurnTracker.reset()
@@ -381,7 +795,7 @@ class QiblaViewModel @Inject constructor(
             isLocationManuallyPinned = state.locationState.isLocationManuallyPinned,
             isSunUsable = isSunUsable,
             isUserManualOverride = isUserManualOverride,
-            isPanPinOpen = false,
+            isPanPinOpen = state.isPanPinOpen,
         ),
     )
 
@@ -418,5 +832,9 @@ class QiblaViewModel @Inject constructor(
         const val ALIGN_ENTER_TOLERANCE_DEG: Double = 8.0
         const val ALIGN_EXIT_TOLERANCE_DEG: Double = 12.0
         const val HEADING_SMOOTHING_ALPHA: Double = 0.22
+        const val SEARCH_RESULT_ZOOM: Double = 15.5
+        const val FALLBACK_PAN_PIN_ZOOM: Double = 4.5
+        private const val LABEL_CLEAR_DISTANCE_DEG: Double = 0.01
+        val DEFAULT_PAN_PIN_CENTER: GeoPoint = GeoPoint(latitude = 21.4225, longitude = 39.8262)
     }
 }

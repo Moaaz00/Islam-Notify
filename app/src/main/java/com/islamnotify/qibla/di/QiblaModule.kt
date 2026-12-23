@@ -1,6 +1,16 @@
 package com.islamnotify.qibla.di
 
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.dataStoreFile
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
+import com.islamnotify.qibla.data.location.AndroidQiblaLocationSearchRepository
+import com.islamnotify.qibla.data.location.QiblaLocationRepository
+import com.islamnotify.qibla.data.location.QiblaLocationSearchRepository
+import com.islamnotify.qibla.data.location.QiblaLocationStore
 import com.islamnotify.qibla.data.sensor.HeadingSensorEngine
 import com.islamnotify.qibla.presentation.HeadingSensorEngineSource
 import com.islamnotify.qibla.presentation.QiblaSensorSource
@@ -9,11 +19,38 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import javax.inject.Qualifier
 import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
 object QiblaModule {
+
+    @Qualifier
+    @Retention(AnnotationRetention.RUNTIME)
+    annotation class QiblaLocationPrefs
+
+    @Provides
+    @Singleton
+    @QiblaLocationPrefs
+    fun provideQiblaLocationPreferences(
+        @ApplicationContext context: Context,
+    ): DataStore<Preferences> = PreferenceDataStoreFactory.create(
+        corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+        produceFile = { context.dataStoreFile("qibla_location.preferences_pb") },
+    )
+
+    @Provides
+    @Singleton
+    fun provideQiblaLocationRepository(
+        @QiblaLocationPrefs dataStore: DataStore<Preferences>,
+    ): QiblaLocationRepository = QiblaLocationStore(dataStore)
+
+    @Provides
+    @Singleton
+    fun provideQiblaLocationSearchRepository(
+        @ApplicationContext context: Context,
+    ): QiblaLocationSearchRepository = AndroidQiblaLocationSearchRepository(context)
 
     @Provides
     @Singleton
