@@ -13,6 +13,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -374,8 +375,8 @@ fun TopPhonePointer(
 
     Canvas(
         modifier = modifier
-            .size(width = 16.dp, height = 12.dp)
-            .offset(y = -(lensSize / 2f) - 2.dp),
+            .size(width = 16.dp, height = 11.dp)
+            .offset(y = -(lensSize / 2f) + 3.dp),
     ) {
         val path = Path().apply {
             moveTo(size.width / 2f, size.height)
@@ -383,6 +384,7 @@ fun TopPhonePointer(
             lineTo(size.width, 0f)
             close()
         }
+        drawPath(path, Color.White.copy(alpha = 0.9f), style = Stroke(width = 2.dp.toPx()))
         drawPath(path, pointerColor)
     }
 }
@@ -407,7 +409,7 @@ fun TrueNorthCardinalRing(
     val normalTextColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
     val northTextColor = palette.terra
     val labelSizeSp = if (lensSize < 210.dp) 10.sp else 11.sp
-    val labelRadius = ringSize / 2f - 6.dp
+    val labelRadius = ringSize / 2f - 4.dp
 
     val labelN = stringResource(R.string.qibla_cardinal_n)
     val labelE = stringResource(R.string.qibla_cardinal_e)
@@ -461,7 +463,7 @@ fun TrueNorthCardinalRing(
                 fontWeight = if (isNorth) FontWeight.Bold else FontWeight.SemiBold,
                 maxLines = 1,
                 modifier = Modifier
-                    .offset(x = dx, y = dy)
+                    .absoluteOffset(x = dx, y = dy)
                     .graphicsLayer { rotationZ = activeHeadingDeg },
             )
         }
