@@ -33,8 +33,8 @@ android {
         //   major: redesign/breaking change (minor,patch→0)
         // versionCode is derived so it always increases with the name; never set it by hand.
         val major = 3
-        val minor = 0
-        val patch = 2
+        val minor = 1
+        val patch = 0
         versionName = "$major.$minor.$patch"
         versionCode = major * 10000 + minor * 100 + patch
 
