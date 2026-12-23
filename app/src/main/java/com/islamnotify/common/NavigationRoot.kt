@@ -76,6 +76,7 @@ import com.islamnotify.common.domain.CrashReporterProvider
 import com.islamnotify.common.navigation.AppBottomBar
 import com.islamnotify.common.navigation.BottomTab
 import com.islamnotify.calendar.presentation.CalendarRoute
+import com.islamnotify.qibla.presentation.QiblaRoute
 import com.islamnotify.athkar.presentation.athkarGraph
 import com.islamnotify.athkar.presentation.home.AthkarHomeScreen
 import com.islamnotify.location.presentation.locationGraph
@@ -168,7 +169,8 @@ fun NavigationRoot(
         onTabRoot -> currentTab != BottomTab.ALARMS
         else -> currentDestination.hasRoute<Screen.AthkarList>() ||
             currentDestination.hasRoute<Screen.AthkarOccasions>() ||
-            currentDestination.hasRoute<Screen.AthkarEdit>()
+            currentDestination.hasRoute<Screen.AthkarEdit>() ||
+            currentDestination.hasRoute<Screen.Qibla>()
     }
     SystemBarsEffect(
         SystemBarsSpec.of(
@@ -308,6 +310,9 @@ fun NavigationRoot(
                             onRefresh = { viewModel.refreshData() },
                             onSettingsClick = {
                                 navController.navigate(Screen.Settings)
+                            },
+                            onQiblaClick = {
+                                navController.navigateFromResumed(Screen.Qibla)
                             },
                             onOpenLocation = openLocationSettings,
                             onChooseCity = { navController.navigate(Screen.CitySearch) },
@@ -653,6 +658,11 @@ fun NavigationRoot(
         // ===== Prayer Alarms (pushed editor; tab root is hosted by the bottom-bar pager) =====
         composable<Screen.AlarmEdit> {
             AlarmEditRoute(onClose = { navController.popBackStack() })
+        }
+
+        // ===== Qibla =====
+        composable<Screen.Qibla> {
+            QiblaRoute(onBack = { navController.popBackStack() })
         }
 
         // ===== Athkar ===== (pushed screens; tab root is hosted by the bottom-bar pager)

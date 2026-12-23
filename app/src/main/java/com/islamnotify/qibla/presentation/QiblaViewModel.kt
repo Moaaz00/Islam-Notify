@@ -2,11 +2,13 @@ package com.islamnotify.qibla.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.islamnotify.qibla.data.location.QiblaAppLocationSource
 import com.islamnotify.qibla.data.location.QiblaLocationRepository
 import com.islamnotify.qibla.data.location.QiblaLocationSearchRepository
 import com.islamnotify.qibla.data.location.QiblaSearchResult
 import com.islamnotify.qibla.data.map.MapLayerStyle
 import com.islamnotify.qibla.data.map.QiblaMapConfig
+import com.islamnotify.qibla.data.network.QiblaConnectivityObserver
 import com.islamnotify.qibla.domain.QiblaModeResolver
 import com.islamnotify.qibla.domain.math.AngleMath
 import com.islamnotify.qibla.domain.math.QiblaCalculator
@@ -27,6 +29,8 @@ import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -54,6 +58,8 @@ class QiblaViewModel internal constructor(
     private val searchRepository: QiblaLocationSearchRepository,
     overrideScope: CoroutineScope?,
     private val clockMillis: () -> Long = System::currentTimeMillis,
+    private val connectivityObserver: QiblaConnectivityObserver? = null,
+    private val appLocationSource: QiblaAppLocationSource? = null,
 ) : ViewModel() {
 
     @Inject
@@ -61,12 +67,16 @@ class QiblaViewModel internal constructor(
         sensorSource: QiblaSensorSource,
         locationRepository: QiblaLocationRepository,
         searchRepository: QiblaLocationSearchRepository,
+        connectivityObserver: QiblaConnectivityObserver,
+        appLocationSource: QiblaAppLocationSource,
     ) : this(
         sensorSource = sensorSource,
         locationRepository = locationRepository,
         searchRepository = searchRepository,
         overrideScope = null,
         clockMillis = System::currentTimeMillis,
+        connectivityObserver = connectivityObserver,
+        appLocationSource = appLocationSource,
     )
 
     private val workScope: CoroutineScope = overrideScope ?: viewModelScope
@@ -79,6 +89,7 @@ class QiblaViewModel internal constructor(
     private var lastGameRotationAzimuthDeg: Double? = null
     private var needsGyroAnchor: Boolean = false
     private var hasUserLocationMutation: Boolean = false
+    private var hasLoadedPersistedLocation: Boolean = false
 
     // Saved snapshot so Cancel in Pan/Pin restores prior mode cleanly without side effects.
     private var savedModeBeforePanPin: QiblaMode? = null
@@ -99,6 +110,7 @@ class QiblaViewModel internal constructor(
     init {
         workScope.launch {
             loadPersistedLocation()
+            loadAppLocationIfPermitted()
         }
     }
 
@@ -117,6 +129,7 @@ class QiblaViewModel internal constructor(
     }
 
     private suspend fun loadPersistedLocation() {
+        hasLoadedPersistedLocation = true
         val persisted = locationRepository.persistedLocation.firstOrNull() ?: return
         val point = persisted.state.selectedLocation?.takeIf { it.isValid() } ?: return
         if (hasUserLocationMutation) return
@@ -164,6 +177,43 @@ class QiblaViewModel internal constructor(
         launch { sensorSource.magneticHealthReports().collect(::onMagneticHealthReport) }
         if (_uiState.value.hasRealGyroscope) {
             launch { sensorSource.gameRotationAzimuthDegrees().collect(::onGameRotationAzimuth) }
+        }
+    }
+
+    /**
+     * Collects validated network availability and updates [setHasMapTilesOrInternet].
+     * Cancelling the caller coroutine cleanly unregisters the underlying `NetworkCallback`.
+     */
+    suspend fun collectConnectivity() {
+        val observer = connectivityObserver ?: return
+        observer.observeIsOnline().collect { isOnline ->
+            setHasMapTilesOrInternet(isOnline)
+        }
+    }
+
+    /**
+     * Pulls the latest/last-known GPS fix from the app's existing location stack when permission
+     * is already granted. Never prompts for permission and never overwrites a manual pin.
+     */
+    suspend fun loadAppLocationIfPermitted() {
+        if (!hasLoadedPersistedLocation) {
+            loadPersistedLocation()
+        }
+        val source = appLocationSource ?: return
+        val appFix = source.getLastKnownFixIfPermitted() ?: return
+        onGpsFix(fix = appFix.fix, label = appFix.label)
+    }
+
+    /**
+     * Refreshes [QiblaUiState.shadowGuidance] periodically while the screen is visible.
+     */
+    suspend fun refreshShadowGuidancePeriodically(
+        intervalMillis: Long = SHADOW_REFRESH_INTERVAL_MS,
+    ) {
+        val safeIntervalMs = intervalMillis.coerceAtLeast(1_000L)
+        while (currentCoroutineContext().isActive) {
+            delay(safeIntervalMs)
+            refreshShadowGuidance(clockMillis())
         }
     }
 
@@ -953,6 +1003,7 @@ class QiblaViewModel internal constructor(
         const val ALIGN_ENTER_TOLERANCE_DEG: Double = 8.0
         const val ALIGN_EXIT_TOLERANCE_DEG: Double = 12.0
         const val HEADING_SMOOTHING_ALPHA: Double = 0.22
+        const val SHADOW_REFRESH_INTERVAL_MS: Long = 60_000L
         const val SEARCH_RESULT_ZOOM: Double = 15.5
         const val FALLBACK_PAN_PIN_ZOOM: Double = 4.5
         private const val LABEL_CLEAR_DISTANCE_DEG: Double = 0.01

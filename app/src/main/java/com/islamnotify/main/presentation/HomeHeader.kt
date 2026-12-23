@@ -206,6 +206,7 @@ internal fun HomeHeader(
     countDown: CountDownDataModel,
     showCountdown: Boolean,
     onSettingsClick: () -> Unit,
+    onQiblaClick: () -> Unit = {},
     onUseMyLocation: () -> Unit,
     onRetry: () -> Unit,
     onChooseCity: () -> Unit,
@@ -245,6 +246,7 @@ internal fun HomeHeader(
                 chip = chip,
                 onLocationChipClick = onLocationChipClick,
                 contentColor = colors.onHeader,
+                onQiblaClick = onQiblaClick,
                 onSettingsClick = onSettingsClick
             )
             when (hero) {
@@ -293,6 +295,7 @@ private fun HeaderTopRow(
     chip: HeaderChip,
     onLocationChipClick: () -> Unit,
     contentColor: Color,
+    onQiblaClick: () -> Unit,
     onSettingsClick: () -> Unit
 ) {
     Row(
@@ -306,7 +309,7 @@ private fun HeaderTopRow(
         if (chip is HeaderChip.None) {
             Spacer(Modifier.width(TouchSize))
         } else {
-            // Takes what the settings button leaves; a long name ends in "…" instead of pushing it.
+            // Takes what the Qibla and settings buttons leave; a long name ends in "…".
             LocationChip(
                 chip = chip,
                 onClick = onLocationChipClick,
@@ -314,7 +317,39 @@ private fun HeaderTopRow(
                 modifier = Modifier.weight(1f, fill = false)
             )
         }
-        SettingsButton(contentColor = contentColor, onClick = onSettingsClick)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            QiblaButton(contentColor = contentColor, onClick = onQiblaClick)
+            SettingsButton(contentColor = contentColor, onClick = onSettingsClick)
+        }
+    }
+}
+
+@Composable
+private fun QiblaButton(
+    contentColor: Color,
+    onClick: () -> Unit
+) {
+    val label = stringResource(R.string.qibla_title)
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .size(TouchSize)
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(color = contentColor),
+                role = Role.Button,
+                onClick = onClick
+            )
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_qibla),
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(22.dp)
+        )
     }
 }
 

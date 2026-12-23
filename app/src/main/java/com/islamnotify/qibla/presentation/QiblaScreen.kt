@@ -1,6 +1,9 @@
 package com.islamnotify.qibla.presentation
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -49,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -95,6 +99,7 @@ import com.islamnotify.main.presentation.MainFont
 import com.islamnotify.main.presentation.tightTextStyle
 import com.islamnotify.qibla.data.location.QiblaSearchResult
 import com.islamnotify.qibla.data.map.MapLayerStyle
+import com.islamnotify.qibla.data.map.MapLibreInitializer
 import com.islamnotify.qibla.data.map.QiblaMapConfig
 import com.islamnotify.qibla.data.map.QiblaMapLens
 import com.islamnotify.qibla.domain.model.GeoPoint
@@ -106,11 +111,10 @@ import com.islamnotify.qibla.domain.model.ShadowGuidance
 import com.islamnotify.ui.theme.ExtendedTheme
 import kotlin.math.atan2
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /**
- * Self-contained Hilt entry point for the unified Qibla screen shell (Stages 4–5).
- *
- * Stage 7 wires this route into app navigation.
+ * Self-contained Hilt entry point for the unified Qibla screen shell (Stages 4–7).
  */
 @Composable
 fun QiblaRoute(
@@ -124,10 +128,33 @@ fun QiblaRoute(
     val uiState by viewModel.uiState.collectAsState()
     var alignmentPulseKey by remember { mutableIntStateOf(0) }
 
-    // Lifecycle-safe sensor collection (auto-unregisters listeners on ON_STOP)
+    // Guarantee MapLibre singleton, User-Agent, and ambient cache cap before any MapView is created.
+    remember(context) {
+        MapLibreInitializer.ensureInitialized(context)
+        true
+    }
+
+    // Lock screen to portrait while Qibla is active, restoring prior orientation on leave.
+    DisposableEffect(context) {
+        val activity = context.findActivity()
+        val previousOrientation = activity?.requestedOrientation
+        if (activity != null) {
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+        onDispose {
+            if (activity != null && previousOrientation != null) {
+                activity.requestedOrientation = previousOrientation
+            }
+        }
+    }
+
+    // Lifecycle-safe sensor, connectivity, existing GPS hook, and 60s shadow refresh while STARTED.
     LaunchedEffect(lifecycleOwner, viewModel) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            viewModel.collectSensors()
+            launch { viewModel.collectSensors() }
+            launch { viewModel.collectConnectivity() }
+            launch { viewModel.loadAppLocationIfPermitted() }
+            launch { viewModel.refreshShadowGuidancePeriodically() }
         }
     }
 
@@ -493,6 +520,12 @@ fun QiblaScreen(
             onDismiss = onCloseHelp,
         )
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 // ----------------------------------------------------------------------------------------- header

@@ -24,6 +24,9 @@ object Screen {
     // ===== Calendar =====
     @Keep @Serializable data object Calendar
 
+    // ===== Qibla =====
+    @Keep @Serializable data object Qibla
+
     // ===== Location ===== (destinations in com.islamnotify.location.presentation.locationGraph)
     /** Choose a city; "Use this city" saves it and goes back to the opener. */
     @Keep @Serializable data object CitySearch
