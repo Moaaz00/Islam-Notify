@@ -64,7 +64,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -103,7 +102,6 @@ import com.islamnotify.R
 import com.islamnotify.main.presentation.MainFont
 import com.islamnotify.main.presentation.tightTextStyle
 import com.islamnotify.qibla.data.location.QiblaSearchResult
-import com.islamnotify.qibla.data.map.MapLayerStyle
 import com.islamnotify.qibla.data.map.MapLibreInitializer
 import com.islamnotify.qibla.data.map.QiblaMapConfig
 import com.islamnotify.qibla.data.map.QiblaMapLens
@@ -201,7 +199,6 @@ fun QiblaRoute(
         onConfirmManualStep1 = viewModel::confirmManualStep1,
         onToggleManualGyroGuide = viewModel::toggleManualGyroGuide,
         onBackToAutoRotate = viewModel::onBackToAutoRotate,
-        onToggleSatelliteLayer = viewModel::toggleSatelliteLayer,
         onOpenHelp = viewModel::openHelp,
         onCloseHelp = viewModel::closeHelp,
         onSearchQueryChanged = viewModel::onSearchQueryChanged,
@@ -234,7 +231,6 @@ fun QiblaScreen(
     onConfirmManualStep1: () -> Unit = {},
     onToggleManualGyroGuide: () -> Unit = {},
     onBackToAutoRotate: () -> Unit = {},
-    onToggleSatelliteLayer: () -> Unit = {},
     onOpenHelp: () -> Unit = {},
     onCloseHelp: () -> Unit = {},
     onSearchQueryChanged: (String) -> Unit = {},
@@ -251,13 +247,11 @@ fun QiblaScreen(
     mapContent: @Composable (
         target: GeoPoint,
         bearingDeg: Double,
-        layerStyle: MapLayerStyle,
         modifier: Modifier,
-    ) -> Unit = { target, bearingDeg, layerStyle, modifier ->
+    ) -> Unit = { target, bearingDeg, modifier ->
         QiblaMapLens(
             cameraTarget = target,
             bearingDegrees = bearingDeg,
-            layerStyle = layerStyle,
             enableScroll = false,
             enableZoom = true,
             enableRotate = false,
@@ -270,18 +264,16 @@ fun QiblaScreen(
         target: GeoPoint,
         zoom: Double,
         cameraMoveToken: Int,
-        layerStyle: MapLayerStyle,
         gpsFix: LocationFix?,
         onCameraMoveStarted: () -> Unit,
         onCameraIdle: (GeoPoint) -> Unit,
         modifier: Modifier,
-    ) -> Unit = { target, zoom, cameraMoveToken, layerStyle, gpsFix, onCameraMoveStarted, onCameraIdle, modifier ->
+    ) -> Unit = { target, zoom, cameraMoveToken, gpsFix, onCameraMoveStarted, onCameraIdle, modifier ->
         QiblaMapLens(
             cameraTarget = target,
             shape = RoundedCornerShape(20.dp),
             zoom = zoom,
             bearingDegrees = 0.0,
-            layerStyle = layerStyle,
             enableScroll = true,
             enableZoom = true,
             enableRotate = false,
@@ -399,7 +391,6 @@ fun QiblaScreen(
                                             onPanPinCameraTargetChanged = onPanPinCameraTargetChanged,
                                             onPanPinDragStateChanged = onPanPinDragStateChanged,
                                             onMovePendingPinToGps = onMovePendingPinToGps,
-                                            onToggleSatelliteLayer = onToggleSatelliteLayer,
                                             onConfirmLocation = onConfirmPinnedLocation,
                                             onCancel = onCancelPanPin,
                                             panPinMapContent = panPinMapContent,
@@ -419,13 +410,12 @@ fun QiblaScreen(
 
                                             Spacer(Modifier.height(sectionGap))
 
-                                            // Central circular lens stage with unclipped Satellite toggle sibling
+                                            // Central circular lens stage with cardinal ring outside the clip
                                             QiblaLensStage(
                                                 uiState = uiState,
                                                 lensSize = lensSize,
                                                 alignmentPulseKey = alignmentPulseKey,
                                                 onManualMapDrag = onManualMapDrag,
-                                                onToggleSatelliteLayer = onToggleSatelliteLayer,
                                                 mapContent = mapContent,
                                             )
 
@@ -509,7 +499,7 @@ fun QiblaScreen(
                                     .padding(top = 12.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                // Mandatory visible OpenFreeMap / Esri attribution footer when map tiles are shown
+                                // Mandatory visible OpenFreeMap attribution footer when map tiles are shown
                                 val showsMapTiles = uiState.isPanPinOpen ||
                                     uiState.mode == QiblaMode.PAN_PIN ||
                                     (
@@ -521,7 +511,7 @@ fun QiblaScreen(
                                         )
                                 if (showsMapTiles) {
                                     Text(
-                                        text = QiblaMapConfig.requiredAttributionFor(uiState.mapLayerStyle),
+                                        text = QiblaMapConfig.requiredAttributionFor(),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                                         fontFamily = MainFont,
                                         fontSize = 10.sp,
@@ -1006,11 +996,9 @@ private fun QiblaLensStage(
     lensSize: Dp,
     alignmentPulseKey: Int,
     onManualMapDrag: (Double) -> Unit,
-    onToggleSatelliteLayer: () -> Unit,
     mapContent: @Composable (
         target: GeoPoint,
         bearingDeg: Double,
-        layerStyle: MapLayerStyle,
         modifier: Modifier,
     ) -> Unit,
 ) {
@@ -1049,7 +1037,7 @@ private fun QiblaLensStage(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        // Outer stage Box so Satellite toggle & cardinal ring live OUTSIDE the circular clip
+        // Outer stage Box so the cardinal ring lives OUTSIDE the circular clip
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1105,7 +1093,6 @@ private fun QiblaLensStage(
                         mapContent(
                             target!!,
                             uiState.activeHeadingDeg,
-                            uiState.mapLayerStyle,
                             Modifier.fillMaxSize(),
                         )
 
@@ -1230,90 +1217,6 @@ private fun QiblaLensStage(
                 isAligned = isEffectiveAligned,
             )
         }
-
-        // Satellite / Map toggle pill shown ONLY in map modes
-        if (!isFallbackMode) {
-            SatelliteMapTogglePill(
-                layerStyle = uiState.mapLayerStyle,
-                enabled = uiState.hasMapTilesOrInternet,
-                onToggle = onToggleSatelliteLayer,
-                modifier = Modifier
-                    .align(Alignment.End)
-                    .padding(end = 4.dp),
-            )
-        }
-    }
-}
-
-@Composable
-internal fun SatelliteMapTogglePill(
-    layerStyle: MapLayerStyle,
-    onToggle: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
-    val isSat = layerStyle == MapLayerStyle.SATELLITE_ONLINE_ONLY
-    Surface(
-        onClick = onToggle,
-        enabled = enabled,
-        modifier = modifier.alpha(if (enabled) 1f else 0.45f),
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shadowElevation = if (enabled) 3.dp else 0.dp,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            LayerStackIcon(
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(13.dp),
-            )
-            Text(
-                text = stringResource(
-                    if (isSat) R.string.qibla_layer_map else R.string.qibla_layer_satellite,
-                ),
-                color = MaterialTheme.colorScheme.onSurface,
-                fontFamily = MainFont,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                style = tightTextStyle,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-@Composable
-private fun LayerStackIcon(
-    tint: Color,
-    modifier: Modifier = Modifier,
-) {
-    Canvas(modifier = modifier) {
-        val s = size.minDimension / 24f
-        val stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        val top = Path().apply {
-            moveTo(12f * s, 3f * s)
-            lineTo(3f * s, 8f * s)
-            lineTo(12f * s, 13f * s)
-            lineTo(21f * s, 8f * s)
-            close()
-        }
-        val mid = Path().apply {
-            moveTo(3f * s, 12.5f * s)
-            lineTo(12f * s, 17.5f * s)
-            lineTo(21f * s, 12.5f * s)
-        }
-        val bot = Path().apply {
-            moveTo(3f * s, 17f * s)
-            lineTo(12f * s, 22f * s)
-            lineTo(21f * s, 17f * s)
-        }
-        drawPath(top, tint, style = stroke)
-        drawPath(mid, tint, style = stroke)
-        drawPath(bot, tint, style = stroke)
     }
 }
 

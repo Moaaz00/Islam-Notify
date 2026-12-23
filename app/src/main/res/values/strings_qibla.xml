@@ -36,10 +36,6 @@
     <string name="qibla_stop_guide">Stop guide</string>
     <string name="qibla_back_to_auto">Back to auto-rotate</string>
 
-    <!-- Layer toggle -->
-    <string name="qibla_layer_satellite">Satellite</string>
-    <string name="qibla_layer_map">Map</string>
-
     <!-- Manual 2-step flow -->
     <string name="qibla_manual_step_1">Align map</string>
     <string name="qibla_manual_step_2">Face the arrow</string>

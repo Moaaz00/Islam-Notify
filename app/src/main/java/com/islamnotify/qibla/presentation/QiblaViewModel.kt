@@ -6,7 +6,6 @@ import com.islamnotify.qibla.data.location.QiblaAppLocationSource
 import com.islamnotify.qibla.data.location.QiblaLocationRepository
 import com.islamnotify.qibla.data.location.QiblaLocationSearchRepository
 import com.islamnotify.qibla.data.location.QiblaSearchResult
-import com.islamnotify.qibla.data.map.MapLayerStyle
 import com.islamnotify.qibla.data.map.QiblaMapConfig
 import com.islamnotify.qibla.data.network.QiblaConnectivityObserver
 import com.islamnotify.qibla.domain.QiblaModeResolver
@@ -620,14 +619,8 @@ class QiblaViewModel internal constructor(
         val now = clockMillis()
         _uiState.update { current ->
             val shadow = computeShadowGuidanceFor(current.locationState.selectedLocation, now)
-            val nextLayer = if (!available) {
-                MapLayerStyle.STREET_VECTOR
-            } else {
-                current.mapLayerStyle
-            }
             val updated = current.copy(
                 hasMapTilesOrInternet = available,
-                mapLayerStyle = nextLayer,
                 shadowGuidance = shadow,
             )
             if (updated.isPanPinOpen) return@update updated
@@ -821,22 +814,6 @@ class QiblaViewModel internal constructor(
                 isAligned = false,
             )
             applyAlignmentHysteresis(next, previousAligned = false)
-        }
-    }
-
-    /** Toggles between OpenFreeMap vector street tiles and online-only Esri satellite imagery. */
-    fun toggleSatelliteLayer() {
-        _uiState.update { current ->
-            if (!current.hasMapTilesOrInternet &&
-                current.mapLayerStyle == MapLayerStyle.STREET_VECTOR
-            ) {
-                return@update current
-            }
-            val nextLayer = when (current.mapLayerStyle) {
-                MapLayerStyle.STREET_VECTOR -> MapLayerStyle.SATELLITE_ONLINE_ONLY
-                MapLayerStyle.SATELLITE_ONLINE_ONLY -> MapLayerStyle.STREET_VECTOR
-            }
-            current.copy(mapLayerStyle = nextLayer)
         }
     }
 

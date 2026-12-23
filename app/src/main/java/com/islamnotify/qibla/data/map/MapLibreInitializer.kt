@@ -17,9 +17,7 @@ import org.maplibre.android.offline.OfflineManager
  * 2. Initializes the singleton via [MapLibre.getInstance].
  * 3. Caps the ambient tile cache via [OfflineManager.setMaximumAmbientCacheSize].
  *
- * **Offline compliance:** This initializer never creates offline regions or packs, and Esri
- * World Imagery tiles ([QiblaMapConfig.ESRI_WORLD_IMAGERY_TILE_URL]) must never be added to any
- * offline pack.
+ * **Offline compliance:** This initializer never creates offline regions or packs.
  */
 object MapLibreInitializer {
     private const val TAG = "MapLibreInitializer"

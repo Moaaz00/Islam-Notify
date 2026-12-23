@@ -103,7 +103,7 @@ internal fun areSystemAnimationsEnabled(): Boolean = try {
 
 /**
  * Crisp 3D isometric Kaaba medallion drawn on [Canvas] inside a high-contrast ivory badge.
- * Pops clearly over light street maps, dark themes, and satellite imagery.
+ * Pops clearly over light street maps and dark themes.
  */
 @Composable
 fun KaabaMedallion(
@@ -302,7 +302,7 @@ fun QiblaArrowOverlay(
             val headHalfW = shaftWidth * 2.15f
             val headHeight = shaftWidth * 2.75f
 
-            // Subtle white backing stroke so the green shaft stays crisp on satellite imagery
+            // Subtle white backing stroke so the green shaft stays crisp over map labels and roads
             drawLine(
                 color = Color.White.copy(alpha = 0.85f),
                 start = Offset(cx, cy),

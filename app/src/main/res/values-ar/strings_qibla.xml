@@ -36,10 +36,6 @@
     <string name="qibla_stop_guide">إيقاف التوجيه</string>
     <string name="qibla_back_to_auto">العودة للتلقائي</string>
 
-    <!-- Layer toggle -->
-    <string name="qibla_layer_satellite">قمر صناعي</string>
-    <string name="qibla_layer_map">خريطة</string>
-
     <!-- Manual 2-step flow -->
     <string name="qibla_manual_step_1">اضبط الخريطة</string>
     <string name="qibla_manual_step_2">واجه السهم</string>

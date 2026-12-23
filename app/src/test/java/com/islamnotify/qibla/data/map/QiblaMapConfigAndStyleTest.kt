@@ -9,21 +9,21 @@ import org.junit.Test
 class QiblaMapConfigAndStyleTest {
 
     @Test
-    fun `esri tile url uses arcgis z y x order and attribution is present`() {
-        assertTrue(QiblaMapConfig.ESRI_WORLD_IMAGERY_TILE_URL.contains("/tile/{z}/{y}/{x}"))
-        assertTrue(QiblaMapConfig.ESRI_ATTRIBUTION.contains("Esri"))
+    fun `map config uses OpenFreeMap vector defaults and cache cap`() {
+        assertEquals(
+            "https://tiles.openfreemap.org/styles/liberty",
+            QiblaMapConfig.OPENFREEMAP_LIBERTY_STYLE_URL,
+        )
         assertEquals(50L * 1024L * 1024L, QiblaMapConfig.AMBIENT_CACHE_SIZE_BYTES)
         assertEquals(17.5, QiblaMapConfig.DEFAULT_ZOOM, 0.0)
     }
 
     @Test
-    fun `required attribution includes esri only for satellite mode`() {
-        val street = QiblaMapConfig.requiredAttributionFor(MapLayerStyle.STREET_VECTOR)
-        val satellite = QiblaMapConfig.requiredAttributionFor(MapLayerStyle.SATELLITE_ONLINE_ONLY)
-        assertFalse(street.contains("Esri"))
-        assertTrue(street.contains("OpenFreeMap"))
-        assertTrue(satellite.contains("Esri"))
-        assertTrue(satellite.contains("OpenFreeMap"))
+    fun `required attribution returns OpenFreeMap attribution only`() {
+        val attribution = QiblaMapConfig.requiredAttributionFor()
+        assertEquals(QiblaMapConfig.OPENFREEMAP_ATTRIBUTION, attribution)
+        assertTrue(attribution.contains("OpenFreeMap"))
+        assertTrue(attribution.contains("OpenStreetMap"))
     }
 
     @Test

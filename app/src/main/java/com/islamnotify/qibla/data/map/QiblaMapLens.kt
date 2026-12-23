@@ -45,9 +45,7 @@ import org.maplibre.android.style.expressions.Expression
  *
  * **Attribution contract:** Native MapLibre corner chrome (logo, compass, attribution) defaults to
  * hidden inside a clipped circular lens so it is never cut off. Host screens **must** render
- * [QiblaMapConfig.requiredAttributionFor] visibly outside the lens (especially
- * [QiblaMapConfig.ESRI_ATTRIBUTION] whenever [layerStyle] is
- * [MapLayerStyle.SATELLITE_ONLINE_ONLY]).
+ * [QiblaMapConfig.requiredAttributionFor] visibly outside the lens.
  *
  * **Continuous sensor updates:** Camera updates use throttled `moveCamera` (never `animateCamera`)
  * so rapid sensor heading ticks never queue lagging animations.
@@ -61,7 +59,6 @@ fun QiblaMapLens(
     bearingDegrees: Double = 0.0,
     tiltDegrees: Double = 0.0,
     styleUrl: String = QiblaMapConfig.OPENFREEMAP_LIBERTY_STYLE_URL,
-    layerStyle: MapLayerStyle = MapLayerStyle.STREET_VECTOR,
     preferArabicLabels: Boolean = QiblaMapStyleHelper.isArabicLocale(),
     enableScroll: Boolean = false,
     enableZoom: Boolean = true,
@@ -87,7 +84,6 @@ fun QiblaMapLens(
     val currentOnCameraMoveStarted by rememberUpdatedState(onCameraMoveStarted)
     val currentOnCameraIdle by rememberUpdatedState(onCameraIdle)
     val currentOnRenderError by rememberUpdatedState(onRenderError)
-    val currentLayerStyle by rememberUpdatedState(layerStyle)
     val currentPreferArabic by rememberUpdatedState(preferArabicLabels)
     val currentGpsFix by rememberUpdatedState(gpsFix)
     val currentShowGpsDot by rememberUpdatedState(showGpsDot)
@@ -250,7 +246,6 @@ fun QiblaMapLens(
             if (isDisposed.get()) return@setStyle
             QiblaMapStyleHelper.applyStylePreferences(
                 style = style,
-                layerStyle = currentLayerStyle,
                 preferArabicLabels = currentPreferArabic,
                 originalTextFields = originalTextFields,
             )
@@ -264,13 +259,11 @@ fun QiblaMapLens(
         }
     }
 
-    // Dynamically toggle online-only satellite overlay and Arabic label preference without
-    // reloading the base vector style.
-    LaunchedEffect(loadedStyle, layerStyle, preferArabicLabels, gpsFix, showGpsDot) {
+    // Dynamically update Arabic label preference and GPS dot without reloading the base vector style.
+    LaunchedEffect(loadedStyle, preferArabicLabels, gpsFix, showGpsDot) {
         val style = loadedStyle ?: return@LaunchedEffect
         QiblaMapStyleHelper.applyStylePreferences(
             style = style,
-            layerStyle = layerStyle,
             preferArabicLabels = preferArabicLabels,
             originalTextFields = originalTextFields,
         )

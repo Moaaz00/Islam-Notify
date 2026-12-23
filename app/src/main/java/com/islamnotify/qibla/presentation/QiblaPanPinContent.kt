@@ -78,13 +78,12 @@ import com.islamnotify.R
 import com.islamnotify.main.presentation.MainFont
 import com.islamnotify.main.presentation.tightTextStyle
 import com.islamnotify.qibla.data.location.QiblaSearchResult
-import com.islamnotify.qibla.data.map.MapLayerStyle
 import com.islamnotify.qibla.domain.model.GeoPoint
 import com.islamnotify.qibla.domain.model.LocationFix
 
 /**
  * North-up **Pan the Map** (Pin Mode) section with Search-on-Submit, fixed center Uber-style
- * teardrop pin, weak-GPS amber hint, drifted GPS dot + accuracy halo, unclipped Satellite toggle,
+ * teardrop pin, weak-GPS amber hint, drifted GPS dot + accuracy halo,
  * and short-screen-safe Confirm / Cancel actions.
  */
 @Composable
@@ -99,14 +98,12 @@ internal fun QiblaPanPinSection(
     onPanPinCameraTargetChanged: (GeoPoint) -> Unit,
     onPanPinDragStateChanged: (Boolean) -> Unit,
     onMovePendingPinToGps: () -> Unit,
-    onToggleSatelliteLayer: () -> Unit,
     onConfirmLocation: () -> Unit,
     onCancel: () -> Unit,
     panPinMapContent: @Composable (
         target: GeoPoint,
         zoom: Double,
         cameraMoveToken: Int,
-        layerStyle: MapLayerStyle,
         gpsFix: LocationFix?,
         onCameraMoveStarted: () -> Unit,
         onCameraIdle: (GeoPoint) -> Unit,
@@ -354,7 +351,6 @@ internal fun QiblaPanPinSection(
                 pendingTarget,
                 uiState.panPinZoom,
                 uiState.panPinCameraMoveToken,
-                uiState.mapLayerStyle,
                 uiState.locationState.gpsFix,
                 { onPanPinDragStateChanged(true) },
                 onPanPinCameraTargetChanged,
@@ -398,17 +394,6 @@ internal fun QiblaPanPinSection(
                 }
             }
         }
-
-        // Satellite / Map toggle placed OUTSIDE the map clipping rect (zero overlap on short screens!)
-        Spacer(Modifier.height(8.dp))
-        SatelliteMapTogglePill(
-            layerStyle = uiState.mapLayerStyle,
-            enabled = uiState.hasMapTilesOrInternet,
-            onToggle = onToggleSatelliteLayer,
-            modifier = Modifier
-                .align(Alignment.End)
-                .padding(end = 2.dp),
-        )
 
         Spacer(Modifier.height(sectionGap))
 

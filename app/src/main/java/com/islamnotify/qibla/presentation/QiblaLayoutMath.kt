@@ -50,7 +50,7 @@ object QiblaLayoutMath {
 
     /**
      * Computes the expanded North-up Pan/Pin map rectangle height in `dp`, keeping room for the
-     * search bar, satellite toggle, action buttons, and attribution footer on short screens.
+     * search bar, action buttons, and attribution footer on short screens.
      */
     fun computePanPinMapHeightDp(sheetHeightDp: Float): Float =
         (sheetHeightDp * 0.48f).coerceIn(MIN_PAN_PIN_MAP_HEIGHT_DP, MAX_PAN_PIN_MAP_HEIGHT_DP)

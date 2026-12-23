@@ -1,7 +1,6 @@
 package com.islamnotify.qibla.presentation
 
 import com.islamnotify.qibla.data.location.QiblaSearchResult
-import com.islamnotify.qibla.data.map.MapLayerStyle
 import com.islamnotify.qibla.data.map.QiblaMapConfig
 import com.islamnotify.qibla.domain.math.AngleMath
 import com.islamnotify.qibla.domain.model.GeoPoint
@@ -29,7 +28,6 @@ data class QiblaUiState(
     val manualStep: Int = 1,
     val manualMapAngleDeg: Double = 0.0,
     val isManualGuideActive: Boolean = false,
-    val mapLayerStyle: MapLayerStyle = MapLayerStyle.STREET_VECTOR,
     val isHelpSheetOpen: Boolean = false,
     // Stage 5: Pan/Pin mode + Search-on-Submit state
     val isPanPinOpen: Boolean = false,

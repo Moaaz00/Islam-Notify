@@ -4,7 +4,6 @@ import com.islamnotify.qibla.data.location.PersistedQiblaLocation
 import com.islamnotify.qibla.data.location.QiblaLocationRepository
 import com.islamnotify.qibla.data.location.QiblaLocationSearchRepository
 import com.islamnotify.qibla.data.location.QiblaSearchResult
-import com.islamnotify.qibla.data.map.MapLayerStyle
 import com.islamnotify.qibla.domain.model.GeoPoint
 import com.islamnotify.qibla.domain.model.LocationFix
 import com.islamnotify.qibla.domain.model.MagneticHealth
@@ -280,18 +279,6 @@ class QiblaViewModelTest {
 
         assertEquals(2, vm.uiState.value.manualStep)
         assertFalse(vm.uiState.value.isManualGuideActive)
-    }
-
-    @Test
-    fun `toggleSatelliteLayer switches between street vector and online-only satellite`() {
-        val vm = createVm(FakeSensorSource())
-        assertEquals(MapLayerStyle.STREET_VECTOR, vm.uiState.value.mapLayerStyle)
-
-        vm.toggleSatelliteLayer()
-        assertEquals(MapLayerStyle.SATELLITE_ONLINE_ONLY, vm.uiState.value.mapLayerStyle)
-
-        vm.toggleSatelliteLayer()
-        assertEquals(MapLayerStyle.STREET_VECTOR, vm.uiState.value.mapLayerStyle)
     }
 
     @Test
@@ -827,20 +814,6 @@ class QiblaViewModelTest {
         assertEquals(cairo, vm.uiState.value.locationState.gpsFix?.point)
         assertEquals(cairo, source.lastUpdatedPoint)
         assertEquals(true, source.lastFopLocationAvailable)
-    }
-
-    @Test
-    fun `offline reverts Esri satellite layer to street vector and blocks enabling offline`() {
-        val vm = createVm()
-        vm.setLocation(cairo, "Cairo")
-        vm.toggleSatelliteLayer()
-        assertEquals(MapLayerStyle.SATELLITE_ONLINE_ONLY, vm.uiState.value.mapLayerStyle)
-
-        vm.setHasMapTilesOrInternet(false)
-        assertEquals(MapLayerStyle.STREET_VECTOR, vm.uiState.value.mapLayerStyle)
-
-        vm.toggleSatelliteLayer()
-        assertEquals(MapLayerStyle.STREET_VECTOR, vm.uiState.value.mapLayerStyle)
     }
 
     @Test
