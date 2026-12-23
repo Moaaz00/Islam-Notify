@@ -39,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -131,11 +132,13 @@ fun NavigationRoot(
     var slide by rememberSaveable { mutableStateOf<TabSlide?>(null) }
     val activeSlide = slide
     // Keep the original order so the pager handles both LTR and RTL. During a tap even
-    // prefetch can only see the two endpoints. Stable page keys preserve each tab's state.
-    val pages = remember(tabs, activeSlide) {
-        activeSlide?.pages(tabs) ?: tabs
+    // prefetch can only see the two endpoints. Reading `pagesState.value` inside both
+    // `pageCount` and `key` guarantees they always observe the exact same snapshot even if
+    // HorizontalPager measures before NavHost recomposes its child scope.
+    val pagesState = remember(tabs) {
+        derivedStateOf { slide?.pages(tabs) ?: tabs }
     }
-    val pagerState = rememberPagerState { pages.size }
+    val pagerState = rememberPagerState { pagesState.value.size }
 
     fun jumpToTab(tab: BottomTab) {
         slide = null
@@ -261,13 +264,17 @@ fun NavigationRoot(
                 try {
                     // Wait for the new keyed layout, including after a rotation mid-slide.
                     snapshotFlow { pagerState.layoutInfo.visiblePagesInfo }.first { visible ->
-                        visible.isNotEmpty() && visible.all { pages.getOrNull(it.index)?.name == it.key }
+                        val currentPages = pagesState.value
+                        visible.isNotEmpty() && visible.all { currentPages.getOrNull(it.index)?.name == it.key }
                     }
                     if (slide == activeSlide) {
-                        pagerState.animateScrollToPage(
-                            pages.indexOf(activeSlide.to),
-                            animationSpec = tween(durationMillis = 250)
-                        )
+                        val targetIndex = pagesState.value.indexOf(activeSlide.to)
+                        if (targetIndex >= 0) {
+                            pagerState.animateScrollToPage(
+                                targetIndex,
+                                animationSpec = tween(durationMillis = 250)
+                            )
+                        }
                     }
                 } finally {
                     // Always restore swiping on cancellation, unless a newer action took over.
@@ -281,11 +288,11 @@ fun NavigationRoot(
             // drags in Align manually / Change location never trigger tab switches.
             HorizontalPager(
                 state = pagerState,
-                key = { pages[it].name },
+                key = { index -> pagesState.value.getOrNull(index)?.name ?: index },
                 userScrollEnabled = activeSlide == null && currentTab != BottomTab.QIBLA,
                 modifier = Modifier.fillMaxSize()
             ) { page ->
-                when (pages[page]) {
+                when (pagesState.value.getOrNull(page)) {
                     BottomTab.HOME -> {
                         val viewModel: MainViewModel = hiltViewModel()
 
@@ -360,6 +367,8 @@ fun NavigationRoot(
                             onBack = null
                         )
                     }
+
+                    null -> Unit
                 }
             }
         }
