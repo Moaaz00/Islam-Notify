@@ -13,8 +13,8 @@ import org.maplibre.android.offline.OfflineManager
  * Thread-safe, idempotent bootstrapper for the MapLibre Android SDK.
  *
  * Guarantees the following ordering before any `MapView` is constructed:
- * 1. Configures MapLibre's OkHttp client with an IslamNotify `User-Agent` via [HttpRequestUtil].
- * 2. Initializes the singleton via [MapLibre.getInstance].
+ * 1. Initializes the singleton via [MapLibre.getInstance] (required before `HttpRequestImpl` class init).
+ * 2. Configures MapLibre's OkHttp client with an IslamNotify `User-Agent` via [HttpRequestUtil].
  * 3. Caps the ambient tile cache via [OfflineManager.setMaximumAmbientCacheSize].
  *
  * **Offline compliance:** This initializer never creates offline regions or packs.
@@ -42,7 +42,10 @@ object MapLibreInitializer {
         synchronized(lock) {
             if (initialized) return
 
-            // 1. Configure unique User-Agent for tile/style requests before network calls start.
+            // 1. Initialize MapLibre singleton first (HttpRequestImpl.<clinit> reads MapLibre context).
+            MapLibre.getInstance(appContext)
+
+            // 2. Configure unique User-Agent for tile/style requests before network calls start.
             val userAgent = QiblaMapConfig.buildUserAgent(resolveVersionName(appContext))
             val okHttpClient = OkHttpClient.Builder()
                 .addInterceptor { chain ->
@@ -53,9 +56,6 @@ object MapLibreInitializer {
                 }
                 .build()
             HttpRequestUtil.setOkHttpClient(okHttpClient)
-
-            // 2. Initialize MapLibre singleton.
-            MapLibre.getInstance(appContext)
 
             // 3. Enforce ambient cache cap before creating any MapView.
             OfflineManager.getInstance(appContext).setMaximumAmbientCacheSize(
