@@ -81,12 +81,12 @@
     <string name="qibla_tut_auto_s3_body">A soft pulse tells you that you are facing Qibla.</string>
 
     <string name="qibla_tut_manual_title">Use Map</string>
-    <string name="qibla_tut_manual_s1_title">Face a street you can see</string>
-    <string name="qibla_tut_manual_s1_body">Stand facing a road, building, or mosque you recognize outside.</string>
-    <string name="qibla_tut_manual_s2_title">Spin the map to match it</string>
-    <string name="qibla_tut_manual_s2_body">Turn the map with one finger so that street is at the top, then tap Done.</string>
-    <string name="qibla_tut_manual_s3_title">Turn toward the green arrow</string>
-    <string name="qibla_tut_manual_s3_body">Face the green arrow to find Qibla. Tap Guide me if you want live turn help.</string>
+    <string name="qibla_tut_manual_s1_title">Choose a familiar direction</string>
+    <string name="qibla_tut_manual_s1_body">A familiar direction works indoors too—you can use a street, gate, intersection or bend. You only need to know which way to face.</string>
+    <string name="qibla_tut_manual_s2_title">Tap or adjust on the map</string>
+    <string name="qibla_tut_manual_s2_body">Tap that exact spot and the map will rotate automatically. You can also drag with one finger, use the left/right arrows (5°) or tap 180°. Use two fingers to pan or zoom.</string>
+    <string name="qibla_tut_manual_s3_title">Turn with your phone, then face Qibla</string>
+    <string name="qibla_tut_manual_s3_body">Turn your body and phone together toward the place you chose. On the final screen, keep the phone flat pointing the same way and turn only your body toward the green arrow.</string>
 
     <!-- Pan / Pin mode & Search-on-Submit -->
     <string name="qibla_pan_pin_title">Set your location</string>
@@ -189,4 +189,113 @@
     <string name="qibla_compass_location_guidance">Set your location to find Qibla.</string>
     <string name="qibla_compass_checking_guidance">Hold your phone flat for a moment.</string>
     <string name="qibla_compass_location_accuracy">Your location isn\'t accurate enough here. Pick your exact spot on the map.</string>
+
+    <!-- Trial 1A: Browsable Manual Map -->
+    <string name="qibla_mm_explore_title">Find your spot</string>
+    <string name="qibla_mm_explore_prompt">Find your position and something you can see</string>
+    <string name="qibla_mm_use_this_position">Use this position</string>
+    <string name="qibla_mm_expand_cd">Expand map</string>
+    <string name="qibla_mm_collapse_cd">Collapse map</string>
+    <string name="qibla_mm_zoom_in_cd">Zoom in</string>
+    <string name="qibla_mm_zoom_out_cd">Zoom out</string>
+    <string name="qibla_mm_zoom_close">Close</string>
+    <string name="qibla_mm_zoom_area">Area</string>
+    <string name="qibla_mm_reset_north_cd">Reset map to north</string>
+    <string name="qibla_mm_show_my_position_cd">Show my position</string>
+    <string name="qibla_mm_rotate_left_cd">Rotate map left</string>
+    <string name="qibla_mm_rotate_right_cd">Rotate map right</string>
+    <string name="qibla_mm_back_to_map">Back to map</string>
+    <string name="qibla_mm_scale_meters">%1$d m</string>
+    <string name="qibla_mm_scale_km">%1$s km</string>
+    <string name="qibla_mm_return_compass">Back to Compass</string>
+    <string name="qibla_mm_edit_position">Edit location</string>
+
+    <!-- Trial 1B: Provenance, draft pin & session override -->
+    <string name="qibla_mm_draft_title">Place your position</string>
+    <string name="qibla_mm_draft_prompt">Move the map under the crosshair to your exact spot</string>
+    <string name="qibla_mm_use_for_session">Use for this session</string>
+    <string name="qibla_mm_save_location">Save location</string>
+    <string name="qibla_mm_search_places">Search</string>
+    <string name="qibla_mm_refresh_gps_cd">Refresh device location</string>
+    <string name="qibla_mm_prov_live">Live GPS</string>
+    <string name="qibla_mm_prov_cached">Cached GPS</string>
+    <string name="qibla_mm_prov_saved">Saved location</string>
+    <string name="qibla_mm_prov_pin">Saved pin</string>
+    <string name="qibla_mm_prov_session">This session only</string>
+    <string name="qibla_mm_prov_accuracy">±%1$d m</string>
+    <string name="qibla_mm_prov_age_sec">%1$ds ago</string>
+    <string name="qibla_mm_prov_age_min">%1$dm ago</string>
+    <string name="qibla_mm_prov_age_unknown">Age unknown</string>
+    <string name="qibla_mm_loc_refreshing">Checking location…</string>
+    <string name="qibla_mm_loc_no_permission">Location permission not granted. Search or place a pin.</string>
+    <string name="qibla_mm_loc_approx_only">Approximate location only. Place a pin for accuracy.</string>
+    <string name="qibla_mm_loc_timeout">Could not get a fresh fix. Move the map to your spot.</string>
+    <string name="qibla_mm_loc_unavailable">Device location unavailable. Search or place a pin.</string>
+    <string name="qibla_mm_no_origin_prompt">No position set yet. Search, locate, or place a pin.</string>
+
+    <!-- Trial 1C: Road inspection, load failure and retry -->
+    <string name="qibla_mm_unnamed_road">Unnamed road</string>
+    <string name="qibla_mm_load_incomplete">Map may be incomplete</string>
+    <string name="qibla_mm_load_failed">Could not load map tiles</string>
+    <string name="qibla_mm_retry">Retry</string>
+
+    <!-- Four-screen Qibla map guide -->
+    <string name="qibla_mm_phase_location">Location</string>
+    <string name="qibla_mm_phase_choose">Choose</string>
+    <string name="qibla_mm_phase_face">Face</string>
+    <string name="qibla_mm_phase_qibla">Qibla</string>
+    <string name="qibla_mm_step_cd">Step %1$d of 4</string>
+    <string name="qibla_mm_next_step">Next step</string>
+    <string name="qibla_mm_done">Done</string>
+    <string name="qibla_mm_loc_title">Find your location</string>
+    <string name="qibla_mm_loc_body_estimated">The blue dot shows your estimated location. Check that it’s in the right place, or correct it if needed.</string>
+    <string name="qibla_mm_loc_body_manual">The blue dot marks the position you chose. Check that it’s in the right place.</string>
+    <string name="qibla_mm_choose_title">Choose a nearby place</string>
+    <string name="qibla_mm_choose_body">Tap a place you know the direction of, such as a street, a mosque, a building or an intersection.</string>
+    <string name="qibla_mm_choose_selected_title">Check your selection</string>
+    <string name="qibla_mm_choose_selected_body">The dashed arrow should point to the place you chose. Adjust it if needed.</string>
+    <string name="qibla_mm_choose_manual_title">Check the arrow</string>
+    <string name="qibla_mm_choose_manual_body">Make sure the dashed arrow points to the place you’ll face.</string>
+    <string name="qibla_mm_face_selected_title">Face the place you selected</string>
+    <string name="qibla_mm_face_selected_body">Turn your body until the top of your phone points toward the place you selected on the map.</string>
+    <string name="qibla_mm_face_manual_title">Face the same place</string>
+    <string name="qibla_mm_face_manual_body">Turn your body until the top of your phone points toward the place the dashed arrow was pointing to.</string>
+    <string name="qibla_mm_face_art_cd">A person turns with their phone toward a mosque as an example.</string>
+    <string name="qibla_mm_qibla_title">Turn your body toward the green arrow</string>
+    <string name="qibla_mm_qibla_body">Keep the phone flat, screen up, pointing the same way.</string>
+    <string name="qibla_mm_qibla_tip">If you can, place it on the ground between your feet.</string>
+    <string name="qibla_mm_map_locked">Map locked</string>
+    <string name="qibla_mm_next_hint">Opens guidance about choosing a place before continuing.</string>
+    <string name="qibla_mm_choose_dialog_title">Have you chosen a place?</string>
+    <string name="qibla_mm_choose_dialog_body_1">Tap a place on the map that you know the direction of. The map will rotate automatically.</string>
+    <string name="qibla_mm_choose_dialog_body_2">If the dashed arrow already points toward that place, you can continue.</string>
+    <string name="qibla_mm_choose_dialog_primary">Choose a place</string>
+    <string name="qibla_mm_choose_dialog_secondary">Continue anyway</string>
+    <string name="qibla_mm_aim_too_close">Choose a point farther away.</string>
+    <string name="qibla_mm_aim_too_close_kept">Choose a point farther away. Your previous selection was kept.</string>
+    <string name="qibla_mm_invalid_origin">Confirm a valid location before continuing.</string>
+    <string name="qibla_mm_invalid_direction">Adjust the direction before continuing.</string>
+    <string name="qibla_mm_aim_left_cd">Aim the dashed arrow 5° left</string>
+    <string name="qibla_mm_aim_right_cd">Aim the dashed arrow 5° right</string>
+    <string name="qibla_mm_flip_180_cd">Flip 180 degrees</string>
+    <string name="qibla_mm_draft_apply">Use this position</string>
+
+    <!-- Trial 2B: Continuous point-and-align (legacy keys retained for safety) -->
+    <string name="qibla_mm_align_point_prompt">Point the top of your phone at it</string>
+    <string name="qibla_mm_align_rotate_prompt">Rotate the map to match, or tap the point you’re facing</string>
+    <string name="qibla_mm_align_check_side">Check which side the junction is on</string>
+    <string name="qibla_mm_flip_180">Flip 180°</string>
+    <string name="qibla_mm_looks_right">Looks right</string>
+    <string name="qibla_mm_cant_tell">I can’t tell</string>
+    <string name="qibla_mm_locked_prompt">Keep the phone still. Face the green arrow.</string>
+    <string name="qibla_mm_locked_floor_hint">You can lay it flat in front of your feet. Keep the top pointing the same way.</string>
+    <string name="qibla_mm_realign">Realign</string>
+    <string name="qibla_mm_landmark_close_warn">That point is very close — try a farther feature or rotate manually.</string>
+    <string name="qibla_mm_landmark_uncertainty_warn">That point is inside your GPS accuracy circle. Pick a farther feature or edit your position.</string>
+    <string name="qibla_mm_landmark_invalid_warn">Pick a distinct point away from your spot.</string>
+    <string name="qibla_mm_zoom_out_tip">Unsure? Zoom out to compare a junction or pick another feature.</string>
+    <string name="qibla_mm_dir_ahead">Straight ahead</string>
+    <string name="qibla_mm_dir_behind">Behind you</string>
+    <string name="qibla_mm_dir_right">%1$d° right</string>
+    <string name="qibla_mm_dir_left">%1$d° left</string>
 </resources>

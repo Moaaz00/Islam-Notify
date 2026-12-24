@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
+import android.graphics.PointF
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
@@ -11,6 +12,7 @@ import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -151,10 +153,10 @@ fun QiblaRoute(
     var alignmentPulseKey by remember { mutableIntStateOf(0) }
     val currentOnSwipeLockChanged by rememberUpdatedState(onSwipeLockChanged)
 
-    // Lock parent pager swiping only while an interactive map drag is active on screen.
+    // Lock parent pager swiping while an interactive map is active (including Manual Map no-location state).
     val locksTabSwipe = uiState.isPanPinOpen ||
         uiState.mode == QiblaMode.PAN_PIN ||
-        (uiState.hasSelectedLocation && uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 1)
+        uiState.mode == QiblaMode.MANUAL_MAP
     DisposableEffect(locksTabSwipe, isActiveTab) {
         currentOnSwipeLockChanged(isActiveTab && locksTabSwipe)
         onDispose { currentOnSwipeLockChanged(false) }
@@ -212,6 +214,45 @@ fun QiblaRoute(
         onDispose { displayManager.unregisterDisplayListener(listener) }
     }
 
+    LaunchedEffect(isActiveTab, viewModel) {
+        if (!isActiveTab) {
+            viewModel.revokeManualLockOnInterruption()
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                viewModel.revokeManualLockOnInterruption()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Keep screen awake ONLY while on active foreground Screen 4 (Qibla / LOCKED),
+    // never clearing an unrelated owner's FLAG_KEEP_SCREEN_ON flag.
+    val shouldKeepAwake = isActiveTab &&
+        uiState.mode == QiblaMode.MANUAL_MAP &&
+        uiState.manualMapScreen == ManualMapScreen.QIBLA
+    DisposableEffect(context, shouldKeepAwake) {
+        val window = context.findActivity()?.window
+        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        var acquired = false
+        if (shouldKeepAwake && window != null) {
+            val alreadySet = (window.attributes.flags and flag) != 0
+            if (!alreadySet) {
+                window.addFlags(flag)
+                acquired = true
+            }
+        }
+        onDispose {
+            if (acquired && window != null) {
+                window.clearFlags(flag)
+            }
+        }
+    }
+
     LaunchedEffect(lifecycleOwner, viewModel, isActiveTab) {
         if (!isActiveTab) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -230,19 +271,62 @@ fun QiblaRoute(
         }
     }
 
+    val handleGuideBack: (() -> Unit)? = if (uiState.mode == QiblaMode.MANUAL_MAP) {
+        {
+            if (!viewModel.handleManualGuideBack()) {
+                onBack?.invoke()
+            }
+        }
+    } else {
+        null
+    }
+
     QiblaScreen(
         uiState = uiState,
         alignmentPulseKey = alignmentPulseKey,
         isActiveTab = isActiveTab,
-        onBack = onBack,
+        onBack = handleGuideBack,
         onChangeLocationClick = {
             viewModel.openPanPin()
             onChangeLocationClick()
         },
         onReturnToManualStep1 = viewModel::returnToManualStep1,
-        onManualMapDrag = viewModel::onManualMapDrag,
+        onManualMapDrag = { delta -> viewModel.onManualMapDrag(delta, driveCamera = true) },
+        onManualMapDragLive = { delta -> viewModel.onManualMapDrag(delta, driveCamera = false) },
+        onManualMapNudge = viewModel::onManualMapNudge,
+        onManualMapGestureStarted = viewModel::onManualMapGestureStarted,
+        onManualMapGestureEnded = viewModel::onManualMapGestureEnded,
+        onManualMapCameraMoveCancelled = viewModel::onManualMapCameraMoveCancelled,
+        onManualLandmarkTapped = viewModel::onManualLandmarkTapped,
+        onFlipManualMap180 = viewModel::flipManualMap180,
+        onManualChooseNextClicked = viewModel::onManualChooseNextClicked,
+        onDismissManualChooseDialog = viewModel::dismissManualChooseGuidanceDialog,
+        onContinueManualChooseAnyway = viewModel::continueManualChooseAnyway,
+        onReturnFromManualFace = viewModel::returnFromManualFaceToChoose,
+        onFinishManualGuide = viewModel::finishManualGuide,
         onConfirmManualStep1 = viewModel::confirmManualStep1,
         onToggleManualGyroGuide = viewModel::toggleManualGyroGuide,
+        onManualMapCameraIdle = viewModel::onManualMapCameraIdle,
+        onManualMapCameraIdleWithCommand = viewModel::onManualMapCameraIdle,
+        onToggleManualMapExpanded = viewModel::toggleManualMapExpanded,
+        onZoomManualMapIn = { viewModel.zoomManualMapBy(1.0) },
+        onZoomManualMapOut = { viewModel.zoomManualMapBy(-1.0) },
+        onToggleManualMapCloseZoom = viewModel::toggleManualMapCloseZoom,
+        onResetManualMapNorth = viewModel::resetManualMapNorth,
+        onShowMyPositionOnManualMap = viewModel::showMyPositionOnManualMap,
+        onRefreshManualMapLocation = viewModel::refreshManualMapLocation,
+        onStartManualDraftEdit = viewModel::startManualDraftEdit,
+        onCancelManualDraftEdit = viewModel::cancelManualDraftEdit,
+        onUseManualDraftForSession = viewModel::useManualDraftForSession,
+        onSaveManualDraftAsPin = viewModel::saveManualDraftAsPin,
+        onRetryManualMapLoad = viewModel::retryManualMapLoad,
+        onManualMapLoadSucceeded = viewModel::onManualMapLoadSucceeded,
+        onManualMapLoadTimedOut = viewModel::onManualMapLoadTimedOut,
+        onManualMapLoadFailed = viewModel::onManualMapLoadFailed,
+        onManualRoadInspected = viewModel::onManualRoadInspected,
+        onClearInspectedRoad = viewModel::clearInspectedRoad,
+        onEnterManualAlignFromView = viewModel::enterManualAlignFromCurrentView,
+        onExitManualAlignToExplore = viewModel::exitManualAlignToExplore,
         onOpenMethodPicker = viewModel::openMethodPicker,
         onCloseMethodPicker = viewModel::closeMethodPicker,
         onSelectMethod = viewModel::selectMethod,
@@ -275,8 +359,43 @@ fun QiblaScreen(
     onChangeLocationClick: () -> Unit = {},
     onReturnToManualStep1: () -> Unit = {},
     onManualMapDrag: (Double) -> Unit = {},
+    onManualMapDragLive: (Double) -> Unit = onManualMapDrag,
+    onManualMapNudge: (Double) -> Unit = onManualMapDrag,
+    onManualMapGestureStarted: () -> Unit = {},
+    onManualMapGestureEnded: (GeoPoint, Double, Double) -> Unit = { _, _, _ -> },
+    onManualMapCameraMoveCancelled: (Double, Int) -> Unit = { _, _ -> },
+    onManualLandmarkTapped: (GeoPoint) -> Unit = {},
+    onFlipManualMap180: () -> Unit = {},
+    onManualChooseNextClicked: () -> Unit = {},
+    onDismissManualChooseDialog: () -> Unit = {},
+    onContinueManualChooseAnyway: () -> Unit = {},
+    onReturnFromManualFace: () -> Unit = {},
+    onFinishManualGuide: () -> Unit = onReturnToManualStep1,
     onConfirmManualStep1: () -> Unit = {},
     onToggleManualGyroGuide: () -> Unit = {},
+    onManualMapCameraIdle: (GeoPoint, Double, Double) -> Unit = { _, _, _ -> },
+    onManualMapCameraIdleWithCommand: (GeoPoint, Double, Double, Int?) -> Unit = { t, z, b, _ ->
+        onManualMapCameraIdle(t, z, b)
+    },
+    onToggleManualMapExpanded: () -> Unit = {},
+    onZoomManualMapIn: () -> Unit = {},
+    onZoomManualMapOut: () -> Unit = {},
+    onToggleManualMapCloseZoom: () -> Unit = {},
+    onResetManualMapNorth: () -> Unit = {},
+    onShowMyPositionOnManualMap: () -> Unit = {},
+    onRefreshManualMapLocation: () -> Unit = {},
+    onStartManualDraftEdit: () -> Unit = {},
+    onCancelManualDraftEdit: () -> Unit = {},
+    onUseManualDraftForSession: () -> Unit = {},
+    onSaveManualDraftAsPin: () -> Unit = {},
+    onRetryManualMapLoad: () -> Unit = {},
+    onManualMapLoadSucceeded: () -> Unit = {},
+    onManualMapLoadTimedOut: () -> Unit = {},
+    onManualMapLoadFailed: () -> Unit = {},
+    onManualRoadInspected: (String?, Boolean) -> Unit = { _, _ -> },
+    onClearInspectedRoad: () -> Unit = {},
+    onEnterManualAlignFromView: () -> Unit = {},
+    onExitManualAlignToExplore: () -> Unit = {},
     onOpenMethodPicker: () -> Unit = {},
     onCloseMethodPicker: () -> Unit = {},
     onSelectMethod: (QiblaMode) -> Unit = {},
@@ -353,9 +472,144 @@ fun QiblaScreen(
             )
         }
     },
+    manualMapContent: (@Composable (
+        cameraTarget: GeoPoint,
+        zoom: Double,
+        bearingDeg: Double,
+        cameraMoveToken: Int,
+        enableScroll: Boolean,
+        enableZoom: Boolean,
+        gpsFix: LocationFix?,
+        savedPinPoint: GeoPoint?,
+        sessionOverridePoint: GeoPoint?,
+        landmarkPoint: GeoPoint?,
+        onCameraIdle: (GeoPoint, Double, Double) -> Unit,
+        onLandmarkClick: ((GeoPoint) -> Unit)?,
+        modifier: Modifier,
+    ) -> Unit)? = null,
 ) {
+    var originScreenPx by remember { mutableStateOf<PointF?>(null) }
+
+    val resolvedManualMapContent: @Composable (
+        cameraTarget: GeoPoint,
+        zoom: Double,
+        bearingDeg: Double,
+        cameraMoveToken: Int,
+        enableScroll: Boolean,
+        enableZoom: Boolean,
+        gpsFix: LocationFix?,
+        savedPinPoint: GeoPoint?,
+        sessionOverridePoint: GeoPoint?,
+        landmarkPoint: GeoPoint?,
+        onCameraIdle: (GeoPoint, Double, Double) -> Unit,
+        onLandmarkClick: ((GeoPoint) -> Unit)?,
+        modifier: Modifier,
+    ) -> Unit = manualMapContent ?: { cameraTarget, zoom, bearingDeg, cameraMoveToken, enableScroll, enableZoom, gpsFix, savedPinPoint, sessionOverridePoint, landmarkPoint, onCameraIdle, onLandmarkClick, modifier ->
+        if (isActiveTab) {
+            QiblaMapLens(
+                cameraTarget = cameraTarget,
+                shape = RoundedCornerShape(21.dp),
+                zoom = zoom,
+                bearingDegrees = bearingDeg,
+                tiltDegrees = 0.0,
+                enableScroll = enableScroll,
+                enableZoom = enableZoom,
+                enableRotate = false,
+                enableTilt = false,
+                showNativeAttribution = false,
+                driveCameraFromProps = false,
+                cameraMoveToken = cameraMoveToken,
+                gpsFix = gpsFix,
+                showGpsDot = false,
+                showManualMarkers = true,
+                applyManualMapStyle = true,
+                enableRoadInspectionTap = enableScroll && !uiState.isManualDraftEditing,
+                retryToken = uiState.manualMapRetryToken,
+                savedPinPoint = savedPinPoint,
+                sessionOverridePoint = sessionOverridePoint,
+                landmarkPoint = landmarkPoint,
+                alignGestureMode = uiState.manualMapScreen == ManualMapScreen.CHOOSE,
+                alignOriginPoint = uiState.manualMapAlignedOrigin,
+                animateCameraMove = uiState.manualMapPendingAnimate,
+                cameraCommandId = uiState.manualMapPendingCommandId,
+                onDidFinishLoadingMap = onManualMapLoadSucceeded,
+                onDidFailLoadingMap = { onManualMapLoadFailed() },
+                onRenderError = { onManualMapLoadFailed() },
+                onRoadInspected = onManualRoadInspected,
+                onOriginScreenProjected = { pt -> originScreenPx = pt },
+                onAlignGestureStarted = onManualMapGestureStarted,
+                onAlignRotateDelta = onManualMapDragLive,
+                onAlignGestureEnded = { cameraPosition ->
+                    val latLng = cameraPosition.target ?: return@QiblaMapLens
+                    onManualMapGestureEnded(
+                        GeoPoint(latLng.latitude, latLng.longitude),
+                        cameraPosition.zoom,
+                        cameraPosition.bearing,
+                    )
+                },
+                onCameraMoveCancelled = onManualMapCameraMoveCancelled,
+                onCameraIdleWithCommand = { cameraPosition, cmdId ->
+                    val latLng = cameraPosition.target ?: return@QiblaMapLens
+                    onManualMapCameraIdleWithCommand(
+                        GeoPoint(latLng.latitude, latLng.longitude),
+                        cameraPosition.zoom,
+                        cameraPosition.bearing,
+                        cmdId,
+                    )
+                },
+                onMapClick = if (onLandmarkClick != null) {
+                    { point, _ ->
+                        onLandmarkClick(point)
+                        true
+                    }
+                } else {
+                    null
+                },
+                onCameraIdle = { cameraPosition ->
+                    val latLng = cameraPosition.target ?: return@QiblaMapLens
+                    onCameraIdle(
+                        GeoPoint(latLng.latitude, latLng.longitude),
+                        cameraPosition.zoom,
+                        cameraPosition.bearing,
+                    )
+                },
+                modifier = modifier,
+            )
+        } else {
+            Box(
+                modifier = modifier.background(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(21.dp),
+                ),
+            )
+        }
+    }
+
     BackHandler(enabled = isActiveTab && (uiState.isPanPinOpen || uiState.mode == QiblaMode.PAN_PIN)) {
         onCancelPanPin()
+    }
+    BackHandler(
+        enabled = isActiveTab &&
+            !uiState.isPanPinOpen &&
+            uiState.mode == QiblaMode.MANUAL_MAP &&
+            (uiState.manualMapScreen != ManualMapScreen.LOCATION ||
+                uiState.isManualDraftEditing ||
+                uiState.isManualMapExpanded ||
+                uiState.isManualChooseGuidanceDialogOpen ||
+                uiState.isManualMapOpenedFromCompass),
+    ) {
+        if (onBack != null) {
+            onBack()
+        } else {
+            when {
+                uiState.isManualChooseGuidanceDialogOpen -> onDismissManualChooseDialog()
+                uiState.isManualMapExpanded -> onToggleManualMapExpanded()
+                uiState.isManualDraftEditing -> onCancelManualDraftEdit()
+                uiState.manualMapScreen == ManualMapScreen.QIBLA -> onReturnFromManualFace()
+                uiState.manualMapScreen == ManualMapScreen.FACE -> onReturnFromManualFace()
+                else -> onExitManualAlignToExplore()
+            }
+        }
     }
 
     Box(
@@ -417,11 +671,12 @@ fun QiblaScreen(
                             AnimatedContent(
                                 targetState = when {
                                     uiState.isPanPinOpen || uiState.mode == QiblaMode.PAN_PIN -> 2
+                                    uiState.mode == QiblaMode.MANUAL_MAP -> 3
                                     !uiState.hasSelectedLocation -> 0
                                     else -> 1
                                 },
                                 transitionSpec = {
-                                    if (targetState == 2 || initialState == 2) {
+                                    if (targetState == 2 || initialState == 2 || targetState == 3 || initialState == 3) {
                                         // Avoid keeping two live MapViews mounted simultaneously.
                                         EnterTransition.None togetherWith ExitTransition.None
                                     } else {
@@ -441,6 +696,44 @@ fun QiblaScreen(
                                     when (bodyKind) {
                                         0 -> EmptyLocationBody(
                                             onChooseLocation = onChangeLocationClick,
+                                        )
+                                        3 -> QiblaManualMapSection(
+                                            uiState = uiState,
+                                            availableHeight = sheetMinHeight,
+                                            stackButtons = stackButtons,
+                                            sectionGap = sectionGap,
+                                            originScreenPx = originScreenPx,
+                                            onCameraIdle = onManualMapCameraIdle,
+                                            onToggleExpanded = onToggleManualMapExpanded,
+                                            onZoomIn = onZoomManualMapIn,
+                                            onZoomOut = onZoomManualMapOut,
+                                            onToggleCloseZoom = onToggleManualMapCloseZoom,
+                                            onResetNorth = onResetManualMapNorth,
+                                            onShowMyPosition = onShowMyPositionOnManualMap,
+                                            onRefreshDeviceLocation = onRefreshManualMapLocation,
+                                            onStartDraftEdit = onStartManualDraftEdit,
+                                            onCancelDraftEdit = onCancelManualDraftEdit,
+                                            onUseDraftForSession = onUseManualDraftForSession,
+                                            onSaveDraftAsPin = onSaveManualDraftAsPin,
+                                            onRetryMapLoad = onRetryManualMapLoad,
+                                            onMapLoadTimedOut = onManualMapLoadTimedOut,
+                                            onClearInspectedRoad = onClearInspectedRoad,
+                                            onEditPositionClick = onChangeLocationClick,
+                                            onEnterAlign = onEnterManualAlignFromView,
+                                            onExitAlign = onExitManualAlignToExplore,
+                                            onManualMapDrag = onManualMapDrag,
+                                            onManualMapNudge = onManualMapNudge,
+                                            onLandmarkTapped = onManualLandmarkTapped,
+                                            onFlip180 = onFlipManualMap180,
+                                            onChooseNextClicked = onManualChooseNextClicked,
+                                            onDismissChooseDialog = onDismissManualChooseDialog,
+                                            onContinueChooseAnyway = onContinueManualChooseAnyway,
+                                            onReturnFromFace = onReturnFromManualFace,
+                                            onConfirmManualStep1 = onConfirmManualStep1,
+                                            onReturnToManualStep1 = onReturnToManualStep1,
+                                            onFinishGuide = onFinishManualGuide,
+                                            onOpenMethodPicker = onOpenMethodPicker,
+                                            manualMapContent = resolvedManualMapContent,
                                         )
                                         2 -> QiblaPanPinSection(
                                             uiState = uiState,
@@ -607,16 +900,11 @@ fun QiblaScreen(
                                 // Mandatory visible OpenFreeMap attribution footer when map tiles are shown
                                 val showsMapTiles = uiState.isPanPinOpen ||
                                     uiState.mode == QiblaMode.PAN_PIN ||
-                                    (
-                                        uiState.hasSelectedLocation &&
-                                            (
-                                                uiState.mode == QiblaMode.AUTO_ROTATE_MAP ||
-                                                    uiState.mode == QiblaMode.MANUAL_MAP
-                                                )
-                                        )
+                                    (uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualMapScreen != ManualMapScreen.FACE) ||
+                                    (uiState.hasSelectedLocation && uiState.mode == QiblaMode.AUTO_ROTATE_MAP)
                                 if (showsMapTiles) {
                                     Text(
-                                        text = QiblaMapConfig.requiredAttributionFor(),
+                                        text = "\u2066${QiblaMapConfig.requiredAttributionFor()}\u2069",
                                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                                         fontFamily = MainFont,
                                         fontSize = 10.sp,

@@ -5,6 +5,7 @@ import android.view.Surface
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.islamnotify.qibla.data.location.QiblaAppLocationSource
+import com.islamnotify.qibla.data.location.QiblaLocationRefreshResult
 import com.islamnotify.qibla.data.location.QiblaLocationRepository
 import com.islamnotify.qibla.data.location.QiblaLocationSearchRepository
 import com.islamnotify.qibla.data.location.QiblaSearchResult
@@ -12,10 +13,14 @@ import com.islamnotify.qibla.data.map.QiblaMapConfig
 import com.islamnotify.qibla.data.network.QiblaConnectivityObserver
 import com.islamnotify.qibla.domain.QiblaModeResolver
 import com.islamnotify.qibla.domain.math.AngleMath
+import com.islamnotify.qibla.domain.math.LandmarkRejectionReason
+import com.islamnotify.qibla.domain.math.LandmarkTapEvaluation
+import com.islamnotify.qibla.domain.math.ManualMapReference
 import com.islamnotify.qibla.domain.math.QiblaCalculator
 import com.islamnotify.qibla.domain.math.SolarCalculator
 import com.islamnotify.qibla.domain.model.GeoPoint
 import com.islamnotify.qibla.domain.model.LocationFix
+import com.islamnotify.qibla.domain.model.LocationProvenance
 import com.islamnotify.qibla.domain.model.MagneticHealth
 import com.islamnotify.qibla.domain.model.QiblaBearingResult
 import com.islamnotify.qibla.domain.model.QiblaLocationState
@@ -135,6 +140,10 @@ class QiblaViewModel internal constructor(
     private var savedManualGuideBeforePanPin: Boolean = false
     private var pendingLabelOrigin: GeoPoint? = null
     private var searchJob: Job? = null
+    private var manualRefreshJob: Job? = null
+    private var hasAppliedManualAreaZoom: Boolean = false
+    private var lastManualBackTimeMs: Long = 0L
+    private var lastManualNextTimeMs: Long = 0L
 
     private val _uiState = MutableStateFlow(initialUiState())
     val uiState: StateFlow<QiblaUiState> = _uiState.asStateFlow()
@@ -161,6 +170,11 @@ class QiblaViewModel internal constructor(
             mode = initialMode,
             hasRealGyroscope = caps.hasRealGyroscope,
             hasMagnetometer = caps.hasMagnetometer,
+            manualMapZoom = if (caps.hasMagnetometer) {
+                QiblaMapConfig.MANUAL_MAP_INITIAL_ZOOM
+            } else {
+                QiblaMapConfig.MANUAL_MAP_FALLBACK_ZOOM
+            },
             isCompassLocationRefreshing = appLocationSource != null,
         )
     }
@@ -226,9 +240,7 @@ class QiblaViewModel internal constructor(
         try {
             launch { sensorSource.headingReadings().collect(::onHeadingReading) }
             launch { sensorSource.magneticHealthReports().collect(::onMagneticHealthReport) }
-            if (_uiState.value.hasRealGyroscope) {
-                launch { sensorSource.gameRotationAzimuthDegrees().collect(::onGameRotationAzimuth) }
-            }
+            // Guide-only gameRotationAzimuthDegrees() collection intentionally removed in Trial 2B.
             while (currentCoroutineContext().isActive) {
                 delay(COMPASS_FRESHNESS_CHECK_MS)
                 expireCompassReadings(elapsedMillis())
@@ -421,8 +433,19 @@ class QiblaViewModel internal constructor(
                 shadowGuidance = newShadow,
             )
             val nextMode = if (current.isPanPinOpen) QiblaMode.PAN_PIN else current.mode
-            val next = candidate.copy(mode = nextMode).let(::withUpdatedSuggestion)
-            applyAlignmentHysteresis(next, previousAligned = false, emitHaptic = false)
+            val shouldInitArea = nextMode == QiblaMode.MANUAL_MAP &&
+                !hasAppliedManualAreaZoom &&
+                current.manualMapStage == ManualMapStage.EXPLORE
+            if (shouldInitArea) hasAppliedManualAreaZoom = true
+            val withSuggestion = candidate.copy(
+                mode = nextMode,
+                manualMapCameraTarget = if (shouldInitArea) point else candidate.manualMapCameraTarget,
+                manualMapExploreCameraTarget = if (shouldInitArea) point else candidate.manualMapExploreCameraTarget,
+                manualMapZoom = if (shouldInitArea) QiblaMapConfig.MANUAL_MAP_INITIAL_ZOOM else candidate.manualMapZoom,
+                manualMapPendingCommandId = if (shouldInitArea) candidate.manualMapPendingCommandId + 1 else candidate.manualMapPendingCommandId,
+                manualMapCameraMoveToken = if (shouldInitArea) candidate.manualMapCameraMoveToken + 1 else candidate.manualMapCameraMoveToken,
+            ).let(::withUpdatedSuggestion)
+            applyAlignmentHysteresis(withSuggestion, previousAligned = false, emitHaptic = false)
         }
         finalLocationState?.let(::syncSensorLocation)
     }
@@ -466,8 +489,19 @@ class QiblaViewModel internal constructor(
                 hasFineLocationPermission = resolvedHasFine,
             )
             val nextMode = if (current.isPanPinOpen) QiblaMode.PAN_PIN else current.mode
-            val next = candidate.copy(mode = nextMode).let(::withUpdatedSuggestion)
-            applyAlignmentHysteresis(next, previousAligned = false, emitHaptic = false)
+            val shouldInitArea = nextMode == QiblaMode.MANUAL_MAP &&
+                !hasAppliedManualAreaZoom &&
+                current.manualMapStage == ManualMapStage.EXPLORE
+            if (shouldInitArea) hasAppliedManualAreaZoom = true
+            val withSuggestion = candidate.copy(
+                mode = nextMode,
+                manualMapCameraTarget = if (shouldInitArea) fix.point else candidate.manualMapCameraTarget,
+                manualMapExploreCameraTarget = if (shouldInitArea) fix.point else candidate.manualMapExploreCameraTarget,
+                manualMapZoom = if (shouldInitArea) QiblaMapConfig.MANUAL_MAP_INITIAL_ZOOM else candidate.manualMapZoom,
+                manualMapPendingCommandId = if (shouldInitArea) candidate.manualMapPendingCommandId + 1 else candidate.manualMapPendingCommandId,
+                manualMapCameraMoveToken = if (shouldInitArea) candidate.manualMapCameraMoveToken + 1 else candidate.manualMapCameraMoveToken,
+            ).let(::withUpdatedSuggestion)
+            applyAlignmentHysteresis(withSuggestion, previousAligned = false, emitHaptic = false)
         }
         finalLocationState?.let(::syncSensorLocation)
     }
@@ -516,11 +550,21 @@ class QiblaViewModel internal constructor(
         _uiState.update { state ->
             val needsBasicHeading = targetMode == QiblaMode.HONEST_COMPASS &&
                 state.mode != QiblaMode.HONEST_COMPASS
-            val nextManualAngle = if (targetMode == QiblaMode.MANUAL_MAP) {
-                if (state.mode == QiblaMode.MANUAL_MAP) state.manualMapAngleDeg
-                else AngleMath.normalizeDegrees(state.headingDeg)
+            val enteringManual = targetMode == QiblaMode.MANUAL_MAP && state.mode != QiblaMode.MANUAL_MAP
+            val nextManualAngle = if (enteringManual) {
+                0.0
             } else {
                 state.manualMapAngleDeg
+            }
+            val initialManualTarget = state.locationState.selectedLocation?.takeIf { it.isValid() }
+                ?: state.locationState.gpsFix?.point?.takeIf { it.isValid() }
+                ?: DEFAULT_PAN_PIN_CENTER
+            val hasManualAnchor = state.locationState.selectedLocation?.isValid() == true ||
+                state.locationState.gpsFix?.point?.isValid() == true
+            val initialManualZoom = if (hasManualAnchor) {
+                QiblaMapConfig.MANUAL_MAP_INITIAL_ZOOM
+            } else {
+                QiblaMapConfig.MANUAL_MAP_FALLBACK_ZOOM
             }
             val updated = state.copy(
                 mode = targetMode,
@@ -529,8 +573,55 @@ class QiblaViewModel internal constructor(
                 manualStep = 1,
                 manualMapAngleDeg = nextManualAngle,
                 isManualGuideActive = false,
+                isManualMapAligning = if (enteringManual) false else state.isManualMapAligning,
+                manualMapStage = if (targetMode != QiblaMode.MANUAL_MAP || enteringManual) {
+                    ManualMapStage.EXPLORE
+                } else {
+                    state.manualMapStage
+                },
+                isManualFaceActive = if (targetMode != QiblaMode.MANUAL_MAP || enteringManual) false else state.isManualFaceActive,
+                hasManualAlignmentInteraction = if (targetMode != QiblaMode.MANUAL_MAP || enteringManual) false else state.hasManualAlignmentInteraction,
+                manualAlignmentMode = if (targetMode != QiblaMode.MANUAL_MAP || enteringManual) ManualAlignmentMode.INITIAL else state.manualAlignmentMode,
+                isManualChooseGuidanceDialogOpen = false,
+                manualMapAlignedOrigin = if (targetMode != QiblaMode.MANUAL_MAP || enteringManual) null else state.manualMapAlignedOrigin,
+                manualMapFrozenOriginProvenance = if (targetMode != QiblaMode.MANUAL_MAP || enteringManual) null else state.manualMapFrozenOriginProvenance,
+                manualMapFrozenOriginGpsAccuracyMeters = if (targetMode != QiblaMode.MANUAL_MAP || enteringManual) null else state.manualMapFrozenOriginGpsAccuracyMeters,
+                manualMapExploreCameraTarget = if (targetMode != QiblaMode.MANUAL_MAP || enteringManual) initialManualTarget else state.manualMapExploreCameraTarget,
+                manualMapAlignCameraTarget = if (targetMode != QiblaMode.MANUAL_MAP || enteringManual) null else state.manualMapAlignCameraTarget,
+                manualMapCameraTarget = if (enteringManual) initialManualTarget else state.manualMapCameraTarget,
+                manualMapZoom = if (enteringManual) initialManualZoom else state.manualMapZoom,
+                manualMapCameraBearingDeg = if (enteringManual) 0.0 else state.manualMapCameraBearingDeg,
+                manualMapDesiredBearingDeg = if (enteringManual) 0.0 else state.manualMapDesiredBearingDeg,
+                manualMapSettledBearingDeg = if (enteringManual) 0.0 else state.manualMapSettledBearingDeg,
+                manualMapPendingBearingTargetDeg = if (targetMode != QiblaMode.MANUAL_MAP || enteringManual) null else state.manualMapPendingBearingTargetDeg,
+                manualMapPendingAnimate = false,
+                manualMapPendingCommandId = if (enteringManual) state.manualMapPendingCommandId + 1 else state.manualMapPendingCommandId,
+                isManualCameraSettled = true,
+                manualLandmarkPoint = if (targetMode != QiblaMode.MANUAL_MAP || enteringManual) null else state.manualLandmarkPoint,
+                isManualLandmarkAlignedToTop = if (targetMode != QiblaMode.MANUAL_MAP || enteringManual) false else state.isManualLandmarkAlignedToTop,
+                manualLandmarkWarning = if (targetMode != QiblaMode.MANUAL_MAP || enteringManual) null else state.manualLandmarkWarning,
+                manualMapRejectedKeptPrevious = if (targetMode != QiblaMode.MANUAL_MAP || enteringManual) false else state.manualMapRejectedKeptPrevious,
+                manualDidFlip180 = if (targetMode != QiblaMode.MANUAL_MAP || enteringManual) false else state.manualDidFlip180,
+                isManualMapOpenedFromCompass = if (enteringManual) state.mode == QiblaMode.HONEST_COMPASS else state.isManualMapOpenedFromCompass,
+                manualMapCameraMoveToken = if (enteringManual) state.manualMapCameraMoveToken + 1 else state.manualMapCameraMoveToken,
+                isManualMapExpanded = if (targetMode != QiblaMode.MANUAL_MAP) false else state.isManualMapExpanded,
+                sessionOriginOverride = if (targetMode != QiblaMode.MANUAL_MAP) null else state.sessionOriginOverride,
+                sessionOriginLabel = if (targetMode != QiblaMode.MANUAL_MAP) null else state.sessionOriginLabel,
+                isManualDraftEditing = if (targetMode != QiblaMode.MANUAL_MAP) false else state.isManualDraftEditing,
+                manualDraftLocation = if (targetMode != QiblaMode.MANUAL_MAP) null else state.manualDraftLocation,
+                manualDraftLabel = if (targetMode != QiblaMode.MANUAL_MAP) null else state.manualDraftLabel,
+                manualDraftProvenance = if (targetMode != QiblaMode.MANUAL_MAP) null else state.manualDraftProvenance,
+                manualLocationRefreshStatus = if (targetMode != QiblaMode.MANUAL_MAP) {
+                    ManualLocationRefreshStatus.IDLE
+                } else {
+                    state.manualLocationRefreshStatus
+                },
+                manualMapLoadState = if (enteringManual) ManualMapLoadState.LOADING else state.manualMapLoadState,
+                inspectedRoadName = if (targetMode != QiblaMode.MANUAL_MAP || enteringManual) null else state.inspectedRoadName,
+                hasInspectedUnnamedRoad = if (targetMode != QiblaMode.MANUAL_MAP || enteringManual) false else state.hasInspectedUnnamedRoad,
                 isAligned = false,
             ).let(::withUpdatedSuggestion)
+            if (enteringManual) hasAppliedManualAreaZoom = hasManualAnchor
             applyAlignmentHysteresis(updated, previousAligned = false, emitHaptic = false)
         }
     }
@@ -915,21 +1006,623 @@ class QiblaViewModel internal constructor(
         }
     }
 
-    // ------------------------------------------------------------------ Stage 4: Manual align
+    // ------------------------------------------------------------------ Stage 4 / Trial 1A: Manual Map
 
-    /** Enters Step 1 of **Align with Map** (no auto-rotation). */
+    /** Enters North-up explore view of **Use Map** (no auto-rotation). */
     fun enterManualAlign() {
         selectMethod(QiblaMode.MANUAL_MAP)
     }
 
-    /** Returns to Step 1 from Step 2 while stopping any active pure-gyro guide. */
-    fun returnToManualStep1() {
+    /** Records the latest settled camera view from Manual Map (never drives a feedback loop). */
+    fun onManualMapCameraIdle(
+        target: GeoPoint,
+        zoom: Double,
+        bearingDeg: Double,
+        commandId: Int? = null,
+    ) {
+        if (!target.isValid() || !zoom.isFinite() || !bearingDeg.isFinite()) return
+        val safeZoom = zoom.coerceIn(QiblaMapConfig.MIN_ZOOM, QiblaMapConfig.MAX_ZOOM)
+        val safeBearing = AngleMath.normalizeDegrees(bearingDeg)
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP) return@update current
+            if (commandId != null && commandId != current.manualMapPendingCommandId) {
+                return@update current
+            }
+            val pendingTarget = current.manualMapPendingBearingTargetDeg
+            if (pendingTarget != null && commandId != null) {
+                val err = abs(AngleMath.shortestAngleDelta(safeBearing, pendingTarget))
+                if (err > CAMERA_SETTLE_TOLERANCE_DEG) {
+                    return@update current.copy(
+                        manualMapCameraBearingDeg = safeBearing,
+                        manualMapZoom = safeZoom,
+                    )
+                }
+            }
+            val isExplore = current.manualMapStage == ManualMapStage.EXPLORE
+            val isChoose = current.manualMapScreen == ManualMapScreen.CHOOSE
+            val nextDraft = if (current.isManualDraftEditing) target else current.manualDraftLocation
+            val nextDraftProvenance = if (current.isManualDraftEditing) {
+                LocationProvenance.MANUAL_PIN
+            } else {
+                current.manualDraftProvenance
+            }
+            current.copy(
+                manualMapCameraTarget = if (current.manualMapStage == ManualMapStage.LOCKED) {
+                    current.manualMapCameraTarget
+                } else {
+                    target
+                },
+                manualMapExploreCameraTarget = if (isExplore) target else current.manualMapExploreCameraTarget,
+                manualMapAlignCameraTarget = if (isChoose) target else current.manualMapAlignCameraTarget,
+                manualMapZoom = safeZoom,
+                manualMapCameraBearingDeg = safeBearing,
+                manualMapSettledBearingDeg = safeBearing,
+                manualMapAngleDeg = if (isChoose && pendingTarget == null) safeBearing else current.manualMapAngleDeg,
+                manualMapPendingBearingTargetDeg = null,
+                manualMapPendingAnimate = false,
+                isManualCameraSettled = true,
+                manualDraftLocation = nextDraft,
+                manualDraftProvenance = nextDraftProvenance,
+            )
+        }
+    }
+
+    /** Reconciles state when a programmatic camera animation is cancelled/interrupted. */
+    fun onManualMapCameraMoveCancelled(
+        displayedBearingDeg: Double,
+        commandId: Int,
+    ) {
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP) return@update current
+            if (commandId != current.manualMapPendingCommandId) return@update current
+            val safeBearing = if (displayedBearingDeg.isFinite()) {
+                AngleMath.normalizeDegrees(displayedBearingDeg)
+            } else {
+                current.manualMapCameraBearingDeg
+            }
+            current.copy(
+                manualMapCameraBearingDeg = safeBearing,
+                manualMapSettledBearingDeg = safeBearing,
+                manualMapPendingBearingTargetDeg = null,
+                manualMapPendingAnimate = false,
+                isManualCameraSettled = displayedBearingDeg.isFinite(),
+            )
+        }
+    }
+
+    /** Marks that a user gesture began on Screen 2 (cancels pending auto-rotation). */
+    fun onManualMapGestureStarted() {
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP || current.manualMapScreen != ManualMapScreen.CHOOSE) {
+                return@update current
+            }
+            current.copy(
+                manualMapPendingCommandId = current.manualMapPendingCommandId + 1,
+                manualMapPendingBearingTargetDeg = null,
+                manualMapPendingAnimate = false,
+                isManualCameraSettled = false,
+            )
+        }
+    }
+
+    /**
+     * Finalizes a user gesture on Screen 2 without recording an alignment interaction
+     * (only actual rotation/nudge/flip/valid-tap sets [QiblaUiState.hasManualAlignmentInteraction]).
+     */
+    fun onManualMapGestureEnded(
+        target: GeoPoint,
+        zoom: Double,
+        bearingDeg: Double,
+    ) {
+        if (!target.isValid() || !zoom.isFinite() || !bearingDeg.isFinite()) return
+        val safeZoom = zoom.coerceIn(QiblaMapConfig.MIN_ZOOM, QiblaMapConfig.MAX_ZOOM)
+        val safeBearing = AngleMath.normalizeDegrees(bearingDeg)
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP || current.manualMapScreen != ManualMapScreen.CHOOSE) {
+                return@update current
+            }
+            current.copy(
+                manualMapCameraTarget = target,
+                manualMapAlignCameraTarget = target,
+                manualMapZoom = safeZoom,
+                manualMapCameraBearingDeg = safeBearing,
+                manualMapSettledBearingDeg = safeBearing,
+                manualMapAngleDeg = safeBearing,
+                manualMapPendingBearingTargetDeg = null,
+                manualMapPendingAnimate = false,
+                isManualCameraSettled = true,
+            )
+        }
+    }
+
+    /** Expands or collapses the Manual Map rectangle within the active tab, preserving camera & zoom. */
+    fun toggleManualMapExpanded() {
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP) return@update current
+            current.copy(isManualMapExpanded = !current.isManualMapExpanded)
+        }
+    }
+
+    /** Steps Manual Map zoom by [delta] via a single explicit camera command. */
+    fun zoomManualMapBy(delta: Double) {
+        if (!delta.isFinite()) return
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP || current.manualMapStage == ManualMapStage.LOCKED) {
+                return@update current
+            }
+            val nextZoom = (current.manualMapZoom + delta)
+                .coerceIn(QiblaMapConfig.MIN_ZOOM, QiblaMapConfig.MAX_ZOOM)
+            current.copy(
+                manualMapZoom = nextZoom,
+                manualMapPendingAnimate = false,
+                manualMapPendingCommandId = current.manualMapPendingCommandId + 1,
+                manualMapCameraMoveToken = current.manualMapCameraMoveToken + 1,
+            )
+        }
+    }
+
+    /** Toggles between neighborhood zoom (~15.8) and building-level zoom (~17.5). */
+    fun toggleManualMapCloseZoom() {
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP || current.manualMapStage == ManualMapStage.LOCKED) {
+                return@update current
+            }
+            val isClose = current.manualMapZoom >= (QiblaMapConfig.MANUAL_MAP_CLOSE_ZOOM - 0.5)
+            val nextZoom = if (isClose) {
+                QiblaMapConfig.MANUAL_MAP_INITIAL_ZOOM
+            } else {
+                QiblaMapConfig.MANUAL_MAP_CLOSE_ZOOM
+            }
+            current.copy(
+                manualMapZoom = nextZoom,
+                manualMapPendingAnimate = false,
+                manualMapPendingCommandId = current.manualMapPendingCommandId + 1,
+                manualMapCameraMoveToken = current.manualMapCameraMoveToken + 1,
+            )
+        }
+    }
+
+    /**
+     * Resets the Manual Map camera bearing to True North (`0°`) without setting
+     * [QiblaUiState.hasManualAlignmentInteraction]. Clears a misleading exact-point marker
+     * if resetting North moves off that alignment.
+     */
+    fun resetManualMapNorth() {
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP || current.manualMapStage == ManualMapStage.LOCKED) {
+                return@update current
+            }
+            val inAlign = current.manualMapScreen == ManualMapScreen.CHOOSE
+            val brokeExact = inAlign && current.manualLandmarkPoint != null &&
+                abs(AngleMath.shortestAngleDelta(current.manualMapAngleDeg, 0.0)) > 0.5
+            current.copy(
+                manualMapCameraBearingDeg = 0.0,
+                manualMapAngleDeg = if (inAlign) 0.0 else current.manualMapAngleDeg,
+                manualMapDesiredBearingDeg = if (inAlign) 0.0 else current.manualMapDesiredBearingDeg,
+                manualMapPendingBearingTargetDeg = if (inAlign) 0.0 else null,
+                manualMapPendingAnimate = inAlign,
+                manualMapPendingCommandId = current.manualMapPendingCommandId + 1,
+                isManualCameraSettled = !inAlign || abs(AngleMath.shortestAngleDelta(current.manualMapCameraBearingDeg, 0.0)) <= CAMERA_SETTLE_TOLERANCE_DEG,
+                manualLandmarkPoint = if (brokeExact) null else current.manualLandmarkPoint,
+                isManualLandmarkAlignedToTop = if (brokeExact) false else current.isManualLandmarkAlignedToTop,
+                manualAlignmentMode = if (brokeExact) {
+                    if (current.hasManualAlignmentInteraction) ManualAlignmentMode.MANUAL else ManualAlignmentMode.INITIAL
+                } else {
+                    current.manualAlignmentMode
+                },
+                manualMapCameraMoveToken = current.manualMapCameraMoveToken + 1,
+            )
+        }
+    }
+
+    /**
+     * Camera-only recenter action in Manual Map:
+     * - In Location (`EXPLORE`): moves viewport to GPS fix if present (never writes storage).
+     * - In Choose (`ALIGN`): recenters viewport onto frozen origin `O` (never changes `H` or interaction flag).
+     */
+    fun showMyPositionOnManualMap() {
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP || current.manualMapStage == ManualMapStage.LOCKED) {
+                return@update current
+            }
+            if (current.manualMapScreen == ManualMapScreen.CHOOSE) {
+                val origin = current.manualMapAlignedOrigin?.takeIf { it.isValid() } ?: return@update current
+                return@update current.copy(
+                    manualMapCameraTarget = origin,
+                    manualMapAlignCameraTarget = origin,
+                    manualMapPendingAnimate = false,
+                    manualMapPendingCommandId = current.manualMapPendingCommandId + 1,
+                    manualMapCameraMoveToken = current.manualMapCameraMoveToken + 1,
+                )
+            }
+            val gps = current.locationState.gpsFix?.point?.takeIf { it.isValid() } ?: return@update current
+            current.copy(
+                manualMapCameraTarget = gps,
+                manualMapExploreCameraTarget = gps,
+                manualMapCameraBearingDeg = 0.0,
+                manualMapZoom = maxOf(current.manualMapZoom, QiblaMapConfig.MANUAL_MAP_INITIAL_ZOOM),
+                manualMapPendingAnimate = false,
+                manualMapPendingCommandId = current.manualMapPendingCommandId + 1,
+                manualMapCameraMoveToken = current.manualMapCameraMoveToken + 1,
+            )
+        }
+    }
+
+    /**
+     * Transitions from Screen 1 (`Location`) to Screen 2 (`Choose`).
+     * - If the confirmed origin is unchanged from the last frozen `O`, reversibly restores
+     *   bearing, exact-point marker, mode, `hasAlignmentInteraction`, zoom, and alignment viewport.
+     * - Otherwise freezes `O`, its provenance, and its GPS accuracy (only for that same fix),
+     *   clearing any stale alignment state while preserving deliberate zoom.
+     */
+    fun enterManualAlignFromCurrentView() {
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP) return@update current
+            if (!current.hasConfirmedManualOrigin) {
+                return@update current.copy(manualLandmarkWarning = ManualLandmarkWarning.INVALID_ORIGIN)
+            }
+            val frozenOrigin = current.effectiveManualOrigin?.takeIf { it.isValid() }
+                ?: return@update current.copy(manualLandmarkWarning = ManualLandmarkWarning.INVALID_ORIGIN)
+            val frozenProv = current.effectiveManualOriginProvenance
+            val frozenAccuracy = if (
+                (frozenProv == LocationProvenance.LIVE ||
+                    frozenProv == LocationProvenance.CACHED ||
+                    frozenProv == LocationProvenance.SAVED) &&
+                current.locationState.gpsFix?.point == frozenOrigin
+            ) {
+                current.locationState.gpsFix.accuracyMeters
+            } else {
+                null
+            }
+            val sameOrigin = current.manualMapAlignedOrigin == frozenOrigin &&
+                current.manualMapFrozenOriginProvenance == frozenProv
+            val savedExplore = current.manualMapCameraTarget ?: current.manualMapExploreCameraTarget
+            val targetCamera = if (sameOrigin) {
+                current.manualMapAlignCameraTarget ?: frozenOrigin
+            } else {
+                frozenOrigin
+            }
+            val restoreH = if (sameOrigin) current.manualMapAngleDeg else 0.0
+            current.copy(
+                isManualMapAligning = true,
+                manualMapStage = ManualMapStage.ALIGN,
+                isManualFaceActive = false,
+                isManualChooseGuidanceDialogOpen = false,
+                isManualDraftEditing = false,
+                manualMapExploreCameraTarget = savedExplore,
+                manualMapAlignedOrigin = frozenOrigin,
+                manualMapFrozenOriginProvenance = frozenProv,
+                manualMapFrozenOriginGpsAccuracyMeters = frozenAccuracy,
+                manualMapCameraTarget = targetCamera,
+                manualMapAlignCameraTarget = targetCamera,
+                manualMapCameraBearingDeg = restoreH,
+                manualMapDesiredBearingDeg = restoreH,
+                manualMapSettledBearingDeg = restoreH,
+                manualMapAngleDeg = restoreH,
+                manualMapPendingBearingTargetDeg = null,
+                manualMapPendingAnimate = false,
+                manualMapPendingCommandId = current.manualMapPendingCommandId + 1,
+                isManualCameraSettled = true,
+                hasManualAlignmentInteraction = if (sameOrigin) current.hasManualAlignmentInteraction else false,
+                manualAlignmentMode = if (sameOrigin) current.manualAlignmentMode else ManualAlignmentMode.INITIAL,
+                manualLandmarkPoint = if (sameOrigin) current.manualLandmarkPoint else null,
+                isManualLandmarkAlignedToTop = if (sameOrigin) current.isManualLandmarkAlignedToTop else false,
+                manualLandmarkWarning = null,
+                manualMapRejectedKeptPrevious = false,
+                manualDidFlip180 = if (sameOrigin) current.manualDidFlip180 else false,
+                inspectedRoadName = null,
+                hasInspectedUnnamedRoad = false,
+                manualMapCameraMoveToken = current.manualMapCameraMoveToken + 1,
+                manualStep = 1,
+                isManualGuideActive = false,
+                isAligned = false,
+            )
+        }
+    }
+
+    /** Opens center-crosshair draft editing in Manual Map without mutating saved pins or storage. */
+    fun startManualDraftEdit() {
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP) return@update current
+            val initial = current.manualMapCameraTarget?.takeIf { it.isValid() }
+                ?: current.effectiveManualOrigin?.takeIf { it.isValid() }
+                ?: current.locationState.gpsFix?.point?.takeIf { it.isValid() }
+                ?: DEFAULT_PAN_PIN_CENTER
+            current.copy(
+                isManualDraftEditing = true,
+                isManualMapAligning = false,
+                manualMapExploreCameraTarget = current.manualMapCameraTarget ?: initial,
+                manualDraftLocation = initial,
+                manualDraftLabel = null,
+                manualDraftProvenance = LocationProvenance.MANUAL_PIN,
+                manualMapCameraTarget = initial,
+                manualMapCameraBearingDeg = 0.0,
+                manualMapPendingAnimate = false,
+                manualMapPendingCommandId = current.manualMapPendingCommandId + 1,
+                manualMapCameraMoveToken = current.manualMapCameraMoveToken + 1,
+                manualLandmarkWarning = null,
+                manualStep = 1,
+                isAligned = false,
+            )
+        }
+    }
+
+    /** Cancels Manual Map draft editing and restores the previous viewport, zoom and origin. */
+    fun cancelManualDraftEdit() {
+        _uiState.update { current ->
+            if (!current.isManualDraftEditing) return@update current
+            val restoreTarget = current.manualMapExploreCameraTarget
+                ?: current.effectiveManualOrigin
+                ?: current.manualMapCameraTarget
+            current.copy(
+                isManualDraftEditing = false,
+                manualDraftLocation = null,
+                manualDraftLabel = null,
+                manualDraftProvenance = null,
+                manualMapCameraTarget = restoreTarget,
+                manualMapPendingAnimate = false,
+                manualMapPendingCommandId = current.manualMapPendingCommandId + 1,
+                manualMapCameraMoveToken = current.manualMapCameraMoveToken + 1,
+            )
+        }
+    }
+
+    /**
+     * Applies the current draft position as a **temporary session-only override** (never written
+     * to DataStore or prayer-time location). Resets stale alignment if the origin changed.
+     */
+    fun useManualDraftForSession() {
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP || !current.isManualDraftEditing) return@update current
+            val target = current.manualDraftLocation?.takeIf { it.isValid() } ?: return@update current
+            val changedOrigin = current.effectiveManualOrigin != target
+            val base = current.copy(
+                sessionOriginOverride = target,
+                sessionOriginLabel = current.manualDraftLabel,
+                isManualDraftEditing = false,
+                manualDraftLocation = null,
+                manualDraftLabel = null,
+                manualDraftProvenance = null,
+                manualMapStage = ManualMapStage.EXPLORE,
+                isManualFaceActive = false,
+                isManualChooseGuidanceDialogOpen = false,
+                manualMapExploreCameraTarget = target,
+                manualMapCameraTarget = target,
+                manualMapPendingAnimate = false,
+                manualMapPendingCommandId = current.manualMapPendingCommandId + 1,
+                manualMapCameraMoveToken = current.manualMapCameraMoveToken + 1,
+                manualLandmarkWarning = null,
+                isAligned = false,
+            )
+            if (changedOrigin) clearAlignmentState(base) else base
+        }
+    }
+
+    /**
+     * Explicitly saves the current Manual Map draft as the persistent Qibla manual pin.
+     */
+    fun saveManualDraftAsPin() {
+        val current = _uiState.value
+        if (current.mode != QiblaMode.MANUAL_MAP || !current.isManualDraftEditing) return
+        val target = current.manualDraftLocation?.takeIf { it.isValid() } ?: return
+        val label = current.manualDraftLabel?.trim()?.takeIf { it.isNotEmpty() }
+
+        hasUserLocationMutation = true
+        val bearing = QiblaCalculator.calculate(target)
+        val shadow = computeShadowGuidanceFor(target, clockMillis())
+        var updatedLocationState: QiblaLocationState? = null
+
+        _uiState.update { state ->
+            val nextLoc = state.locationState.withManualPin(target)
+            updatedLocationState = nextLoc
+            val changedOrigin = state.effectiveManualOrigin != target
+            val base = state.copy(
+                locationState = nextLoc,
+                locationLabel = label,
+                bearingResult = bearing,
+                shadowGuidance = shadow,
+                sessionOriginOverride = null,
+                sessionOriginLabel = null,
+                isManualDraftEditing = false,
+                manualDraftLocation = null,
+                manualDraftLabel = null,
+                manualDraftProvenance = null,
+                manualMapStage = ManualMapStage.EXPLORE,
+                isManualFaceActive = false,
+                isManualChooseGuidanceDialogOpen = false,
+                manualMapExploreCameraTarget = target,
+                manualMapCameraTarget = target,
+                manualMapPendingAnimate = false,
+                manualMapPendingCommandId = state.manualMapPendingCommandId + 1,
+                manualMapCameraMoveToken = state.manualMapCameraMoveToken + 1,
+                manualLandmarkWarning = null,
+                isAligned = false,
+            )
+            if (changedOrigin) clearAlignmentState(base) else base
+        }
+        updatedLocationState?.let(::syncSensorLocation)
+
+        workScope.launch {
+            locationRepository.savePinnedLocation(target, label)
+        }
+    }
+
+    /** Clears the temporary session override and restores the saved/device origin. */
+    fun clearSessionOriginOverride() {
+        _uiState.update { current ->
+            if (current.sessionOriginOverride == null) return@update current
+            clearAlignmentState(
+                current.copy(
+                    sessionOriginOverride = null,
+                    sessionOriginLabel = null,
+                    isAligned = false,
+                ),
+            )
+        }
+    }
+
+    private fun clearAlignmentState(state: QiblaUiState): QiblaUiState = state.copy(
+        isManualMapAligning = false,
+        manualMapStage = ManualMapStage.EXPLORE,
+        isManualFaceActive = false,
+        isManualChooseGuidanceDialogOpen = false,
+        manualMapAlignedOrigin = null,
+        manualMapFrozenOriginProvenance = null,
+        manualMapFrozenOriginGpsAccuracyMeters = null,
+        manualMapAlignCameraTarget = null,
+        manualMapCameraBearingDeg = 0.0,
+        manualMapDesiredBearingDeg = 0.0,
+        manualMapSettledBearingDeg = 0.0,
+        manualMapAngleDeg = 0.0,
+        manualMapPendingBearingTargetDeg = null,
+        manualMapPendingAnimate = false,
+        manualMapPendingCommandId = state.manualMapPendingCommandId + 1,
+        isManualCameraSettled = true,
+        hasManualAlignmentInteraction = false,
+        manualAlignmentMode = ManualAlignmentMode.INITIAL,
+        manualLandmarkPoint = null,
+        isManualLandmarkAlignedToTop = false,
+        manualLandmarkWarning = null,
+        manualMapRejectedKeptPrevious = false,
+        manualDidFlip180 = false,
+        manualStep = 1,
+        isManualGuideActive = false,
+        isAligned = false,
+    )
+
+    /**
+     * Triggers one cancellable, foreground-only device fix refresh for Manual Map.
+     * Never chases the camera after a user pan and never overwrites a saved pin or session override.
+     */
+    fun refreshManualMapLocation() {
+        val source = appLocationSource ?: run {
+            _uiState.update { it.copy(manualLocationRefreshStatus = ManualLocationRefreshStatus.UNAVAILABLE) }
+            return
+        }
+        manualRefreshJob?.cancel()
+        _uiState.update { it.copy(manualLocationRefreshStatus = ManualLocationRefreshStatus.REFRESHING) }
+        manualRefreshJob = workScope.launch {
+            val result = source.refreshCurrentFixIfPermitted()
+            when (result) {
+                is QiblaLocationRefreshResult.Success -> {
+                    val appFix = result.appFix
+                    onGpsFix(appFix.fix, appFix.label, appFix.hasFineLocationPermission)
+                    _uiState.update { state ->
+                        val status = if (!appFix.hasFineLocationPermission) {
+                            ManualLocationRefreshStatus.APPROXIMATE_ONLY
+                        } else {
+                            ManualLocationRefreshStatus.IDLE
+                        }
+                        state.copy(manualLocationRefreshStatus = status)
+                    }
+                }
+                QiblaLocationRefreshResult.NoPermission -> {
+                    _uiState.update { it.copy(manualLocationRefreshStatus = ManualLocationRefreshStatus.NO_PERMISSION) }
+                }
+                QiblaLocationRefreshResult.Timeout -> {
+                    _uiState.update { it.copy(manualLocationRefreshStatus = ManualLocationRefreshStatus.TIMEOUT) }
+                }
+                QiblaLocationRefreshResult.Unavailable -> {
+                    _uiState.update { it.copy(manualLocationRefreshStatus = ManualLocationRefreshStatus.UNAVAILABLE) }
+                }
+            }
+        }
+    }
+
+    /** Records that Manual Map finished loading its tiles/style cleanly. */
+    fun onManualMapLoadSucceeded() {
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP) return@update current
+            current.copy(manualMapLoadState = ManualMapLoadState.LOADED)
+        }
+    }
+
+    /** Records a bounded initial-load timeout ("Map may be incomplete", non-blocking). */
+    fun onManualMapLoadTimedOut() {
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP) return@update current
+            if (current.manualMapLoadState == ManualMapLoadState.LOADED ||
+                current.manualMapLoadState == ManualMapLoadState.FAILED
+            ) {
+                return@update current
+            }
+            current.copy(manualMapLoadState = ManualMapLoadState.INCOMPLETE_TIMEOUT)
+        }
+    }
+
+    /** Records an actual map load or render failure without destroying camera, origin, or draft. */
+    fun onManualMapLoadFailed() {
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP) return@update current
+            current.copy(manualMapLoadState = ManualMapLoadState.FAILED)
+        }
+    }
+
+    /** Explicitly re-requests the style/tiles at the same URL while keeping camera, origin, and draft intact. */
+    fun retryManualMapLoad() {
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP) return@update current
+            current.copy(
+                manualMapLoadState = ManualMapLoadState.LOADING,
+                manualMapRetryToken = current.manualMapRetryToken + 1,
+                inspectedRoadName = null,
+                hasInspectedUnnamedRoad = false,
+            )
+        }
+    }
+
+    /** Records the verified name of a tapped road segment in Manual Map exploration (inspection only). */
+    fun onManualRoadInspected(name: String?, isUnnamed: Boolean) {
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP || current.isManualMapAligning) return@update current
+            current.copy(
+                inspectedRoadName = name?.trim()?.takeIf { it.isNotEmpty() },
+                hasInspectedUnnamedRoad = isUnnamed && name.isNullOrBlank(),
+            )
+        }
+    }
+
+    /** Clears the inspected road banner. */
+    fun clearInspectedRoad() {
+        _uiState.update { current ->
+            if (current.inspectedRoadName == null && !current.hasInspectedUnnamedRoad) return@update current
+            current.copy(inspectedRoadName = null, hasInspectedUnnamedRoad = false)
+        }
+    }
+
+    /**
+     * Reversibly returns from Screen 2 (`Choose`) to Screen 1 (`Location`), keeping the last
+     * usable alignment, bearing, exact point, interaction flag, and zoom intact.
+     */
+    fun exitManualAlignToExplore() {
         if (_uiState.value.mode != QiblaMode.MANUAL_MAP) return
         gyroTurnTracker.reset()
         needsGyroAnchor = false
         hasReceivedGyroHeading = false
         _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP) return@update current
+            val savedAlignTarget = if (current.manualMapScreen == ManualMapScreen.CHOOSE) {
+                current.manualMapCameraTarget ?: current.manualMapAlignCameraTarget
+            } else {
+                current.manualMapAlignCameraTarget
+            }
+            val restoreExploreTarget = current.manualMapExploreCameraTarget
+                ?: current.effectiveManualOrigin
+                ?: current.manualMapCameraTarget
             current.copy(
+                manualMapStage = ManualMapStage.EXPLORE,
+                isManualFaceActive = false,
+                isManualChooseGuidanceDialogOpen = false,
+                manualMapAlignCameraTarget = savedAlignTarget,
+                manualMapCameraTarget = restoreExploreTarget,
+                manualMapCameraBearingDeg = 0.0,
+                manualMapPendingBearingTargetDeg = null,
+                manualMapPendingAnimate = false,
+                manualMapPendingCommandId = current.manualMapPendingCommandId + 1,
+                isManualCameraSettled = true,
+                manualLandmarkWarning = null,
+                manualMapRejectedKeptPrevious = false,
+                manualMapCameraMoveToken = current.manualMapCameraMoveToken + 1,
                 manualStep = 1,
                 isManualGuideActive = false,
                 isAligned = false,
@@ -938,34 +1631,465 @@ class QiblaViewModel internal constructor(
     }
 
     /**
-     * Rotates the manual street map during Step 1 only.
-     * Strictly ignored in Step 2 (whether locked or gyro-guided) and in auto-rotate mode.
+     * Handles an exact tap on geographic point [target] (`L`) during Screen 2 (`Choose`).
+     * Uses the **frozen** origin `O`, provenance, and GPS accuracy captured on entry to Choose.
+     * Moves the map bearing along the shortest path — never `O`, the device fix, or a saved pin.
      */
-    fun onManualMapDrag(deltaDeg: Double) {
+    fun onManualLandmarkTapped(target: GeoPoint) {
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP ||
+                current.manualMapScreen != ManualMapScreen.CHOOSE ||
+                !current.isManualMapAligning
+            ) {
+                return@update current
+            }
+            val origin = current.manualMapAlignedOrigin?.takeIf { it.isValid() } ?: return@update current
+            val gpsAccuracy = current.manualMapFrozenOriginGpsAccuracyMeters
+            when (val eval = ManualMapReference.evaluateLandmarkTap(origin, target, gpsAccuracy)) {
+                is LandmarkTapEvaluation.Rejected -> {
+                    val warning = if (eval.reason == LandmarkRejectionReason.WITHIN_GPS_UNCERTAINTY) {
+                        ManualLandmarkWarning.REJECTED_UNCERTAINTY
+                    } else {
+                        ManualLandmarkWarning.REJECTED_INVALID
+                    }
+                    current.copy(
+                        manualLandmarkWarning = warning,
+                        manualMapRejectedKeptPrevious = current.manualLandmarkPoint != null,
+                    )
+                }
+                is LandmarkTapEvaluation.Accepted -> {
+                    val nextH = eval.bearingDeg
+                    val alreadyAligned = abs(AngleMath.shortestAngleDelta(current.manualMapCameraBearingDeg, nextH)) <= CAMERA_SETTLE_TOLERANCE_DEG
+                    val nextCmd = current.manualMapPendingCommandId + 1
+                    current.copy(
+                        manualMapAngleDeg = nextH,
+                        manualMapDesiredBearingDeg = nextH,
+                        manualMapCameraBearingDeg = nextH,
+                        manualMapPendingBearingTargetDeg = if (alreadyAligned) null else nextH,
+                        manualMapPendingAnimate = !alreadyAligned,
+                        manualMapPendingCommandId = nextCmd,
+                        isManualCameraSettled = alreadyAligned,
+                        manualMapSettledBearingDeg = if (alreadyAligned) nextH else current.manualMapSettledBearingDeg,
+                        hasManualAlignmentInteraction = true,
+                        manualAlignmentMode = ManualAlignmentMode.EXACT_POINT,
+                        manualLandmarkPoint = target,
+                        isManualLandmarkAlignedToTop = true,
+                        manualLandmarkWarning = if (eval.isCloseCaution) {
+                            ManualLandmarkWarning.TOO_CLOSE
+                        } else {
+                            null
+                        },
+                        manualMapRejectedKeptPrevious = false,
+                        manualMapCameraMoveToken = current.manualMapCameraMoveToken + 1,
+                        isAligned = false,
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Handles a deliberate `±5°` directional nudge button or keyboard arrow on Screen 2 (`Choose`).
+     * Accumulates rapid taps against the pending target across `0°/360°`, clears any exact-point
+     * marker, records manual interaction, and triggers a brief visual lean-and-return cue.
+     */
+    fun onManualMapNudge(deltaDeg: Double) {
         if (!deltaDeg.isFinite()) return
         _uiState.update { current ->
-            if (current.mode != QiblaMode.MANUAL_MAP || current.manualStep != 1) {
+            if (current.mode != QiblaMode.MANUAL_MAP ||
+                current.manualMapScreen != ManualMapScreen.CHOOSE
+            ) {
                 return@update current
             }
             hasPickedInitialMode = true
+            val baseTarget = current.manualMapPendingBearingTargetDeg ?: current.manualMapAngleDeg
+            val nextH = AngleMath.normalizeDegrees(baseTarget + deltaDeg)
+            val tilt = deltaDeg.coerceIn(-8.0, 8.0).toFloat()
             current.copy(
-                manualMapAngleDeg = AngleMath.normalizeDegrees(current.manualMapAngleDeg + deltaDeg),
+                manualMapAngleDeg = nextH,
+                manualMapDesiredBearingDeg = nextH,
+                manualMapCameraBearingDeg = nextH,
+                manualMapPendingBearingTargetDeg = nextH,
+                manualMapPendingAnimate = true,
+                manualMapPendingCommandId = current.manualMapPendingCommandId + 1,
+                manualMapNudgeTiltDeg = tilt,
+                manualMapNudgePulseToken = current.manualMapNudgePulseToken + 1,
+                isManualCameraSettled = false,
+                hasManualAlignmentInteraction = true,
+                manualAlignmentMode = ManualAlignmentMode.MANUAL,
+                manualLandmarkPoint = null,
+                isManualLandmarkAlignedToTop = false,
+                manualLandmarkWarning = null,
+                manualMapRejectedKeptPrevious = false,
+                manualMapCameraMoveToken = current.manualMapCameraMoveToken + 1,
+                isAligned = false,
+            )
+        }
+    }
+
+    /** Flips the Manual Map bearing by `180°` during Screen 2 (`Choose`). */
+    fun flipManualMap180() {
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP ||
+                current.manualMapScreen != ManualMapScreen.CHOOSE
+            ) {
+                return@update current
+            }
+            hasPickedInitialMode = true
+            val baseTarget = current.manualMapPendingBearingTargetDeg ?: current.manualMapAngleDeg
+            val nextH = ManualMapReference.flip180(baseTarget)
+            current.copy(
+                manualMapAngleDeg = nextH,
+                manualMapDesiredBearingDeg = nextH,
+                manualMapCameraBearingDeg = nextH,
+                manualMapPendingBearingTargetDeg = nextH,
+                manualMapPendingAnimate = true,
+                manualMapPendingCommandId = current.manualMapPendingCommandId + 1,
+                isManualCameraSettled = false,
+                hasManualAlignmentInteraction = true,
+                manualAlignmentMode = ManualAlignmentMode.MANUAL,
+                manualLandmarkPoint = null,
+                isManualLandmarkAlignedToTop = false,
+                manualLandmarkWarning = null,
+                manualMapRejectedKeptPrevious = false,
+                manualDidFlip180 = true,
+                manualMapCameraMoveToken = current.manualMapCameraMoveToken + 1,
                 isAligned = false,
             )
         }
     }
 
     /**
-     * Locks the aligned map and advances to Step 2 (**Face the arrow**).
-     * Keeps [QiblaUiState.isManualGuideActive] strictly `false` until the user opts in.
+     * Handles the primary Next tap on Screen 2 (`Choose`) with strict priority rules:
+     * 1. Invalid origin / nonfinite H / non-directional Qibla -> block with recovery message.
+     * 2. Unsettled camera / dialog open -> ignore duplicate tap.
+     * 3. No intentional interaction yet -> open guidance dialog (pale Next).
+     * 4. Valid, settled, interaction recorded -> enter Screen 3 (`Face`).
      */
-    fun confirmManualStep1() {
+    fun onManualChooseNextClicked() {
+        val now = elapsedMillis()
+        if (lastManualNextTimeMs > 0L && (now - lastManualNextTimeMs) in 1L until NAV_DEBOUNCE_MS) return
+        lastManualNextTimeMs = now
+
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP ||
+                current.manualMapScreen != ManualMapScreen.CHOOSE
+            ) {
+                return@update current
+            }
+            if (!current.hasConfirmedManualOrigin || current.manualMapAlignedOrigin?.isValid() != true) {
+                return@update current.copy(manualLandmarkWarning = ManualLandmarkWarning.INVALID_ORIGIN)
+            }
+            if (!current.manualMapAngleDeg.isFinite() ||
+                current.effectiveManualBearingResult !is QiblaBearingResult.Bearing
+            ) {
+                return@update current.copy(manualLandmarkWarning = ManualLandmarkWarning.INVALID_DIRECTION)
+            }
+            if (!current.isManualCameraSettled || current.isManualChooseGuidanceDialogOpen) {
+                return@update current
+            }
+            if (!current.hasManualAlignmentInteraction) {
+                return@update current.copy(isManualChooseGuidanceDialogOpen = true)
+            }
+            current.copy(
+                manualMapAlignCameraTarget = current.manualMapCameraTarget ?: current.manualMapAlignCameraTarget,
+                isManualFaceActive = true,
+                isManualChooseGuidanceDialogOpen = false,
+                manualLandmarkWarning = null,
+                manualMapRejectedKeptPrevious = false,
+                isAligned = false,
+            )
+        }
+    }
+
+    /** Dismisses the Choose guidance dialog without changing alignment state. */
+    fun dismissManualChooseGuidanceDialog() {
+        _uiState.update { current ->
+            if (!current.isManualChooseGuidanceDialogOpen) return@update current
+            current.copy(isManualChooseGuidanceDialogOpen = false)
+        }
+    }
+
+    /**
+     * Secondary action in the Choose guidance dialog ("Continue anyway"):
+     * revalidates origin/bearing/stability, opens Screen 3 (`Face`) using the current settled `H`,
+     * and leaves `hasManualAlignmentInteraction` false and `manualLandmarkPoint` null.
+     */
+    fun continueManualChooseAnyway() {
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP ||
+                current.manualMapScreen != ManualMapScreen.CHOOSE
+            ) {
+                return@update current
+            }
+            if (!current.isManualCameraSettled) return@update current
+            if (!current.hasConfirmedManualOrigin || current.manualMapAlignedOrigin?.isValid() != true) {
+                return@update current.copy(
+                    isManualChooseGuidanceDialogOpen = false,
+                    manualLandmarkWarning = ManualLandmarkWarning.INVALID_ORIGIN,
+                )
+            }
+            if (!current.manualMapAngleDeg.isFinite() ||
+                current.effectiveManualBearingResult !is QiblaBearingResult.Bearing
+            ) {
+                return@update current.copy(
+                    isManualChooseGuidanceDialogOpen = false,
+                    manualLandmarkWarning = ManualLandmarkWarning.INVALID_DIRECTION,
+                )
+            }
+            current.copy(
+                manualMapAlignCameraTarget = current.manualMapCameraTarget ?: current.manualMapAlignCameraTarget,
+                isManualChooseGuidanceDialogOpen = false,
+                isManualFaceActive = true,
+                manualLandmarkWarning = null,
+                manualMapRejectedKeptPrevious = false,
+                isAligned = false,
+            )
+        }
+    }
+
+    /** Returns from Screen 3 (`Face`) to Screen 2 (`Choose`) restoring exact camera & selection. */
+    fun returnFromManualFaceToChoose() {
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP ||
+                current.manualMapScreen != ManualMapScreen.FACE
+            ) {
+                return@update current
+            }
+            current.copy(
+                isManualFaceActive = false,
+                manualMapCameraTarget = current.manualMapAlignCameraTarget ?: current.manualMapAlignedOrigin,
+                manualMapCameraBearingDeg = current.manualMapAngleDeg,
+                manualMapPendingAnimate = false,
+                manualMapPendingCommandId = current.manualMapPendingCommandId + 1,
+                manualMapCameraMoveToken = current.manualMapCameraMoveToken + 1,
+                isAligned = false,
+            )
+        }
+    }
+
+    /**
+     * Revokes a locked Manual Map result on interruption (tab departure, backgrounding, recreation).
+     * Idempotent: returns to Screen 3 (`Face`) if the reference is still usable, else correction.
+     */
+    fun revokeManualLockOnInterruption() {
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP ||
+                current.manualMapStage != ManualMapStage.LOCKED
+            ) {
+                return@update current
+            }
+            val usable = current.hasConfirmedManualOrigin &&
+                current.manualMapAlignedOrigin?.isValid() == true &&
+                current.manualMapAngleDeg.isFinite() &&
+                current.effectiveManualBearingResult is QiblaBearingResult.Bearing
+            if (usable) {
+                current.copy(
+                    manualMapStage = ManualMapStage.ALIGN,
+                    isManualFaceActive = true,
+                    manualStep = 1,
+                    isManualGuideActive = false,
+                    isAligned = false,
+                )
+            } else {
+                clearAlignmentState(current)
+            }
+        }
+    }
+
+    /** Realigns from Screen 4 (`Qibla`) directly to Screen 2 (`Choose`), preserving `O`, `zoom`, `H` and state. */
+    fun returnToManualStep1() {
         if (_uiState.value.mode != QiblaMode.MANUAL_MAP) return
         gyroTurnTracker.reset()
         needsGyroAnchor = false
         hasReceivedGyroHeading = false
         _uiState.update { current ->
+            val restoreTarget = current.manualMapAlignCameraTarget ?: current.manualMapAlignedOrigin
             current.copy(
+                manualMapStage = if (current.isManualMapAligning) ManualMapStage.ALIGN else ManualMapStage.EXPLORE,
+                isManualFaceActive = false,
+                isManualChooseGuidanceDialogOpen = false,
+                manualMapCameraTarget = restoreTarget ?: current.manualMapCameraTarget,
+                manualMapCameraBearingDeg = if (current.isManualMapAligning) current.manualMapAngleDeg else 0.0,
+                manualMapPendingAnimate = false,
+                manualMapPendingCommandId = current.manualMapPendingCommandId + 1,
+                manualMapCameraMoveToken = current.manualMapCameraMoveToken + 1,
+                manualStep = 1,
+                isManualGuideActive = false,
+                isAligned = false,
+            )
+        }
+    }
+
+    /**
+     * Completes and exits the Manual Map guide (Done on Screen 4).
+     * Clears transient overrides/alignment without touching saved locations.
+     */
+    fun finishManualGuide() {
+        val current = _uiState.value
+        if (current.mode != QiblaMode.MANUAL_MAP) return
+        if (current.hasMagnetometer && current.isManualMapOpenedFromCompass) {
+            selectMethod(QiblaMode.HONEST_COMPASS)
+        } else {
+            val anchor = current.locationState.selectedLocation?.takeIf { it.isValid() }
+                ?: current.locationState.gpsFix?.point?.takeIf { it.isValid() }
+                ?: DEFAULT_PAN_PIN_CENTER
+            val hasAnchor = current.locationState.selectedLocation?.isValid() == true ||
+                current.locationState.gpsFix?.point?.isValid() == true
+            hasAppliedManualAreaZoom = hasAnchor
+            _uiState.update { state ->
+                clearAlignmentState(
+                    state.copy(
+                        sessionOriginOverride = null,
+                        sessionOriginLabel = null,
+                        isManualDraftEditing = false,
+                        manualDraftLocation = null,
+                        manualDraftLabel = null,
+                        manualDraftProvenance = null,
+                        isManualMapExpanded = false,
+                        manualMapExploreCameraTarget = anchor,
+                        manualMapCameraTarget = anchor,
+                        manualMapZoom = if (hasAnchor) QiblaMapConfig.MANUAL_MAP_INITIAL_ZOOM else QiblaMapConfig.MANUAL_MAP_FALLBACK_ZOOM,
+                        manualMapCameraMoveToken = state.manualMapCameraMoveToken + 1,
+                    ),
+                )
+            }
+        }
+    }
+
+    /**
+     * Unified Back handler for both header Back and Android system Back inside Manual Map.
+     * Returns `true` when consumed internally, `false` when at Screen 1 tab root (delegate to parent).
+     */
+    fun handleManualGuideBack(): Boolean {
+        val now = elapsedMillis()
+        if (lastManualBackTimeMs > 0L && (now - lastManualBackTimeMs) in 1L until NAV_DEBOUNCE_MS) return true
+        lastManualBackTimeMs = now
+
+        val current = _uiState.value
+        if (current.mode != QiblaMode.MANUAL_MAP) return false
+        when {
+            current.isHelpSheetOpen -> {
+                closeHelp()
+                return true
+            }
+            current.isManualChooseGuidanceDialogOpen -> {
+                dismissManualChooseGuidanceDialog()
+                return true
+            }
+            current.isManualMapExpanded -> {
+                toggleManualMapExpanded()
+                return true
+            }
+            current.isManualDraftEditing -> {
+                cancelManualDraftEdit()
+                return true
+            }
+            current.manualMapScreen == ManualMapScreen.QIBLA -> {
+                revokeManualLockOnInterruption()
+                return true
+            }
+            current.manualMapScreen == ManualMapScreen.FACE -> {
+                returnFromManualFaceToChoose()
+                return true
+            }
+            current.manualMapScreen == ManualMapScreen.CHOOSE -> {
+                exitManualAlignToExplore()
+                return true
+            }
+            current.hasMagnetometer && current.isManualMapOpenedFromCompass -> {
+                selectMethod(QiblaMode.HONEST_COMPASS)
+                return true
+            }
+            else -> return false
+        }
+    }
+
+    /**
+     * Rotates the manual street map during Screen 2 (`Choose`) from direct finger drag.
+     * Manual bearing always wins: cancels pending auto-rotation, clears the exact-point marker,
+     * records manual interaction, and never snaps back.
+     */
+    fun onManualMapDrag(deltaDeg: Double, driveCamera: Boolean = true) {
+        if (!deltaDeg.isFinite()) return
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP || current.manualStep != 1) {
+                return@update current
+            }
+            if (current.isManualMapAligning && current.manualMapScreen != ManualMapScreen.CHOOSE) {
+                return@update current
+            }
+            hasPickedInitialMode = true
+            val nextH = AngleMath.normalizeDegrees(current.manualMapAngleDeg + deltaDeg)
+            current.copy(
+                manualMapAngleDeg = nextH,
+                manualMapDesiredBearingDeg = nextH,
+                manualMapCameraBearingDeg = nextH,
+                manualMapPendingBearingTargetDeg = null,
+                manualMapPendingAnimate = false,
+                hasManualAlignmentInteraction = true,
+                manualAlignmentMode = ManualAlignmentMode.MANUAL,
+                manualLandmarkPoint = null,
+                isManualLandmarkAlignedToTop = false,
+                manualLandmarkWarning = null,
+                manualMapRejectedKeptPrevious = false,
+                isManualCameraSettled = driveCamera,
+                manualMapCameraMoveToken = if (driveCamera && current.isManualMapAligning) {
+                    current.manualMapCameraMoveToken + 1
+                } else {
+                    current.manualMapCameraMoveToken
+                },
+                isAligned = false,
+            )
+        }
+    }
+
+    /**
+     * Locks the aligned map (Screen 3 -> Screen 4) only after valid frozen origin, finite
+     * settled bearing, and a directional [QiblaBearingResult.Bearing].
+     * Never triggers haptics or automatic success pulses in Manual Map.
+     */
+    fun confirmManualStep1() {
+        val now = elapsedMillis()
+        if (lastManualNextTimeMs > 0L && (now - lastManualNextTimeMs) in 1L until NAV_DEBOUNCE_MS) return
+        lastManualNextTimeMs = now
+
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP) return@update current
+            if (current.manualMapStage != ManualMapStage.ALIGN) return@update current
+            if (!current.hasConfirmedManualOrigin || current.manualMapAlignedOrigin?.isValid() != true) {
+                return@update clearAlignmentState(current).copy(
+                    manualLandmarkWarning = ManualLandmarkWarning.INVALID_ORIGIN,
+                )
+            }
+            if (!current.isManualCameraSettled) return@update current
+            if (!current.manualMapAngleDeg.isFinite() ||
+                current.effectiveManualBearingResult !is QiblaBearingResult.Bearing
+            ) {
+                return@update current.copy(
+                    isManualFaceActive = false,
+                    manualLandmarkWarning = ManualLandmarkWarning.INVALID_DIRECTION,
+                )
+            }
+            gyroTurnTracker.reset()
+            needsGyroAnchor = false
+            hasReceivedGyroHeading = false
+            val origin = current.manualMapAlignedOrigin
+            val settledH = AngleMath.normalizeDegrees(current.manualMapAngleDeg)
+            current.copy(
+                manualMapStage = ManualMapStage.LOCKED,
+                isManualFaceActive = false,
+                isManualChooseGuidanceDialogOpen = false,
+                manualMapCameraTarget = origin,
+                manualMapCameraBearingDeg = settledH,
+                manualMapSettledBearingDeg = settledH,
+                manualMapAngleDeg = settledH,
+                manualMapPendingBearingTargetDeg = null,
+                manualMapPendingAnimate = false,
+                manualMapPendingCommandId = current.manualMapPendingCommandId + 1,
+                manualMapCameraMoveToken = current.manualMapCameraMoveToken + 1,
+                manualLandmarkWarning = null,
+                manualMapRejectedKeptPrevious = false,
                 manualStep = 2,
                 isManualGuideActive = false,
                 isAligned = false,
@@ -974,43 +2098,10 @@ class QiblaViewModel internal constructor(
     }
 
     /**
-     * Toggles the optional pure-gyro turn guide in Step 2 of **Align with Map**.
-     * Strictly a no-op outside Step 2 or when the device lacks a real gyroscope.
+     * Obsolete pure-gyro guide removed from Manual Map in Trial 2B (kept as a safe no-op for API stability).
      */
     fun toggleManualGyroGuide() {
-        _uiState.update { current ->
-            if (current.mode != QiblaMode.MANUAL_MAP ||
-                current.manualStep != 2 ||
-                !current.hasRealGyroscope
-            ) {
-                return@update current
-            }
-            if (current.isManualGuideActive) {
-                gyroTurnTracker.reset()
-                needsGyroAnchor = false
-                hasReceivedGyroHeading = false
-                current.copy(
-                    isManualGuideActive = false,
-                    isAligned = false,
-                )
-            } else {
-                val anchorAngle = AngleMath.normalizeDegrees(current.manualMapAngleDeg)
-                val lastGyro = lastGameRotationAzimuthDeg
-                if (lastGyro != null && lastGyro.isFinite()) {
-                    gyroTurnTracker.anchor(lastGyro, anchorAngle)
-                    needsGyroAnchor = false
-                } else {
-                    gyroTurnTracker.reset()
-                    needsGyroAnchor = true
-                }
-                hasReceivedGyroHeading = false
-                val next = current.copy(
-                    isManualGuideActive = true,
-                    headingDeg = anchorAngle,
-                )
-                applyAlignmentHysteresis(next, previousAligned = current.isAligned)
-            }
-        }
+        // Intentionally disabled in Trial 2B: Manual Map uses physical orientation only.
     }
 
     /** Opens the animated `?` visual tutorial bottom sheet at [initialStepIndex]. */
@@ -1370,42 +2461,10 @@ class QiblaViewModel internal constructor(
             this == QiblaSuggestion.OFFLINE_LIMITED_MAP
 
     /**
-     * Ingests a magnetometer-free game-rotation-vector azimuth for the opt-in pure-gyro guide.
+     * Guide-only pure-gyro azimuth handler disabled in Trial 2B (Manual Map uses physical alignment only).
      */
-    internal fun onGameRotationAzimuth(azimuthDeg: Double) {
-        if (!azimuthDeg.isFinite()) return
-        val normalized = AngleMath.normalizeDegrees(azimuthDeg)
-        lastGameRotationAzimuthDeg = normalized
-
-        _uiState.update { current ->
-            if (current.mode != QiblaMode.MANUAL_MAP ||
-                current.manualStep != 2 ||
-                !current.isManualGuideActive ||
-                !current.hasRealGyroscope
-            ) {
-                return@update current
-            }
-
-            if (needsGyroAnchor || !gyroTurnTracker.isAnchored) {
-                gyroTurnTracker.anchor(normalized, current.manualMapAngleDeg)
-                needsGyroAnchor = false
-            }
-
-            val tracked = gyroTurnTracker.currentHeadingDeg(normalized) ?: return@update current
-            val smoothed = if (!hasReceivedGyroHeading) {
-                hasReceivedGyroHeading = true
-                tracked
-            } else {
-                AngleMath.circularLowPassFilter(
-                    currentDeg = current.headingDeg,
-                    targetDeg = tracked,
-                    alpha = HEADING_SMOOTHING_ALPHA,
-                )
-            }
-
-            val next = current.copy(headingDeg = smoothed)
-            applyAlignmentHysteresis(next, previousAligned = current.isAligned)
-        }
+    internal fun onGameRotationAzimuth(@Suppress("UNUSED_PARAMETER") azimuthDeg: Double) {
+        // Intentionally disabled in Trial 2B.
     }
 
     private fun syncSensorLocation(locationState: QiblaLocationState) {
@@ -1473,7 +2532,7 @@ class QiblaViewModel internal constructor(
         val isPendingInitialNonClean = !hasInitializedDisplayedHealth && initialHealthSampleCount > 0
         val isGuidanceActive = when (state.mode) {
             QiblaMode.AUTO_ROTATE_MAP -> state.isLiveHeadingTrustworthy && (previousAligned || !isPendingInitialNonClean)
-            QiblaMode.MANUAL_MAP -> state.manualStep == 2 && state.isManualGuideActive
+            QiblaMode.MANUAL_MAP -> false // No automatic alignment ticks or haptics in Manual Map
             QiblaMode.HONEST_COMPASS -> state.isLiveHeadingTrustworthy && (previousAligned || !isPendingInitialNonClean)
             QiblaMode.SHADOW_MATCH, QiblaMode.PAN_PIN -> false
         }
@@ -1523,6 +2582,8 @@ class QiblaViewModel internal constructor(
         private const val SHADOW_HYSTERESIS_LOCATION_DEG: Double = 0.1
         const val SEARCH_RESULT_ZOOM: Double = 15.5
         const val FALLBACK_PAN_PIN_ZOOM: Double = 4.5
+        const val CAMERA_SETTLE_TOLERANCE_DEG: Double = 1.5
+        private const val NAV_DEBOUNCE_MS: Long = 220L
         private const val LABEL_CLEAR_DISTANCE_DEG: Double = 0.01
         val DEFAULT_PAN_PIN_CENTER: GeoPoint = GeoPoint(latitude = 21.3891, longitude = 39.8579)
     }

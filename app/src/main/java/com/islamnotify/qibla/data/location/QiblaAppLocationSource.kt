@@ -17,6 +17,7 @@ import com.islamnotify.qibla.domain.math.AngleMath
 import com.islamnotify.qibla.domain.math.QiblaCalculator
 import com.islamnotify.qibla.domain.model.GeoPoint
 import com.islamnotify.qibla.domain.model.LocationFix
+import com.islamnotify.qibla.domain.model.LocationProvenance
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.tasks.await
@@ -32,6 +33,51 @@ data class QiblaAppLocationFix(
 )
 
 /**
+ * Result of a foreground-only, cancellable refresh requested by the user in Manual Map.
+ */
+sealed interface QiblaLocationRefreshResult {
+    data class Success(val appFix: QiblaAppLocationFix) : QiblaLocationRefreshResult
+    data object NoPermission : QiblaLocationRefreshResult
+    data object Timeout : QiblaLocationRefreshResult
+    data object Unavailable : QiblaLocationRefreshResult
+}
+
+/**
+ * Pure candidate representation for comparing cached vs fresh fixes in unit tests.
+ */
+internal data class CandidateFix(
+    val accuracyMeters: Float?,
+    val timestampMillis: Long,
+    val provenance: LocationProvenance,
+)
+
+/**
+ * Chooses the preferred fix without blindly favoring nominal accuracy over freshness.
+ * Prefers a fresh live fix if it is strictly newer by >= 15 s and usable (<= 100 m or no worse
+ * than cached), or if it is strictly more accurate.
+ */
+internal fun selectPreferredCandidateFix(
+    cached: CandidateFix?,
+    fresh: CandidateFix?,
+): CandidateFix? {
+    if (fresh == null) return cached
+    if (cached == null) return fresh
+    val freshAcc = fresh.accuracyMeters?.takeIf { it.isFinite() && it >= 0f }
+    val cachedAcc = cached.accuracyMeters?.takeIf { it.isFinite() && it >= 0f }
+    val ageGainMs = fresh.timestampMillis - cached.timestampMillis
+    return when {
+        freshAcc == null && cachedAcc != null -> cached
+        cachedAcc == null -> fresh
+        freshAcc == null -> fresh
+        ageGainMs >= FRESH_PREFERENCE_AGE_MS && (freshAcc <= 100f || freshAcc <= cachedAcc) -> fresh
+        freshAcc <= cachedAcc -> fresh
+        else -> cached
+    }
+}
+
+private const val FRESH_PREFERENCE_AGE_MS = 15_000L
+
+/**
  * Zero-nag bridge to IslamNotify2's existing location permission & provider stack.
  *
  * Implementations must **never** request permissions, trigger settings dialogs, or log coordinates.
@@ -42,6 +88,14 @@ interface QiblaAppLocationSource {
      * is already granted, or `null` otherwise.
      */
     suspend fun getLastKnownFixIfPermitted(): QiblaAppLocationFix?
+
+    /**
+     * Performs a bounded, cancellable, foreground-only refresh for explicit user requests.
+     */
+    suspend fun refreshCurrentFixIfPermitted(): QiblaLocationRefreshResult {
+        val fix = getLastKnownFixIfPermitted()
+        return if (fix != null) QiblaLocationRefreshResult.Success(fix) else QiblaLocationRefreshResult.Unavailable
+    }
 }
 
 /**
@@ -87,9 +141,10 @@ class AndroidQiblaAppLocationSource(
         val needsFreshFix = lastLocation == null || (hasFine &&
             (!lastLocation.hasAccuracy() || lastLocation.accuracy > FINE_ACCURACY_THRESHOLD_METERS))
         val freshLocation = if (needsFreshFix) requestFreshLocation(hasFine)?.takeIf(::isRecentFix) else null
-        val fusedLocation = chooseBestLocation(lastLocation, freshLocation)
+        val chosen = chooseBestLocationWithProvenance(lastLocation, freshLocation)
 
-        if (fusedLocation != null) {
+        if (chosen != null) {
+            val (fusedLocation, provenance) = chosen
             val point = GeoPoint(fusedLocation.latitude, fusedLocation.longitude)
             if (point.isValid()) {
                 val matchedLabel = savedAutomatic?.let { saved ->
@@ -104,6 +159,7 @@ class AndroidQiblaAppLocationSource(
                         point = point,
                         accuracyMeters = fusedLocation.accuracy.takeIf { fusedLocation.hasAccuracy() },
                         timestampMillis = fusedLocation.time.takeIf { it > 0L } ?: System.currentTimeMillis(),
+                        provenance = provenance,
                     ),
                     label = matchedLabel,
                     hasFineLocationPermission = hasFine,
@@ -120,6 +176,7 @@ class AndroidQiblaAppLocationSource(
                         point = point,
                         accuracyMeters = null,
                         timestampMillis = savedAutomatic.updatedAt,
+                        provenance = LocationProvenance.SAVED,
                     ),
                     label = savedAutomatic.name?.trim()?.takeIf { it.isNotEmpty() },
                     hasFineLocationPermission = hasFine,
@@ -128,6 +185,39 @@ class AndroidQiblaAppLocationSource(
         }
 
         return null
+    }
+
+    @SuppressLint("MissingPermission")
+    override suspend fun refreshCurrentFixIfPermitted(): QiblaLocationRefreshResult {
+        val hasFine = hasFineLocationPermission()
+        val hasCoarse = hasCoarseLocationPermission()
+        if (!hasFine && !hasCoarse) return QiblaLocationRefreshResult.NoPermission
+
+        val fresh = requestFreshLocation(hasFine)
+        if (fresh != null) {
+            val point = GeoPoint(fresh.latitude, fresh.longitude)
+            if (point.isValid()) {
+                return QiblaLocationRefreshResult.Success(
+                    QiblaAppLocationFix(
+                        fix = LocationFix(
+                            point = point,
+                            accuracyMeters = fresh.accuracy.takeIf { fresh.hasAccuracy() },
+                            timestampMillis = fresh.time.takeIf { it > 0L } ?: System.currentTimeMillis(),
+                            provenance = LocationProvenance.LIVE,
+                        ),
+                        label = null,
+                        hasFineLocationPermission = hasFine,
+                    ),
+                )
+            }
+        }
+
+        val fallback = getLastKnownFixIfPermitted()
+        return if (fallback != null) {
+            QiblaLocationRefreshResult.Success(fallback)
+        } else {
+            QiblaLocationRefreshResult.Timeout
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -165,13 +255,32 @@ class AndroidQiblaAppLocationSource(
             LAST_LOCATION_MAX_AGE_MS
         }
 
-    private fun chooseBestLocation(last: Location?, fresh: Location?): Location? = when {
-        fresh == null -> last
-        last == null -> fresh
-        !fresh.hasAccuracy() -> last
-        !last.hasAccuracy() -> fresh
-        fresh.accuracy <= last.accuracy -> fresh
-        else -> last
+    private fun chooseBestLocationWithProvenance(
+        last: Location?,
+        fresh: Location?,
+    ): Pair<Location, LocationProvenance>? {
+        val lastCandidate = last?.let {
+            CandidateFix(
+                accuracyMeters = it.accuracy.takeIf { _ -> it.hasAccuracy() },
+                timestampMillis = it.time.takeIf { t -> t > 0L } ?: 0L,
+                provenance = LocationProvenance.CACHED,
+            )
+        }
+        val freshCandidate = fresh?.let {
+            CandidateFix(
+                accuracyMeters = it.accuracy.takeIf { _ -> it.hasAccuracy() },
+                timestampMillis = it.time.takeIf { t -> t > 0L } ?: System.currentTimeMillis(),
+                provenance = LocationProvenance.LIVE,
+            )
+        }
+        val picked = selectPreferredCandidateFix(lastCandidate, freshCandidate) ?: return null
+        return if (picked.provenance == LocationProvenance.LIVE && fresh != null) {
+            fresh to LocationProvenance.LIVE
+        } else if (last != null) {
+            last to LocationProvenance.CACHED
+        } else {
+            null
+        }
     }
 
     private fun hasFineLocationPermission(): Boolean =

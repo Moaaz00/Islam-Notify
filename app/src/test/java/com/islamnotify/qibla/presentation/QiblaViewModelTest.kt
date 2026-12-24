@@ -248,14 +248,17 @@ class QiblaViewModelTest {
     }
 
     @Test
-    fun `honest manual flow allows drag in step 1, locks step 2, and gates gyro guide`() {
+    fun `honest manual flow allows drag in step 1, locks step 2, and keeps gyro guide disabled`() {
         val vm = createVm(FakeSensorSource())
         vm.setLocation(cairo, "Cairo")
 
         vm.enterManualAlign()
         assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
-        assertEquals(1, vm.uiState.value.manualStep)
+        assertEquals(ManualMapScreen.LOCATION, vm.uiState.value.manualMapScreen)
         assertFalse(vm.uiState.value.isManualGuideActive)
+
+        vm.enterManualAlignFromCurrentView()
+        assertEquals(ManualMapScreen.CHOOSE, vm.uiState.value.manualMapScreen)
 
         vm.onManualMapDrag(42.5)
         assertEquals(42.5, vm.uiState.value.manualMapAngleDeg, 1e-6)
@@ -267,31 +270,27 @@ class QiblaViewModelTest {
         vm.toggleManualGyroGuide()
         assertFalse(vm.uiState.value.isManualGuideActive)
 
+        vm.onManualChooseNextClicked()
+        assertEquals(ManualMapScreen.FACE, vm.uiState.value.manualMapScreen)
+
         vm.confirmManualStep1()
         assertEquals(2, vm.uiState.value.manualStep)
+        assertEquals(ManualMapStage.LOCKED, vm.uiState.value.manualMapStage)
         assertFalse(vm.uiState.value.isManualGuideActive)
 
         vm.onManualMapDrag(35.0)
         assertEquals(42.5, vm.uiState.value.manualMapAngleDeg, 1e-6)
 
-        vm.toggleManualGyroGuide()
-        assertTrue(vm.uiState.value.isManualGuideActive)
-        vm.onGameRotationAzimuth(100.0)
-        assertEquals(42.5, vm.uiState.value.headingDeg, 1e-6)
-        repeat(60) { vm.onGameRotationAzimuth(130.0) }
-        assertEquals(72.5, vm.uiState.value.headingDeg, 0.2)
-
-        vm.onManualMapDrag(50.0)
-        assertEquals(42.5, vm.uiState.value.manualMapAngleDeg, 1e-6)
-
+        // Gyro guide is permanently removed in Trial 2B
         vm.toggleManualGyroGuide()
         assertFalse(vm.uiState.value.isManualGuideActive)
+        vm.onGameRotationAzimuth(130.0)
         assertFalse(vm.uiState.value.isAligned)
         assertEquals(42.5, vm.uiState.value.activeHeadingDeg, 1e-6)
     }
 
     @Test
-    fun `no gyroscope strictly blocks activating manual gyro guide`() {
+    fun `no gyroscope and no location safely keep manual guide inactive and block empty lock`() {
         val noGyroSource = FakeSensorSource(
             caps = DeviceSensorCapabilities(
                 hasMagnetometer = true,
@@ -309,7 +308,8 @@ class QiblaViewModelTest {
         vm.confirmManualStep1()
         vm.toggleManualGyroGuide()
 
-        assertEquals(2, vm.uiState.value.manualStep)
+        // Without a valid bearing/origin, lock must NOT succeed
+        assertEquals(1, vm.uiState.value.manualStep)
         assertFalse(vm.uiState.value.isManualGuideActive)
     }
 
@@ -572,23 +572,24 @@ class QiblaViewModelTest {
         assertFalse(vm.uiState.value.isAligned)
 
         vm.enterManualAlign()
+        vm.enterManualAlignFromCurrentView()
         vm.onManualMapDrag(30.0)
+        vm.onManualChooseNextClicked()
         vm.confirmManualStep1()
         vm.toggleManualGyroGuide()
-        vm.onGameRotationAzimuth(100.0)
-        assertTrue(vm.uiState.value.isManualGuideActive)
+        assertFalse(vm.uiState.value.isManualGuideActive)
+        assertEquals(ManualMapStage.LOCKED, vm.uiState.value.manualMapStage)
 
         vm.selectMethod(QiblaMode.HONEST_COMPASS)
         assertEquals(QiblaMode.HONEST_COMPASS, vm.uiState.value.mode)
         assertEquals(1, vm.uiState.value.manualStep)
+        assertEquals(ManualMapStage.EXPLORE, vm.uiState.value.manualMapStage)
         assertFalse(vm.uiState.value.isManualGuideActive)
 
-        // Re-entering manual mode + gyro guide must NOT reuse old anchor
+        // Re-entering manual mode resets cleanly to North-up explore
         vm.enterManualAlign()
-        vm.onManualMapDrag(120.0)
-        vm.confirmManualStep1()
-        vm.toggleManualGyroGuide()
-        assertEquals(vm.uiState.value.manualMapAngleDeg, vm.uiState.value.headingDeg, 1e-6)
+        assertEquals(0.0, vm.uiState.value.manualMapAngleDeg, 1e-6)
+        assertEquals(ManualMapStage.EXPLORE, vm.uiState.value.manualMapStage)
     }
 
     @Test
@@ -737,7 +738,7 @@ class QiblaViewModelTest {
     }
 
     @Test
-    fun `deferred gyro anchoring waits for first sample without jumping to zero`() {
+    fun `manual map ignores game rotation azimuth updates after locking`() {
         val vm = createVm(FakeSensorSource())
         vm.setLocation(cairo, "Cairo")
         vm.enterManualAlign()
@@ -747,46 +748,22 @@ class QiblaViewModelTest {
 
         vm.confirmManualStep1()
         vm.toggleManualGyroGuide()
-        assertTrue(vm.uiState.value.isManualGuideActive)
-        assertEquals(45.0, vm.uiState.value.headingDeg, 1e-6)
-
+        assertFalse(vm.uiState.value.isManualGuideActive)
         vm.onGameRotationAzimuth(210.0)
-        assertEquals(45.0, vm.uiState.value.headingDeg, 1e-6)
-
-        repeat(80) { vm.onGameRotationAzimuth(240.0) }
-        assertEquals(75.0, vm.uiState.value.headingDeg, 0.2)
-
-        repeat(80) { vm.onGameRotationAzimuth(180.0) }
-        assertEquals(15.0, vm.uiState.value.headingDeg, 0.2)
+        assertEquals(45.0, vm.uiState.value.activeHeadingDeg, 1e-6)
+        assertFalse(vm.uiState.value.isAligned)
     }
 
     @Test
-    fun `collectSensors restart clears stale gyro sample before re-anchoring`() = runBlocking {
+    fun `collectSensors no longer subscribes to gameRotationAzimuthDegrees`() = runBlocking {
         val gyroFlow = MutableSharedFlow<Double>(extraBufferCapacity = 2)
         val vm = createVm(FakeSensorSource(gameRotations = gyroFlow))
         vm.setLocation(cairo, "Cairo")
 
-        val job1 = launch { vm.collectSensors() }
-        withTimeout(1_000L) { gyroFlow.subscriptionCount.first { it > 0 } }
-        gyroFlow.tryEmit(10.0)
+        val job = launch { vm.collectSensors() }
         kotlinx.coroutines.yield()
-        job1.cancel()
-
-        val job2 = launch { vm.collectSensors() }
-        withTimeout(1_000L) { gyroFlow.subscriptionCount.first { it > 0 } }
-
-        vm.enterManualAlign()
-        vm.onManualMapDrag(60.0)
-        vm.confirmManualStep1()
-        vm.toggleManualGyroGuide()
-        assertEquals(60.0, vm.uiState.value.headingDeg, 1e-6)
-
-        gyroFlow.tryEmit(190.0)
-        withTimeout(1_000L) { vm.uiState.first { it.isManualGuideActive } }
-        kotlinx.coroutines.yield()
-        assertEquals(60.0, vm.uiState.value.headingDeg, 1e-6)
-
-        job2.cancel()
+        assertEquals(0, gyroFlow.subscriptionCount.value)
+        job.cancel()
     }
 
     @Test

@@ -3,7 +3,9 @@ package com.islamnotify.qibla.presentation
 import com.islamnotify.qibla.data.location.QiblaSearchResult
 import com.islamnotify.qibla.data.map.QiblaMapConfig
 import com.islamnotify.qibla.domain.math.AngleMath
+import com.islamnotify.qibla.domain.math.QiblaCalculator
 import com.islamnotify.qibla.domain.model.GeoPoint
+import com.islamnotify.qibla.domain.model.LocationProvenance
 import com.islamnotify.qibla.domain.model.MagneticHealth
 import com.islamnotify.qibla.domain.model.QiblaBearingResult
 import com.islamnotify.qibla.domain.model.QiblaLocationState
@@ -59,6 +61,68 @@ data class QiblaMethodOptionState(
 )
 
 /**
+ * Single source of truth for the continuous Manual Map interaction.
+ */
+enum class ManualMapStage {
+    EXPLORE,
+    ALIGN,
+    LOCKED,
+}
+
+/**
+ * The four visible screens of the Manual Map guide, derived from [ManualMapStage] and
+ * [QiblaUiState.isManualFaceActive].
+ */
+enum class ManualMapScreen(val stepNumber: Int) {
+    LOCATION(1),
+    CHOOSE(2),
+    FACE(3),
+    QIBLA(4),
+}
+
+/**
+ * Presentation mode for the Choose (Screen 2) and Face (Screen 3) prompts.
+ */
+enum class ManualAlignmentMode {
+    INITIAL,
+    EXACT_POINT,
+    MANUAL,
+}
+
+/**
+ * Non-blocking warning or rejection reason for a landmark tap or advancement check in Manual Map.
+ */
+enum class ManualLandmarkWarning {
+    TOO_CLOSE,
+    REJECTED_UNCERTAINTY,
+    REJECTED_INVALID,
+    INVALID_ORIGIN,
+    INVALID_DIRECTION,
+}
+
+/**
+ * Load state for the Manual Map vector tiles & style (distinguishes sparse valid maps from errors).
+ */
+enum class ManualMapLoadState {
+    LOADING,
+    LOADED,
+    INCOMPLETE_TIMEOUT,
+    FAILED,
+}
+
+/**
+ * Result state for an explicit foreground-only location refresh inside Manual Map.
+ */
+enum class ManualLocationRefreshStatus {
+    IDLE,
+    REFRESHING,
+    NO_PERMISSION,
+    APPROXIMATE_ONLY,
+    TIMEOUT,
+    UNAVAILABLE,
+}
+
+/**
  * Immutable UI state for the unified Qibla screen shell (Model A: Suggest & Assist, Never Hijack).
  */
 data class QiblaUiState(
@@ -81,6 +145,51 @@ data class QiblaUiState(
     val manualStep: Int = 1,
     val manualMapAngleDeg: Double = 0.0,
     val isManualGuideActive: Boolean = false,
+    // Trial 1A: dedicated browsable Manual Map camera & expand state (kept separate from Compass)
+    val manualMapCameraTarget: GeoPoint? = null,
+    val manualMapZoom: Double = QiblaMapConfig.MANUAL_MAP_INITIAL_ZOOM,
+    val manualMapCameraBearingDeg: Double = 0.0,
+    val manualMapCameraMoveToken: Int = 0,
+    val isManualMapExpanded: Boolean = false,
+    val isManualMapAligning: Boolean = false,
+    val manualMapAlignedOrigin: GeoPoint? = null,
+    // Trial 1B: location provenance, temporary session override, and draft pin editing
+    val sessionOriginOverride: GeoPoint? = null,
+    val sessionOriginLabel: String? = null,
+    val isManualDraftEditing: Boolean = false,
+    val manualDraftLocation: GeoPoint? = null,
+    val manualDraftLabel: String? = null,
+    val manualDraftProvenance: LocationProvenance? = null,
+    val manualLocationRefreshStatus: ManualLocationRefreshStatus = ManualLocationRefreshStatus.IDLE,
+    // Trial 1C: map data visibility, road inspection, load failure and retry
+    val manualMapLoadState: ManualMapLoadState = ManualMapLoadState.LOADING,
+    val manualMapRetryToken: Int = 0,
+    val inspectedRoadName: String? = null,
+    val hasInspectedUnnamedRoad: Boolean = false,
+    // Trial 2B / Four-screen guide: continuous point-and-align single source of truth
+    val manualMapStage: ManualMapStage = ManualMapStage.EXPLORE,
+    val isManualFaceActive: Boolean = false,
+    val hasManualAlignmentInteraction: Boolean = false,
+    val manualAlignmentMode: ManualAlignmentMode = ManualAlignmentMode.INITIAL,
+    val isManualChooseGuidanceDialogOpen: Boolean = false,
+    val manualMapExploreCameraTarget: GeoPoint? = null,
+    val manualMapAlignCameraTarget: GeoPoint? = null,
+    val manualMapFrozenOriginProvenance: LocationProvenance? = null,
+    val manualMapFrozenOriginGpsAccuracyMeters: Float? = null,
+    val manualMapPendingCommandId: Int = 0,
+    val manualMapPendingBearingTargetDeg: Double? = null,
+    val manualMapPendingAnimate: Boolean = false,
+    val manualMapNudgeTiltDeg: Float = 0f,
+    val manualMapNudgePulseToken: Int = 0,
+    val manualMapDesiredBearingDeg: Double = 0.0,
+    val manualMapSettledBearingDeg: Double = 0.0,
+    val isManualCameraSettled: Boolean = true,
+    val manualLandmarkPoint: GeoPoint? = null,
+    val isManualLandmarkAlignedToTop: Boolean = false,
+    val manualLandmarkWarning: ManualLandmarkWarning? = null,
+    val manualMapRejectedKeptPrevious: Boolean = false,
+    val manualDidFlip180: Boolean = false,
+    val isManualMapOpenedFromCompass: Boolean = false,
     val isHelpSheetOpen: Boolean = false,
     val helpInitialStepIndex: Int = 0,
     val isMethodPickerOpen: Boolean = false,
@@ -102,9 +211,67 @@ data class QiblaUiState(
     val shadowGuidance: ShadowGuidance? = null,
     val hasMapTilesOrInternet: Boolean = true,
 ) {
+    /** Single derived visible screen of the four-screen Manual Map guide. */
+    val manualMapScreen: ManualMapScreen
+        get() = when {
+            manualMapStage == ManualMapStage.EXPLORE -> ManualMapScreen.LOCATION
+            manualMapStage == ManualMapStage.LOCKED -> ManualMapScreen.QIBLA
+            isManualFaceActive -> ManualMapScreen.FACE
+            else -> ManualMapScreen.CHOOSE
+        }
+
+    /** Effective Manual Map Qibla origin (`O`): session override > saved pin/GPS selection. */
+    val effectiveManualOrigin: GeoPoint?
+        get() = sessionOriginOverride?.takeIf { it.isValid() }
+            ?: locationState.selectedLocation?.takeIf { it.isValid() }
+
+    /** Explicit provenance of [effectiveManualOrigin] (never inferred solely from null accuracy). */
+    val effectiveManualOriginProvenance: LocationProvenance?
+        get() = when {
+            sessionOriginOverride?.isValid() == true -> LocationProvenance.SESSION_OVERRIDE
+            locationState.isLocationManuallyPinned && locationState.selectedLocation?.isValid() == true ->
+                LocationProvenance.MANUAL_PIN
+            locationState.gpsFix != null &&
+                locationState.selectedLocation == locationState.gpsFix.point ->
+                locationState.gpsFix.provenance
+            locationState.selectedLocation?.isValid() == true -> LocationProvenance.SAVED
+            else -> null
+        }
+
+    /** True only when an explicit user/device origin exists (never true for fallback viewport). */
+    val hasConfirmedManualOrigin: Boolean
+        get() = effectiveManualOrigin != null &&
+            effectiveManualOriginProvenance != LocationProvenance.CITY_CENTER &&
+            effectiveManualOriginProvenance != LocationProvenance.DEFAULT_FALLBACK
+
+    /** Qibla bearing computed strictly from [effectiveManualOrigin] in Manual Map. */
+    val effectiveManualBearingResult: QiblaBearingResult?
+        get() = when {
+            mode == QiblaMode.MANUAL_MAP && isManualMapAligning && manualMapAlignedOrigin?.isValid() == true ->
+                QiblaCalculator.calculate(manualMapAlignedOrigin)
+            mode == QiblaMode.MANUAL_MAP && sessionOriginOverride?.isValid() == true ->
+                QiblaCalculator.calculate(sessionOriginOverride)
+            else -> bearingResult
+        }
+
+    /** True when Choose has valid origin, finite settled bearing, and a directional Qibla bearing. */
+    val canAdvanceFromManualChoose: Boolean
+        get() = hasConfirmedManualOrigin &&
+            (manualMapAlignedOrigin?.isValid() == true) &&
+            manualMapAngleDeg.isFinite() &&
+            effectiveManualBearingResult is QiblaBearingResult.Bearing
+
+    /** True when Screen 2 Next should render in the pale green awaiting-interaction state. */
+    val isManualChooseNextAwaitingInteraction: Boolean
+        get() = manualMapScreen == ManualMapScreen.CHOOSE &&
+            canAdvanceFromManualChoose &&
+            isManualCameraSettled &&
+            !isManualChooseGuidanceDialogOpen &&
+            !hasManualAlignmentInteraction
+
     /** True North Qibla bearing in `[0.0, 360.0)` when a valid directional bearing exists. */
     val qiblaBearingDeg: Double?
-        get() = (bearingResult as? QiblaBearingResult.Bearing)?.degreesFromTrueNorth
+        get() = (effectiveManualBearingResult as? QiblaBearingResult.Bearing)?.degreesFromTrueNorth
 
     /** `true` when sunlight produces a usable cast shadow (`0° < elevation <= 80°`). */
     val isSunUsable: Boolean

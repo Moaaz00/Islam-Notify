@@ -24,6 +24,15 @@ object QiblaMapConfig {
     /** Building-level zoom suitable for aligning Qibla against surrounding rooftops and streets. */
     const val DEFAULT_ZOOM: Double = 17.5
 
+    /** Trial neighborhood-level starting zoom (~300–500 m across) for Manual Map exploration. */
+    const val MANUAL_MAP_INITIAL_ZOOM: Double = 15.8
+
+    /** Closer building-level zoom toggle target inside Manual Map. */
+    const val MANUAL_MAP_CLOSE_ZOOM: Double = 17.5
+
+    /** Wide fallback zoom when no user coordinate is available yet. */
+    const val MANUAL_MAP_FALLBACK_ZOOM: Double = 4.5
+
     /** Supported camera zoom bounds matching OpenFreeMap vector tile coverage. */
     const val MIN_ZOOM: Double = 1.0
     const val MAX_ZOOM: Double = 20.0
@@ -36,6 +45,22 @@ object QiblaMapConfig {
 
     /** Runtime layer ID for the blue GPS dot circle in Pan/Pin mode. */
     const val GPS_DOT_LAYER_ID: String = "qibla-gps-dot-layer"
+
+    /** Runtime GeoJSON source/layer IDs for Manual Map coordinate-bound markers & uncertainty polygon. */
+    const val MANUAL_GPS_UNCERTAINTY_SOURCE_ID: String = "qibla-manual-gps-uncertainty-source"
+    const val MANUAL_GPS_UNCERTAINTY_FILL_LAYER_ID: String = "qibla-manual-gps-uncertainty-fill"
+    const val MANUAL_GPS_UNCERTAINTY_LINE_LAYER_ID: String = "qibla-manual-gps-uncertainty-line"
+    const val MANUAL_MARKERS_SOURCE_ID: String = "qibla-manual-markers-source"
+    const val MANUAL_MARKERS_SAVED_LAYER_ID: String = "qibla-manual-markers-saved"
+    const val MANUAL_MARKERS_SESSION_LAYER_ID: String = "qibla-manual-markers-session"
+    const val MANUAL_MARKERS_GPS_LAYER_ID: String = "qibla-manual-markers-gps"
+    const val MANUAL_MARKERS_LANDMARK_HALO_LAYER_ID: String = "qibla-manual-markers-landmark-halo"
+    const val MANUAL_MARKERS_LANDMARK_LAYER_ID: String = "qibla-manual-markers-landmark"
+    const val MANUAL_MARKERS_LANDMARK_DOT_LAYER_ID: String = "qibla-manual-markers-landmark-dot"
+    const val MANUAL_SELECTED_ROAD_SOURCE_ID: String = "qibla-manual-selected-road-source"
+    const val MANUAL_SELECTED_ROAD_LAYER_ID: String = "qibla-manual-selected-road-layer"
+    const val MANUAL_HOUSENUMBER_LAYER_ID: String = "qibla-manual-housenumber-layer"
+    const val MANUAL_BUILDING_OUTLINE_LAYER_ID: String = "qibla-manual-building-outline-layer"
 
     /** Minimum interval between consecutive `moveCamera` calls during continuous sensor updates (~20 fps). */
     const val DEFAULT_CAMERA_THROTTLE_MS: Long = 50L

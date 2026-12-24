@@ -81,12 +81,12 @@
     <string name="qibla_tut_auto_s3_body">نبضة هادئة تخبرك أنك تواجه القبلة تماماً.</string>
 
     <string name="qibla_tut_manual_title">استخدام الخريطة</string>
-    <string name="qibla_tut_manual_s1_title">واجه شارعاً تراه أمامك</string>
-    <string name="qibla_tut_manual_s1_body">قف مواجهاً لطريق أو مبنى أو مسجد تعرفه في الخارج.</string>
-    <string name="qibla_tut_manual_s2_title">أدر الخريطة لتطابقه</string>
-    <string name="qibla_tut_manual_s2_body">أدر الخريطة بإصبعك ليصبح ذلك الشارع بالأعلى، ثم اضغط تم.</string>
-    <string name="qibla_tut_manual_s3_title">استدر نحو السهم الأخضر</string>
-    <string name="qibla_tut_manual_s3_body">واجه السهم الأخضر لتجد القبلة، أو اضغط وجّهني لمساعدة الاستدارة.</string>
+    <string name="qibla_tut_manual_s1_title">اختر اتجاهًا مألوفًا</string>
+    <string name="qibla_tut_manual_s1_body">الاتجاه المألوف يكفي حتى لو كنت داخل المنزل، مثل شارع أو بوابة أو تقاطع شارعين أو منعطف. كل ما تحتاجه هو معرفة الجهة التي ستواجهها.</string>
+    <string name="qibla_tut_manual_s2_title">اضغط أو عدّل على الخريطة</string>
+    <string name="qibla_tut_manual_s2_body">اضغط على ذلك المكان بدقة وستدور الخريطة تلقائيًا. يمكنك أيضًا السحب بإصبع واحد أو استخدام السهمين الأيمن والأيسر (٥°) أو ١٨٠°، واستخدام إصبعين للتحريك والتقريب.</string>
+    <string name="qibla_tut_manual_s3_title">استدر مع هاتفك ثم واجه القبلة</string>
+    <string name="qibla_tut_manual_s3_body">استدر أنت والهاتف معًا نحو المكان الذي اخترته. في الشاشة الأخيرة حافظ على اتجاه الهاتف وأنت تضعه أفقيًا، وحرّك جسمك فقط باتجاه السهم الأخضر.</string>
 
     <!-- Pan / Pin mode & Search-on-Submit -->
     <string name="qibla_pan_pin_title">حدد موقعك</string>
@@ -189,4 +189,113 @@
     <string name="qibla_compass_location_guidance">حدّد موقعك لمعرفة اتجاه القبلة.</string>
     <string name="qibla_compass_checking_guidance">أمسك الهاتف مستوياً لحظة.</string>
     <string name="qibla_compass_location_accuracy">دقة موقعك غير كافية هنا. حدّد مكانك بدقة على الخريطة.</string>
+
+    <!-- Trial 1A: Browsable Manual Map -->
+    <string name="qibla_mm_explore_title">حدّد مكانك</string>
+    <string name="qibla_mm_explore_prompt">حدّد مكانك وابحث على الخريطة عن شيء تراه أمامك</string>
+    <string name="qibla_mm_use_this_position">استخدم هذا الموقع</string>
+    <string name="qibla_mm_expand_cd">تكبير الخريطة</string>
+    <string name="qibla_mm_collapse_cd">تصغير الخريطة</string>
+    <string name="qibla_mm_zoom_in_cd">تكبير</string>
+    <string name="qibla_mm_zoom_out_cd">تصغير</string>
+    <string name="qibla_mm_zoom_close">قريب</string>
+    <string name="qibla_mm_zoom_area">الحي</string>
+    <string name="qibla_mm_reset_north_cd">إرجاع الشمال للأعلى</string>
+    <string name="qibla_mm_show_my_position_cd">إظهار موقعي</string>
+    <string name="qibla_mm_rotate_left_cd">تدوير الخريطة يسارًا</string>
+    <string name="qibla_mm_rotate_right_cd">تدوير الخريطة يمينًا</string>
+    <string name="qibla_mm_back_to_map">العودة للخريطة</string>
+    <string name="qibla_mm_scale_meters">%1$d م</string>
+    <string name="qibla_mm_scale_km">%1$s كم</string>
+    <string name="qibla_mm_return_compass">العودة إلى البوصلة</string>
+    <string name="qibla_mm_edit_position">تصحيح موقعي</string>
+
+    <!-- Trial 1B: Provenance, draft pin & session override -->
+    <string name="qibla_mm_draft_title">ضع موقعك</string>
+    <string name="qibla_mm_draft_prompt">حرّك الخريطة تحت المؤشر إلى مكانك بالضبط</string>
+    <string name="qibla_mm_use_for_session">استخدمه لهذه الجلسة</string>
+    <string name="qibla_mm_save_location">حفظ الموقع</string>
+    <string name="qibla_mm_search_places">بحث</string>
+    <string name="qibla_mm_refresh_gps_cd">تحديث موقع الجهاز</string>
+    <string name="qibla_mm_prov_live">GPS مباشر</string>
+    <string name="qibla_mm_prov_cached">GPS محفوظ مؤقتًا</string>
+    <string name="qibla_mm_prov_saved">موقع محفوظ</string>
+    <string name="qibla_mm_prov_pin">دبوس محفوظ</string>
+    <string name="qibla_mm_prov_session">لهذه الجلسة فقط</string>
+    <string name="qibla_mm_prov_accuracy">±%1$d م</string>
+    <string name="qibla_mm_prov_age_sec">قبل %1$d ث</string>
+    <string name="qibla_mm_prov_age_min">قبل %1$d د</string>
+    <string name="qibla_mm_prov_age_unknown">الوقت غير معروف</string>
+    <string name="qibla_mm_loc_refreshing">جارٍ التحقق من الموقع…</string>
+    <string name="qibla_mm_loc_no_permission">إذن الموقع غير مفعّل. ابحث أو ضع دبوسًا.</string>
+    <string name="qibla_mm_loc_approx_only">موقع تقريبي فقط. ضع دبوسًا لدقة أفضل.</string>
+    <string name="qibla_mm_loc_timeout">تعذّر الحصول على موقع حديث. حرّك الخريطة لمكانك.</string>
+    <string name="qibla_mm_loc_unavailable">موقع الجهاز غير متاح. ابحث أو ضع دبوسًا.</string>
+    <string name="qibla_mm_no_origin_prompt">لم يتم تحديد موقع بعد. ابحث أو حدّد موقعك أو ضع دبوسًا.</string>
+
+    <!-- Trial 1C: Road inspection, load failure and retry -->
+    <string name="qibla_mm_unnamed_road">طريق بدون اسم</string>
+    <string name="qibla_mm_load_incomplete">قد تكون الخريطة غير مكتملة</string>
+    <string name="qibla_mm_load_failed">تعذّر تحميل الخريطة</string>
+    <string name="qibla_mm_retry">إعادة المحاولة</string>
+
+    <!-- Four-screen Qibla map guide -->
+    <string name="qibla_mm_phase_location">الموقع</string>
+    <string name="qibla_mm_phase_choose">اختر</string>
+    <string name="qibla_mm_phase_face">واجه</string>
+    <string name="qibla_mm_phase_qibla">القبلة</string>
+    <string name="qibla_mm_step_cd">الخطوة %1$d من 4</string>
+    <string name="qibla_mm_next_step">الخطوة التالية</string>
+    <string name="qibla_mm_done">تم</string>
+    <string name="qibla_mm_loc_title">حدّد مكانك</string>
+    <string name="qibla_mm_loc_body_estimated">النقطة الزرقاء تُشير إلى مكانك التقريبي. تأكّد أنها في المكان الصحيح، أو صحّح موقعك عند الحاجة.</string>
+    <string name="qibla_mm_loc_body_manual">النقطة الزرقاء هي الموقع الذي اخترته. تأكّد أنها في المكان الصحيح.</string>
+    <string name="qibla_mm_choose_title">اختر مكانًا قريبًا منك</string>
+    <string name="qibla_mm_choose_body">اضغط على مكان تعرف اتجاهه، مثل شارع أو مسجد أو مبنى أو تقاطع شارعين.</string>
+    <string name="qibla_mm_choose_selected_title">تأكّد من اختيارك</string>
+    <string name="qibla_mm_choose_selected_body">يجب أن يشير السهم المتقطّع إلى المكان الذي اخترته. عدّل اتجاهه إذا لزم الأمر.</string>
+    <string name="qibla_mm_choose_manual_title">تأكّد من اتجاه السهم</string>
+    <string name="qibla_mm_choose_manual_body">تأكّد أن السهم المتقطّع يشير إلى المكان الذي ستتجه نحوه.</string>
+    <string name="qibla_mm_face_selected_title">واجه المكان الذي اخترته</string>
+    <string name="qibla_mm_face_selected_body">استدر وأنت تحمل الهاتف حتى يشير طرفه العلوي إلى المكان الذي اخترته على الخريطة.</string>
+    <string name="qibla_mm_face_manual_title">واجه المكان نفسه</string>
+    <string name="qibla_mm_face_manual_body">استدر وأنت تحمل الهاتف حتى يشير طرفه العلوي إلى المكان الذي كان يشير إليه السهم المتقطّع.</string>
+    <string name="qibla_mm_face_art_cd">شخص يستدير مع هاتفه نحو مسجد على سبيل المثال.</string>
+    <string name="qibla_mm_qibla_title">اتجه بجسمك نحو السهم الأخضر</string>
+    <string name="qibla_mm_qibla_body">أبقِ الهاتف أفقيًا والشاشة لأعلى دون تغيير اتجاهه.</string>
+    <string name="qibla_mm_qibla_tip">إن أمكن، ضع الهاتف على الأرض بين قدميك.</string>
+    <string name="qibla_mm_map_locked">الخريطة ثابتة</string>
+    <string name="qibla_mm_next_hint">يفتح إرشادات حول اختيار مكان قبل المتابعة.</string>
+    <string name="qibla_mm_choose_dialog_title">هل اخترت مكانًا؟</string>
+    <string name="qibla_mm_choose_dialog_body_1">اضغط على مكان تعرف اتجاهه على الخريطة، وستدور الخريطة تلقائيًا.</string>
+    <string name="qibla_mm_choose_dialog_body_2">إذا كان السهم المتقطّع يشير بالفعل إلى ذلك المكان، يمكنك المتابعة.</string>
+    <string name="qibla_mm_choose_dialog_primary">اختيار مكان</string>
+    <string name="qibla_mm_choose_dialog_secondary">المتابعة على أي حال</string>
+    <string name="qibla_mm_aim_too_close">اختر نقطة أبعد عن موقعك.</string>
+    <string name="qibla_mm_aim_too_close_kept">اختر نقطة أبعد عن موقعك. أُبقي على اختيارك السابق.</string>
+    <string name="qibla_mm_invalid_origin">تأكّد من تحديد موقع صحيح قبل المتابعة.</string>
+    <string name="qibla_mm_invalid_direction">عدّل الاتجاه قبل المتابعة.</string>
+    <string name="qibla_mm_aim_left_cd">حرّك السهم المتقطّع ٥ درجات إلى اليسار</string>
+    <string name="qibla_mm_aim_right_cd">حرّك السهم المتقطّع ٥ درجات إلى اليمين</string>
+    <string name="qibla_mm_flip_180_cd">تدوير ١٨٠ درجة</string>
+    <string name="qibla_mm_draft_apply">استخدم هذا الموقع</string>
+
+    <!-- Trial 2B: Continuous point-and-align (legacy keys retained for safety) -->
+    <string name="qibla_mm_align_point_prompt">وجّه أعلى الهاتف نحوه</string>
+    <string name="qibla_mm_align_rotate_prompt">أدر الخريطة لتطابق ما تراه، أو اضغط على النقطة التي تواجهها</string>
+    <string name="qibla_mm_align_check_side">تأكّد أن التقاطع على الجهة نفسها</string>
+    <string name="qibla_mm_flip_180">أدر الخريطة ١٨٠°</string>
+    <string name="qibla_mm_looks_right">الخريطة مطابقة</string>
+    <string name="qibla_mm_cant_tell">لست متأكدًا</string>
+    <string name="qibla_mm_locked_prompt">ثبّت الهاتف واتجه بجسمك نحو السهم الأخضر</string>
+    <string name="qibla_mm_locked_floor_hint">يمكنك وضع الهاتف على الأرض أمام قدميك مع إبقاء أعلاه في الاتجاه نفسه</string>
+    <string name="qibla_mm_realign">إعادة المحاذاة</string>
+    <string name="qibla_mm_landmark_close_warn">هذه النقطة قريبة جدًا — جرّب معلمًا أبعد أو أدر الخريطة يدويًا.</string>
+    <string name="qibla_mm_landmark_uncertainty_warn">هذه النقطة داخل دائرة دقة GPS. اختر معلمًا أبعد أو عدّل موقعك.</string>
+    <string name="qibla_mm_landmark_invalid_warn">اختر نقطة واضحة بعيدًا عن موقعك.</string>
+    <string name="qibla_mm_zoom_out_tip">غير متأكد؟ صغّر الخريطة لمقارنة تقاطع أو اختر معلمًا آخر.</string>
+    <string name="qibla_mm_dir_ahead">أمامك مباشرة</string>
+    <string name="qibla_mm_dir_behind">خلفك</string>
+    <string name="qibla_mm_dir_right">%1$d° يمينًا</string>
+    <string name="qibla_mm_dir_left">%1$d° يسارًا</string>
 </resources>

@@ -16,12 +16,39 @@ data class GeoPoint(
 }
 
 /**
- * A single location reading along with optional horizontal accuracy and timestamp.
+ * Explicit origin provenance for location estimates and user selections (never inferred from null radius).
+ */
+enum class LocationProvenance {
+    /** Fresh foreground fix returned by the location provider. */
+    LIVE,
+
+    /** Last-known cached fix reused from the OS/provider cache. */
+    CACHED,
+
+    /** Previously saved automatic location from app storage. */
+    SAVED,
+
+    /** Explicitly saved manual pin placed by the user. */
+    MANUAL_PIN,
+
+    /** Temporary Manual Map override kept only for the current session. */
+    SESSION_OVERRIDE,
+
+    /** Unverified city or search-result center prior to manual refinement. */
+    CITY_CENTER,
+
+    /** Fallback default viewport when no position is available. */
+    DEFAULT_FALLBACK,
+}
+
+/**
+ * A single location reading along with optional horizontal accuracy, timestamp, and provenance.
  */
 data class LocationFix(
     val point: GeoPoint,
     val accuracyMeters: Float? = null,
     val timestampMillis: Long? = null,
+    val provenance: LocationProvenance = LocationProvenance.LIVE,
 )
 
 /**

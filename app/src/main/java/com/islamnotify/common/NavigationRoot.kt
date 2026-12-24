@@ -367,7 +367,7 @@ fun NavigationRoot(
                     BottomTab.QIBLA -> {
                         QiblaRoute(
                             isActiveTab = onTabRoot && currentTab == BottomTab.QIBLA && activeSlide == null,
-                            onBack = null,
+                            onBack = { jumpToTab(BottomTab.HOME) },
                             onSwipeLockChanged = { qiblaLocksTabSwipe = it },
                         )
                     }
