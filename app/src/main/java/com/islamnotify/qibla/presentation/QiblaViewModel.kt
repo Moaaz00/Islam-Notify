@@ -97,14 +97,15 @@ class QiblaViewModel internal constructor(
     private val persistedLocationLoaded = CompletableDeferred<Unit>()
     private var internalSmoothedHeadingDeg: Double? = null
 
-    // Anti-thrash / Schmitt-trigger dwell state for magnetic health + calm suggestion card
-    private var jammedStartMillis: Long? = null
-    private var consecutiveJammedSamples: Int = 0
-    private var isMagneticInterferenceSustained: Boolean = false
-    private var pendingHealthCandidate: MagneticHealth? = null
+    // Anti-thrash directional severity state machine for displayed magnetic health
+    private var pendingDirection: Int = 0 // +1 escalating, -1 recovering, 0 none
     private var pendingHealthStartMillis: Long? = null
     private var pendingHealthSampleCount: Int = 0
+    private var pendingConservativeTarget: MagneticHealth? = null
     private var lastHealthTransitionMillis: Long? = null
+    private var hasInitializedDisplayedHealth: Boolean = false
+    private var initialHealthCandidate: MagneticHealth? = null
+    private var initialHealthSampleCount: Int = 0
     private var dismissedSuggestion: QiblaSuggestion? = null
     private var offlineDebounceJob: Job? = null
     private var lastShadowLocation: GeoPoint? = null
@@ -205,6 +206,7 @@ class QiblaViewModel internal constructor(
      */
     suspend fun collectSensors() = coroutineScope {
         lastGameRotationAzimuthDeg = null
+        resetHealthDwellState()
         launch { sensorSource.headingReadings().collect(::onHeadingReading) }
         launch { sensorSource.magneticHealthReports().collect(::onMagneticHealthReport) }
         if (_uiState.value.hasRealGyroscope) {
@@ -1000,40 +1002,27 @@ class QiblaViewModel internal constructor(
     }
 
     /**
-     * Ingests a magnetometer health report under Model A (**zero mode hijacks, zero cone strobing**):
-     * - Symmetric debounce/hysteresis on displayed [QiblaUiState.magneticHealth]:
-     *   - Escalations (`CLEAN -> CAUTION -> JAMMED`) require [HEALTH_ESCALATION_HOLD_MS] (`700 ms`)
-     *     or [HEALTH_ESCALATION_SAMPLE_COUNT] (`8`) consecutive samples.
-     *   - Recoveries (`JAMMED -> CAUTION -> CLEAN`) require [HEALTH_RECOVERY_HOLD_MS] (`900 ms`)
-     *     or [HEALTH_RECOVERY_SAMPLE_COUNT] (`10`) consecutive samples.
-     *   - Alternating boundary jitter (`CLEAN / CAUTION / JAMMED`) resets the hold timer and
-     *     NEVER strobes the cone, arrow, pill, or rim!
-     * - Sustained `JAMMED` (`>= 1_200 ms` or `>= 10` consecutive samples) slides in the
-     *   dismissible [QiblaSuggestion.SWITCH_TO_MANUAL_MAP] card.
-     * - Never overwrites hardware [QiblaUiState.hasMagnetometer] from a transient report.
+     * Ingests a magnetometer health report under Model A (**zero mode hijacks, zero cone strobing,
+     * zero stuck states**):
+     * - Cold-start confirmation adopts the initial environment's health after
+     *   [INITIAL_HEALTH_CONFIRM_SAMPLES] (`3`) non-`CLEAN` samples (~120 ms at 25 Hz), preventing
+     *   a false 1.5s green flash indoors without glitching on a single startup spike.
+     * - Transient [MagneticHealth.UNAVAILABLE] (`NaN`) frames are ignored whenever
+     *   [QiblaUiState.hasMagnetometer] is `true`, keeping displayed health and pending dwell intact.
+     * - Directional severity state machine on displayed [QiblaUiState.magneticHealth]:
+     *   - Escalations require [HEALTH_ESCALATION_HOLD_MS] (`1_500 ms`) or
+     *     [HEALTH_ESCALATION_SAMPLE_COUNT] (`12`) samples and transition to the conservative
+     *     minimum severity seen during the hold (never stuck on `CLEAN` under noisy metal).
+     *   - Recoveries require [HEALTH_RECOVERY_HOLD_MS] (`2_500 ms`) or
+     *     [HEALTH_RECOVERY_SAMPLE_COUNT] (`20`) samples and transition to the conservative
+     *     maximum severity seen during the hold (never stuck on `JAMMED` after stepping away).
+     *   - Minimum dwell cooldown ([HEALTH_MIN_DWELL_COOLDOWN_MS]) blocks ping-ponging without
+     *     resetting ongoing pending hold timers.
+     * - [QiblaSuggestion.SWITCH_TO_MANUAL_MAP] derives directly from displayed
+     *   `magneticHealth == JAMMED`, keeping the red cone and suggestion card 100% synchronized.
      */
     internal fun onMagneticHealthReport(report: MagneticHealthReport) {
         val now = clockMillis()
-
-        val reachedSustainedJammed = if (report.health == MagneticHealth.JAMMED) {
-            val start = jammedStartMillis
-            if (start == null) {
-                jammedStartMillis = now
-                consecutiveJammedSamples = 1
-            } else {
-                consecutiveJammedSamples++
-            }
-            val elapsed = now - (jammedStartMillis ?: now)
-            elapsed >= SUSTAINED_JAMMED_MS || consecutiveJammedSamples >= SUSTAINED_JAMMED_SAMPLE_COUNT
-        } else {
-            jammedStartMillis = null
-            consecutiveJammedSamples = 0
-            false
-        }
-
-        if (reachedSustainedJammed) {
-            isMagneticInterferenceSustained = true
-        }
 
         _uiState.update { current ->
             val updatedTelemetry = current.debugTelemetry.copy(
@@ -1044,17 +1033,22 @@ class QiblaViewModel internal constructor(
                 healthReasons = report.reasons,
             )
 
+            // Ignore transient UNAVAILABLE (e.g. single NaN frame) while hardware magnetometer exists.
+            if (report.health == MagneticHealth.UNAVAILABLE && current.hasMagnetometer) {
+                return@update current.copy(debugTelemetry = updatedTelemetry)
+            }
+
             val displayedHealth = smoothDisplayedMagneticHealth(
                 currentDisplayed = current.magneticHealth,
                 incoming = report.health,
+                hasMagnetometer = current.hasMagnetometer,
                 nowMillis = now,
             )
 
-            if (displayedHealth == MagneticHealth.CLEAN) {
-                isMagneticInterferenceSustained = false
-                if (dismissedSuggestion == QiblaSuggestion.SWITCH_TO_MANUAL_MAP) {
-                    dismissedSuggestion = null
-                }
+            if (displayedHealth != MagneticHealth.JAMMED &&
+                dismissedSuggestion == QiblaSuggestion.SWITCH_TO_MANUAL_MAP
+            ) {
+                dismissedSuggestion = null
             }
 
             val updated = current.copy(
@@ -1079,52 +1073,100 @@ class QiblaViewModel internal constructor(
     }
 
     private fun resetHealthDwellState() {
-        pendingHealthCandidate = null
+        clearPendingHealthState()
+        lastHealthTransitionMillis = null
+        hasInitializedDisplayedHealth = false
+        initialHealthCandidate = null
+        initialHealthSampleCount = 0
+    }
+
+    private fun clearPendingHealthState() {
+        pendingDirection = 0
         pendingHealthStartMillis = null
         pendingHealthSampleCount = 0
-        lastHealthTransitionMillis = null
-        jammedStartMillis = null
-        consecutiveJammedSamples = 0
+        pendingConservativeTarget = null
     }
 
     private fun smoothDisplayedMagneticHealth(
         currentDisplayed: MagneticHealth,
         incoming: MagneticHealth,
+        hasMagnetometer: Boolean,
         nowMillis: Long,
     ): MagneticHealth {
-        if (incoming == MagneticHealth.UNAVAILABLE ||
-            currentDisplayed == MagneticHealth.UNAVAILABLE ||
-            incoming == currentDisplayed
-        ) {
-            pendingHealthCandidate = null
-            pendingHealthStartMillis = null
-            pendingHealthSampleCount = 0
+        if (!hasMagnetometer || incoming == MagneticHealth.UNAVAILABLE) {
+            clearPendingHealthState()
+            return MagneticHealth.UNAVAILABLE
+        }
+
+        // Cold-start confirmation: adopt CLEAN immediately, or confirm non-CLEAN after 3 samples.
+        if (!hasInitializedDisplayedHealth) {
+            if (incoming == MagneticHealth.CLEAN) {
+                hasInitializedDisplayedHealth = true
+                initialHealthCandidate = null
+                initialHealthSampleCount = 0
+                clearPendingHealthState()
+                return MagneticHealth.CLEAN
+            }
+            if (initialHealthSampleCount == 0 || initialHealthCandidate == null) {
+                initialHealthCandidate = incoming
+                initialHealthSampleCount = 1
+            } else {
+                initialHealthSampleCount++
+                initialHealthCandidate = minSeverityHealth(initialHealthCandidate!!, incoming)
+            }
+            return if (initialHealthSampleCount >= INITIAL_HEALTH_CONFIRM_SAMPLES) {
+                val adopted = initialHealthCandidate!!
+                hasInitializedDisplayedHealth = true
+                initialHealthCandidate = null
+                initialHealthSampleCount = 0
+                clearPendingHealthState()
+                lastHealthTransitionMillis = nowMillis
+                adopted
+            } else {
+                currentDisplayed
+            }
+        }
+
+        if (currentDisplayed == MagneticHealth.UNAVAILABLE) {
+            clearPendingHealthState()
+            lastHealthTransitionMillis = nowMillis
             return incoming
         }
 
-        val isEscalation = healthSeverity(incoming) > healthSeverity(currentDisplayed)
-        val requiredHoldMs = if (isEscalation) HEALTH_ESCALATION_HOLD_MS else HEALTH_RECOVERY_HOLD_MS
-        val requiredSamples = if (isEscalation) HEALTH_ESCALATION_SAMPLE_COUNT else HEALTH_RECOVERY_SAMPLE_COUNT
+        val currentSeverity = healthSeverity(currentDisplayed)
+        val incomingSeverity = healthSeverity(incoming)
+        if (incomingSeverity == currentSeverity) {
+            clearPendingHealthState()
+            return currentDisplayed
+        }
 
-        if (pendingHealthCandidate != incoming) {
-            pendingHealthCandidate = incoming
+        val direction = if (incomingSeverity > currentSeverity) 1 else -1
+        val isEscalation = direction > 0
+        if (pendingDirection != direction) {
+            pendingDirection = direction
             pendingHealthStartMillis = nowMillis
             pendingHealthSampleCount = 1
-            return currentDisplayed
+            pendingConservativeTarget = incoming
+        } else {
+            pendingHealthSampleCount++
+            val prevTarget = pendingConservativeTarget ?: incoming
+            pendingConservativeTarget = if (isEscalation) {
+                minSeverityHealth(prevTarget, incoming)
+            } else {
+                maxSeverityHealth(prevTarget, incoming)
+            }
         }
-        pendingHealthSampleCount++
 
         val lastTransition = lastHealthTransitionMillis
-        val elapsedSinceTransition = lastTransition?.let { nowMillis - it }
-        // When real clock time is advancing, enforce a strict minimum dwell cooldown so the
-        // cone can mathematically NEVER ping-pong every 1 second.
-        if (elapsedSinceTransition != null &&
-            elapsedSinceTransition > 0L &&
-            elapsedSinceTransition < HEALTH_MIN_DWELL_COOLDOWN_MS
-        ) {
+        val dwellBlocked = lastTransition != null &&
+            (nowMillis - lastTransition) in 1 until HEALTH_MIN_DWELL_COOLDOWN_MS
+        if (dwellBlocked) {
+            // Do NOT reset pendingHealthStartMillis during dwell so transition fires promptly after dwell ends.
             return currentDisplayed
         }
 
+        val requiredHoldMs = if (isEscalation) HEALTH_ESCALATION_HOLD_MS else HEALTH_RECOVERY_HOLD_MS
+        val requiredSamples = if (isEscalation) HEALTH_ESCALATION_SAMPLE_COUNT else HEALTH_RECOVERY_SAMPLE_COUNT
         val elapsedCandidate = nowMillis - (pendingHealthStartMillis ?: nowMillis)
         val holdSatisfied = if (elapsedCandidate > 0L) {
             elapsedCandidate >= requiredHoldMs
@@ -1132,15 +1174,20 @@ class QiblaViewModel internal constructor(
             pendingHealthSampleCount >= requiredSamples
         }
         return if (holdSatisfied) {
-            pendingHealthCandidate = null
-            pendingHealthStartMillis = null
-            pendingHealthSampleCount = 0
+            val target = pendingConservativeTarget ?: incoming
+            clearPendingHealthState()
             lastHealthTransitionMillis = nowMillis
-            incoming
+            target
         } else {
             currentDisplayed
         }
     }
+
+    private fun minSeverityHealth(a: MagneticHealth, b: MagneticHealth): MagneticHealth =
+        if (healthSeverity(a) <= healthSeverity(b)) a else b
+
+    private fun maxSeverityHealth(a: MagneticHealth, b: MagneticHealth): MagneticHealth =
+        if (healthSeverity(a) >= healthSeverity(b)) a else b
 
     private fun healthSeverity(health: MagneticHealth): Int = when (health) {
         MagneticHealth.CLEAN -> 0
@@ -1158,7 +1205,6 @@ class QiblaViewModel internal constructor(
     private fun computeRawSuggestion(state: QiblaUiState): QiblaSuggestion? {
         if (state.isPanPinOpen || !state.hasSelectedLocation) return null
         if (state.mode == QiblaMode.AUTO_ROTATE_MAP &&
-            isMagneticInterferenceSustained &&
             state.magneticHealth == MagneticHealth.JAMMED &&
             !state.debugBypassCone
         ) {
@@ -1327,6 +1373,7 @@ class QiblaViewModel internal constructor(
         const val HEADING_SMOOTHING_ALPHA: Double = 0.22
         const val HEADING_DEADBAND_DEG: Double = 0.2
         const val SHADOW_REFRESH_INTERVAL_MS: Long = 60_000L
+        const val INITIAL_HEALTH_CONFIRM_SAMPLES: Int = 3
         const val SUSTAINED_JAMMED_MS: Long = 1_500L
         const val SUSTAINED_JAMMED_SAMPLE_COUNT: Int = 12
         const val HEALTH_ESCALATION_HOLD_MS: Long = 1_500L

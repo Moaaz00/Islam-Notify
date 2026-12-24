@@ -32,6 +32,8 @@ class MagneticInterferenceEvaluator(
     private val biasWindow = ArrayDeque<Triple<Float, Float, Float>>(windowSize)
     private var lastMagnitudeHealth: MagneticHealth = MagneticHealth.CLEAN
     private var lastInclinationHealth: MagneticHealth = MagneticHealth.CLEAN
+    private var lastVarianceHealth: MagneticHealth = MagneticHealth.CLEAN
+    private var lastBiasHealth: MagneticHealth = MagneticHealth.CLEAN
     private var lastGyroMagMismatchDeg: Double? = null
     private var lastGyroMagMismatchTimestampNanos: Long? = null
     private var cleanSamplesSinceGyroMismatch: Int = 0
@@ -165,17 +167,20 @@ class MagneticInterferenceEvaluator(
             }
             val swing = maxVal - minVal
             fieldVariance = swing
-            when {
-                swing > VARIANCE_JAMMED_MICRO_TESLA ->
+            val nextVarianceHealth = evaluateVarianceHealth(swing, lastVarianceHealth)
+            lastVarianceHealth = nextVarianceHealth
+            when (nextVarianceHealth) {
+                MagneticHealth.JAMMED ->
                     escalate(
                         MagneticHealth.JAMMED,
                         "Soft-iron field swing ${fmt(swing)} µT exceeds ${VARIANCE_JAMMED_MICRO_TESLA.toInt()} µT",
                     )
-                swing > VARIANCE_CAUTION_MICRO_TESLA ->
+                MagneticHealth.CAUTION ->
                     escalate(
                         MagneticHealth.CAUTION,
                         "Soft-iron field swing ${fmt(swing)} µT exceeds ${VARIANCE_CAUTION_MICRO_TESLA.toInt()} µT",
                     )
+                MagneticHealth.CLEAN, MagneticHealth.UNAVAILABLE -> Unit
             }
         }
 
@@ -196,17 +201,20 @@ class MagneticInterferenceEvaluator(
                 biasWindow.removeFirst()
             }
             biasWindow.addLast(Triple(sample.biasX, sample.biasY, sample.biasZ))
-            when {
-                maxBiasDelta > BIAS_JUMP_JAMMED_MICRO_TESLA ->
+            val nextBiasHealth = evaluateBiasHealth(maxBiasDelta, lastBiasHealth)
+            lastBiasHealth = nextBiasHealth
+            when (nextBiasHealth) {
+                MagneticHealth.JAMMED ->
                     escalate(
                         MagneticHealth.JAMMED,
                         "Hard-iron bias jumped ${fmt(maxBiasDelta)} µT (>${BIAS_JUMP_JAMMED_MICRO_TESLA.toInt()} µT)",
                     )
-                maxBiasDelta > BIAS_JUMP_CAUTION_MICRO_TESLA ->
+                MagneticHealth.CAUTION ->
                     escalate(
                         MagneticHealth.CAUTION,
                         "Hard-iron bias jumped ${fmt(maxBiasDelta)} µT (>${BIAS_JUMP_CAUTION_MICRO_TESLA.toInt()} µT)",
                     )
+                MagneticHealth.CLEAN, MagneticHealth.UNAVAILABLE -> Unit
             }
         }
 
@@ -279,6 +287,8 @@ class MagneticInterferenceEvaluator(
         biasWindow.clear()
         lastMagnitudeHealth = MagneticHealth.CLEAN
         lastInclinationHealth = MagneticHealth.CLEAN
+        lastVarianceHealth = MagneticHealth.CLEAN
+        lastBiasHealth = MagneticHealth.CLEAN
         lastGyroMagMismatchDeg = null
         lastGyroMagMismatchTimestampNanos = null
         cleanSamplesSinceGyroMismatch = 0
@@ -326,6 +336,48 @@ class MagneticInterferenceEvaluator(
         }
     }
 
+    private fun evaluateVarianceHealth(
+        swing: Double,
+        previous: MagneticHealth,
+    ): MagneticHealth = when (previous) {
+        MagneticHealth.JAMMED -> when {
+            swing < VARIANCE_CAUTION_EXIT_MICRO_TESLA -> MagneticHealth.CLEAN
+            swing < VARIANCE_JAMMED_EXIT_MICRO_TESLA -> MagneticHealth.CAUTION
+            else -> MagneticHealth.JAMMED
+        }
+        MagneticHealth.CAUTION -> when {
+            swing > VARIANCE_JAMMED_MICRO_TESLA -> MagneticHealth.JAMMED
+            swing < VARIANCE_CAUTION_EXIT_MICRO_TESLA -> MagneticHealth.CLEAN
+            else -> MagneticHealth.CAUTION
+        }
+        else -> when {
+            swing > VARIANCE_JAMMED_MICRO_TESLA -> MagneticHealth.JAMMED
+            swing > VARIANCE_CAUTION_MICRO_TESLA -> MagneticHealth.CAUTION
+            else -> MagneticHealth.CLEAN
+        }
+    }
+
+    private fun evaluateBiasHealth(
+        maxBiasDelta: Double,
+        previous: MagneticHealth,
+    ): MagneticHealth = when (previous) {
+        MagneticHealth.JAMMED -> when {
+            maxBiasDelta < BIAS_JUMP_CAUTION_EXIT_MICRO_TESLA -> MagneticHealth.CLEAN
+            maxBiasDelta < BIAS_JUMP_JAMMED_EXIT_MICRO_TESLA -> MagneticHealth.CAUTION
+            else -> MagneticHealth.JAMMED
+        }
+        MagneticHealth.CAUTION -> when {
+            maxBiasDelta > BIAS_JUMP_JAMMED_MICRO_TESLA -> MagneticHealth.JAMMED
+            maxBiasDelta < BIAS_JUMP_CAUTION_EXIT_MICRO_TESLA -> MagneticHealth.CLEAN
+            else -> MagneticHealth.CAUTION
+        }
+        else -> when {
+            maxBiasDelta > BIAS_JUMP_JAMMED_MICRO_TESLA -> MagneticHealth.JAMMED
+            maxBiasDelta > BIAS_JUMP_CAUTION_MICRO_TESLA -> MagneticHealth.CAUTION
+            else -> MagneticHealth.CLEAN
+        }
+    }
+
     private fun unavailableReport(
         expectation: MagneticExpectation?,
         reason: String,
@@ -360,9 +412,13 @@ class MagneticInterferenceEvaluator(
         const val INCLINATION_CAUTION_ERROR_DEG = 15.0
         const val INCLINATION_JAMMED_EXIT_ERROR_DEG = 20.0
         const val INCLINATION_JAMMED_ERROR_DEG = 25.0
+        const val VARIANCE_CAUTION_EXIT_MICRO_TESLA = 3.5
         const val VARIANCE_CAUTION_MICRO_TESLA = 5.0
+        const val VARIANCE_JAMMED_EXIT_MICRO_TESLA = 7.5
         const val VARIANCE_JAMMED_MICRO_TESLA = 10.0
+        const val BIAS_JUMP_CAUTION_EXIT_MICRO_TESLA = 10.0
         const val BIAS_JUMP_CAUTION_MICRO_TESLA = 15.0
+        const val BIAS_JUMP_JAMMED_EXIT_MICRO_TESLA = 22.0
         const val BIAS_JUMP_JAMMED_MICRO_TESLA = 30.0
         const val GYRO_MIN_TURN_DEG = 15.0
         const val GYRO_MAG_CAUTION_MISMATCH_DEG = 20.0

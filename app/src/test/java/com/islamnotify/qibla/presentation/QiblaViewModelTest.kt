@@ -391,6 +391,8 @@ class QiblaViewModelTest {
         var now = 10_000L
         val vm = createVm(clockMillis = { now })
         vm.setLocation(cairo, "Cairo")
+        // Establish initial CLEAN baseline before starting oscillation test.
+        vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
         var transitions = 0
         var lastHealth = vm.uiState.value.magneticHealth
 
@@ -1047,10 +1049,11 @@ class QiblaViewModelTest {
     }
 
     @Test
-    fun `transient UNAVAILABLE magnetic report never overwrites hardware hasMagnetometer or hijacks mode`() {
+    fun `transient UNAVAILABLE magnetic report is ignored while hasMagnetometer is true`() {
         val vm = createVm()
         vm.setLocation(cairo, "Cairo")
         assertTrue(vm.uiState.value.hasMagnetometer)
+        vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
 
         vm.onMagneticHealthReport(
             MagneticHealthReport(
@@ -1064,14 +1067,10 @@ class QiblaViewModelTest {
             ),
         )
         assertTrue("Hardware capability must not be permanently cleared", vm.uiState.value.hasMagnetometer)
-        assertEquals(MagneticHealth.UNAVAILABLE, vm.uiState.value.magneticHealth)
-        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
-        assertTrue(vm.uiState.value.showLiveConfidenceCone)
-
-        vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
-        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
         assertEquals(MagneticHealth.CLEAN, vm.uiState.value.magneticHealth)
+        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
         assertFalse(vm.uiState.value.showLiveConfidenceCone)
+        assertEquals(MagneticHealth.UNAVAILABLE, vm.uiState.value.debugTelemetry.magneticHealth)
     }
 
     @Test

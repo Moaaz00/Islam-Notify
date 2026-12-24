@@ -394,4 +394,37 @@ class MagneticInterferenceEvaluatorTest {
         assertEquals(MagneticHealth.JAMMED, evaluator.evaluate(sampleFromMagnitude(40.0, 66.0), cairo, flatGravity).health)
         assertEquals(MagneticHealth.CAUTION, evaluator.evaluate(sampleFromMagnitude(40.0, 62.0), cairo, flatGravity).health)
     }
+
+    @Test
+    fun `schmitt trigger deadbands prevent boundary chatter on soft-iron variance and hard-iron bias`() {
+        val cairo = MagneticExpectation(expectedMicroTesla = 43.0, expectedInclinationDeg = 44.0, declinationDeg = 4.5)
+        val evaluator = MagneticInterferenceEvaluator(windowSize = 2)
+
+        // Variance: enter CAUTION > 5.0 µT (swing 6.0), hold at 4.0 µT (>= 3.5), exit < 3.5 µT (swing 3.0)
+        evaluator.evaluate(sampleFromMagnitude(40.0, 44.0), cairo)
+        assertEquals(MagneticHealth.CAUTION, evaluator.evaluate(sampleFromMagnitude(46.0, 44.0), cairo).health)
+        assertEquals(MagneticHealth.CAUTION, evaluator.evaluate(sampleFromMagnitude(42.0, 44.0), cairo).health)
+        assertEquals(MagneticHealth.CLEAN, evaluator.evaluate(sampleFromMagnitude(45.0, 44.0), cairo).health)
+
+        // Variance: enter JAMMED > 10.0 µT (swing 11.0), hold at 8.0 µT (>= 7.5), step to CAUTION at 6.0 µT (< 7.5)
+        evaluator.reset()
+        evaluator.evaluate(sampleFromMagnitude(38.0, 44.0), cairo)
+        assertEquals(MagneticHealth.JAMMED, evaluator.evaluate(sampleFromMagnitude(49.0, 44.0), cairo).health)
+        assertEquals(MagneticHealth.JAMMED, evaluator.evaluate(sampleFromMagnitude(41.0, 44.0), cairo).health)
+        assertEquals(MagneticHealth.CAUTION, evaluator.evaluate(sampleFromMagnitude(47.0, 44.0), cairo).health)
+
+        // Hard-iron bias: enter CAUTION > 15.0 µT (delta 18), hold at 12.0 µT (>= 10), exit < 10.0 µT (delta 4)
+        evaluator.reset()
+        evaluator.evaluate(sampleFromMagnitude(43.0, 44.0, biasX = 0f, isUncalibrated = true), cairo)
+        assertEquals(MagneticHealth.CAUTION, evaluator.evaluate(sampleFromMagnitude(43.0, 44.0, biasX = 18f, isUncalibrated = true), cairo).health)
+        assertEquals(MagneticHealth.CAUTION, evaluator.evaluate(sampleFromMagnitude(43.0, 44.0, biasX = 12f, isUncalibrated = true), cairo).health)
+        assertEquals(MagneticHealth.CLEAN, evaluator.evaluate(sampleFromMagnitude(43.0, 44.0, biasX = 14f, isUncalibrated = true), cairo).health)
+
+        // Hard-iron bias: enter JAMMED > 30.0 µT (delta 32), hold at 25.0 µT (>= 22), step to CAUTION at 12.0 µT (< 22, >= 10)
+        evaluator.reset()
+        evaluator.evaluate(sampleFromMagnitude(43.0, 44.0, biasX = 0f, isUncalibrated = true), cairo)
+        assertEquals(MagneticHealth.JAMMED, evaluator.evaluate(sampleFromMagnitude(43.0, 44.0, biasX = 32f, isUncalibrated = true), cairo).health)
+        assertEquals(MagneticHealth.JAMMED, evaluator.evaluate(sampleFromMagnitude(43.0, 44.0, biasX = 25f, isUncalibrated = true), cairo).health)
+        assertEquals(MagneticHealth.CAUTION, evaluator.evaluate(sampleFromMagnitude(43.0, 44.0, biasX = 20f, isUncalibrated = true), cairo).health)
+    }
 }
