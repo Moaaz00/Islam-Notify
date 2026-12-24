@@ -213,29 +213,30 @@ class QiblaStage7IntegrationTest {
             connectivityObserver = connectivity,
         )
         vm.setLocation(cairo, label = "Cairo")
+        vm.selectMethod(QiblaMode.MANUAL_MAP)
 
         val job = launch(Dispatchers.Unconfined) {
             vm.collectConnectivity()
         }
         try {
-            assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
+            assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
             assertNull(vm.uiState.value.suggestion)
 
             // Brief drop must be debounced (~1.5s) before showing the offline suggestion.
             connectivity.onlineFlow.value = false
             assertTrue(vm.uiState.value.hasMapTilesOrInternet)
-            assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
+            assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
             assertNull(vm.uiState.value.suggestion)
 
             delay(QiblaViewModel.CONNECTIVITY_OFFLINE_DEBOUNCE_MS + 150L)
             assertFalse(vm.uiState.value.hasMapTilesOrInternet)
-            assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
-            assertEquals(QiblaSuggestion.OFFLINE_USE_SHADOW, vm.uiState.value.suggestion)
+            assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
+            assertEquals(QiblaSuggestion.OFFLINE_USE_COMPASS, vm.uiState.value.suggestion)
 
             // Recovery back online clears the offline suggestion immediately without hijacking.
             connectivity.onlineFlow.value = true
             assertTrue(vm.uiState.value.hasMapTilesOrInternet)
-            assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
+            assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
             assertNull(vm.uiState.value.suggestion)
         } finally {
             job.cancel()
@@ -243,7 +244,7 @@ class QiblaStage7IntegrationTest {
     }
 
     @Test
-    fun collectConnectivity_initialOfflineSunnyStartsOnShadowMatch() = runBlocking {
+    fun collectConnectivity_initialOfflineSunnyStartsOnHonestCompass() = runBlocking {
         val connectivity = FakeConnectivityObserver(initialOnline = false)
         val vm = QiblaViewModel(
             sensorSource = FakeSensorSource(),
@@ -260,7 +261,7 @@ class QiblaStage7IntegrationTest {
         }
         try {
             assertFalse(vm.uiState.value.hasMapTilesOrInternet)
-            assertEquals(QiblaMode.SHADOW_MATCH, vm.uiState.value.mode)
+            assertEquals(QiblaMode.HONEST_COMPASS, vm.uiState.value.mode)
         } finally {
             job.cancel()
         }
@@ -278,7 +279,7 @@ class QiblaStage7IntegrationTest {
         )
         vm.setLocation(cairo, label = "Cairo")
         vm.setHasMapTilesOrInternet(false)
-        assertEquals(QiblaMode.SHADOW_MATCH, vm.uiState.value.mode)
+        assertEquals(QiblaMode.HONEST_COMPASS, vm.uiState.value.mode)
 
         val job = launch(Dispatchers.Default) {
             vm.refreshShadowGuidancePeriodically(intervalMillis = 1_000L)
@@ -287,7 +288,7 @@ class QiblaStage7IntegrationTest {
             now = utc("2026-06-21T22:00:00Z") // night in Cairo
             delay(1_150L)
             assertFalse(vm.uiState.value.isSunUsable)
-            assertEquals(QiblaMode.SHADOW_MATCH, vm.uiState.value.mode)
+            assertEquals(QiblaMode.HONEST_COMPASS, vm.uiState.value.mode)
         } finally {
             job.cancel()
         }

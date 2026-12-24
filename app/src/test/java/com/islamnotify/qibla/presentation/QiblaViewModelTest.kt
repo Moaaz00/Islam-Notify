@@ -1,6 +1,8 @@
 package com.islamnotify.qibla.presentation
 
 import com.islamnotify.qibla.data.location.PersistedQiblaLocation
+import com.islamnotify.qibla.data.location.QiblaAppLocationFix
+import com.islamnotify.qibla.data.location.QiblaAppLocationSource
 import com.islamnotify.qibla.data.location.QiblaLocationRepository
 import com.islamnotify.qibla.data.location.QiblaLocationSearchRepository
 import com.islamnotify.qibla.data.location.QiblaSearchResult
@@ -143,11 +145,18 @@ class QiblaViewModelTest {
     )
 
     private fun driveHeadingUntilSettled(vm: QiblaViewModel, targetDeg: Double, steps: Int = 60) {
+        if (vm.uiState.value.mode == QiblaMode.HONEST_COMPASS &&
+            vm.uiState.value.compassFieldHealth != MagneticHealth.CLEAN
+        ) {
+            repeat(QiblaViewModel.INITIAL_HEALTH_CONFIRM_SAMPLES) {
+                vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+            }
+        }
         repeat(steps) { vm.onHeadingReading(heading(targetDeg)) }
     }
 
     @Test
-    fun `missing magnetometer starts on MANUAL_MAP and blocks Live and Simple Compass`() {
+    fun `missing magnetometer starts on MANUAL_MAP and blocks Compass and deferred modes`() {
         val noMagSource = FakeSensorSource(
             caps = DeviceSensorCapabilities(
                 hasMagnetometer = false,
@@ -163,8 +172,7 @@ class QiblaViewModelTest {
         assertFalse(vm.uiState.value.hasMagnetometer)
 
         val options = vm.uiState.value.methodOptions().associateBy { it.mode }
-        assertFalse(options.getValue(QiblaMode.AUTO_ROTATE_MAP).enabled)
-        assertEquals(QiblaMethodBadge.NO_COMPASS_SENSOR, options.getValue(QiblaMode.AUTO_ROTATE_MAP).badge)
+        assertEquals(setOf(QiblaMode.HONEST_COMPASS, QiblaMode.MANUAL_MAP), options.keys)
         assertFalse(options.getValue(QiblaMode.HONEST_COMPASS).enabled)
         assertEquals(QiblaMethodBadge.NO_COMPASS_SENSOR, options.getValue(QiblaMode.HONEST_COMPASS).badge)
         assertTrue(options.getValue(QiblaMode.MANUAL_MAP).enabled)
@@ -172,6 +180,9 @@ class QiblaViewModelTest {
         assertTrue(options.getValue(QiblaMode.MANUAL_MAP).isHighlighted)
 
         vm.selectMethod(QiblaMode.AUTO_ROTATE_MAP)
+        assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
+
+        vm.selectMethod(QiblaMode.SHADOW_MATCH)
         assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
 
         vm.selectMethod(QiblaMode.HONEST_COMPASS)
@@ -320,7 +331,7 @@ class QiblaViewModelTest {
     }
 
     @Test
-    fun `rapid 25Hz CLEAN to JAMMED flicker never hijacks mode or strobes cone and sustained JAMMED suggests manual map`() = runBlocking {
+    fun `sustained magnetic interference in Compass never hijacks mode and clears after recovery`() = runBlocking {
         var now = 10_000L
         val vm = createVm(clockMillis = { now })
         val haptics = mutableListOf<Unit>()
@@ -334,46 +345,33 @@ class QiblaViewModelTest {
         assertTrue(vm.uiState.value.isAligned)
         assertEquals(1, haptics.size)
 
-        // Rapid 25 Hz CLEAN <-> CAUTION <-> JAMMED flicker for 2 seconds -> 0 hijacks, 0 cone strobing!
-        val cycle = listOf(MagneticHealth.JAMMED, MagneticHealth.CLEAN, MagneticHealth.CAUTION)
-        repeat(50) { idx ->
-            now += 40L
-            vm.onMagneticHealthReport(healthReport(cycle[idx % cycle.size]))
-            assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
-            assertEquals(MagneticHealth.CLEAN, vm.uiState.value.magneticHealth)
-            assertFalse(vm.uiState.value.showLiveConfidenceCone)
-            assertNull(vm.uiState.value.suggestion)
-        }
-        assertEquals(1, haptics.size)
-
-        // Escalation to JAMMED holds for 1.5s before showing the terracotta cone & suggestion
+        // Escalation to JAMMED keeps mode on HONEST_COMPASS, widens cone, and suggests Use Map
         vm.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
-        assertEquals(MagneticHealth.CLEAN, vm.uiState.value.magneticHealth)
-        now += QiblaViewModel.HEALTH_ESCALATION_HOLD_MS - 1L
-        vm.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
-        assertEquals(MagneticHealth.CLEAN, vm.uiState.value.magneticHealth)
-        assertNull(vm.uiState.value.suggestion)
-        now += 1L
-        vm.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
-        assertEquals(MagneticHealth.JAMMED, vm.uiState.value.magneticHealth)
-        assertTrue(vm.uiState.value.showLiveConfidenceCone)
+        assertEquals(QiblaMode.HONEST_COMPASS, vm.uiState.value.mode)
+        assertEquals(MagneticHealth.JAMMED, vm.uiState.value.basicCompassHealth)
+        assertTrue(vm.uiState.value.confidenceConeHalfAngleDeg >= QiblaFallbackMath.JAMMED_CONE_HALF_ANGLE_DEG)
         assertFalse(vm.uiState.value.isAligned)
         assertEquals(TurnCueKind.COMPASS_JAMMED, resolveTurnCue(vm.uiState.value))
-        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
         assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, vm.uiState.value.suggestion)
 
-        // Recovery to CLEAN holds for 2.5s dwell/recovery before smoothly clearing cone & suggestion
-        vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+        // Sustained JAMMED updates dwell state machine as well (stream at realistic 200ms cadence)
+        repeat(10) {
+            now += 200L
+            vm.onHeadingReading(heading(qibla))
+            vm.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
+        }
         assertEquals(MagneticHealth.JAMMED, vm.uiState.value.magneticHealth)
-        now += QiblaViewModel.HEALTH_RECOVERY_HOLD_MS - 1L
-        vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
-        assertEquals(MagneticHealth.JAMMED, vm.uiState.value.magneticHealth)
-        now += 1L
-        vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
 
-        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
-        assertEquals(MagneticHealth.CLEAN, vm.uiState.value.magneticHealth)
-        assertFalse(vm.uiState.value.showLiveConfidenceCone)
+        // Recovery to CLEAN holds dwell before clearing suggestion and restoring steady cone
+        repeat(15) {
+            now += 200L
+            vm.onHeadingReading(heading(qibla))
+            vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+        }
+
+        assertEquals(QiblaMode.HONEST_COMPASS, vm.uiState.value.mode)
+        assertEquals(MagneticHealth.CLEAN, vm.uiState.value.basicCompassHealth)
+        assertEquals(QiblaFallbackMath.CLEAN_CONE_HALF_ANGLE_DEG, vm.uiState.value.confidenceConeHalfAngleDeg, 0.1f)
         assertNull(vm.uiState.value.suggestion)
         assertTrue(vm.uiState.value.isAligned)
         assertEquals(TurnCueKind.ALIGNED, resolveTurnCue(vm.uiState.value))
@@ -382,7 +380,7 @@ class QiblaViewModelTest {
     }
 
     @Test
-    fun `1-second periodic CLEAN and JAMMED oscillation produces zero cone state changes`() {
+    fun `1-second periodic CLEAN and JAMMED oscillation produces zero dwell state changes`() {
         var now = 10_000L
         val vm = createVm(clockMillis = { now })
         vm.setLocation(cairo, "Cairo")
@@ -391,7 +389,7 @@ class QiblaViewModelTest {
         var transitions = 0
         var lastHealth = vm.uiState.value.magneticHealth
 
-        // 5 full cycles (10 seconds total) of 1s CLEAN / 1s JAMMED -> ZERO cone changes!
+        // 5 full cycles (10 seconds total) of 1s CLEAN / 1s JAMMED -> ZERO dwell transitions!
         repeat(5) {
             repeat(5) {
                 now += 200L
@@ -412,17 +410,16 @@ class QiblaViewModelTest {
         }
         assertEquals(0, transitions)
         assertEquals(MagneticHealth.CLEAN, vm.uiState.value.magneticHealth)
-        assertFalse(vm.uiState.value.showLiveConfidenceCone)
-        assertNull(vm.uiState.value.suggestion)
 
-        // Now sustain JAMMED for 1.5s to transition cleanly once
-        vm.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
-        now += QiblaViewModel.HEALTH_ESCALATION_HOLD_MS
-        vm.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
+        // Now sustain JAMMED for >1.5s at realistic cadence to transition cleanly once
+        repeat(10) {
+            now += 200L
+            vm.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
+        }
         assertEquals(MagneticHealth.JAMMED, vm.uiState.value.magneticHealth)
         lastHealth = MagneticHealth.JAMMED
 
-        // Another 5 full cycles of 1s CLEAN / 1s JAMMED while JAMMED -> ZERO cone changes!
+        // Another 5 full cycles of 1s CLEAN / 1s JAMMED while JAMMED -> ZERO dwell transitions!
         repeat(5) {
             repeat(5) {
                 now += 200L
@@ -443,31 +440,29 @@ class QiblaViewModelTest {
         }
         assertEquals(0, transitions)
         assertEquals(MagneticHealth.JAMMED, vm.uiState.value.magneticHealth)
-        assertTrue(vm.uiState.value.showLiveConfidenceCone)
     }
 
     @Test
-    fun `sustained jammed triggers suggestion by 1_5s elapsed monotonic time`() {
+    fun `sustained jammed triggers suggestion on HONEST_COMPASS`() {
         var now = 10_000L
         val vm = createVm(clockMillis = { now })
         vm.setLocation(cairo, "Cairo")
 
         vm.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
-        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
-        assertNull(vm.uiState.value.suggestion)
+        assertEquals(QiblaMode.HONEST_COMPASS, vm.uiState.value.mode)
+        assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, vm.uiState.value.suggestion)
 
-        now += QiblaViewModel.SUSTAINED_JAMMED_MS - 1L
-        vm.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
-        assertNull(vm.uiState.value.suggestion)
-
-        now += 1L
-        vm.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
-        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
+        repeat(10) {
+            now += 200L
+            vm.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
+        }
+        assertEquals(QiblaMode.HONEST_COMPASS, vm.uiState.value.mode)
+        assertEquals(MagneticHealth.JAMMED, vm.uiState.value.magneticHealth)
         assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, vm.uiState.value.suggestion)
     }
 
     @Test
-    fun `user can always select Live Compass even while JAMMED with honest cone and zero dead button`() {
+    fun `user can always switch between Compass and Use Map even while JAMMED`() {
         var now = 10_000L
         val vm = createVm(clockMillis = { now })
         vm.setLocation(cairo, "Cairo")
@@ -477,50 +472,40 @@ class QiblaViewModelTest {
         }
         assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, vm.uiState.value.suggestion)
 
-        // Tap CTA to switch to Align with Map
         vm.selectMethod(QiblaMode.MANUAL_MAP)
         assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
         assertEquals(1, vm.uiState.value.manualStep)
 
-        // Check method picker badges while still JAMMED
         val options = vm.uiState.value.methodOptions().associateBy { it.mode }
-        assertTrue(options.getValue(QiblaMode.AUTO_ROTATE_MAP).enabled)
-        assertEquals(QiblaMethodBadge.METAL_NEARBY, options.getValue(QiblaMode.AUTO_ROTATE_MAP).badge)
+        assertEquals(setOf(QiblaMode.HONEST_COMPASS, QiblaMode.MANUAL_MAP), options.keys)
+        assertTrue(options.getValue(QiblaMode.HONEST_COMPASS).enabled)
+        assertEquals(QiblaMethodBadge.METAL_NEARBY, options.getValue(QiblaMode.HONEST_COMPASS).badge)
         assertEquals(QiblaMethodBadge.RECOMMENDED_NOW, options.getValue(QiblaMode.MANUAL_MAP).badge)
         assertTrue(options.getValue(QiblaMode.MANUAL_MAP).isHighlighted)
 
-        // Selecting Live Compass succeeds immediately with honest cone & calm suggestion!
-        vm.selectMethod(QiblaMode.AUTO_ROTATE_MAP)
-        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
-        assertTrue(vm.uiState.value.showLiveConfidenceCone)
+        vm.selectMethod(QiblaMode.HONEST_COMPASS)
+        assertEquals(QiblaMode.HONEST_COMPASS, vm.uiState.value.mode)
+        vm.onHeadingReading(heading(vm.uiState.value.qiblaBearingDeg!!))
+        assertTrue(vm.uiState.value.confidenceConeHalfAngleDeg >= QiblaFallbackMath.JAMMED_CONE_HALF_ANGLE_DEG)
         assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, vm.uiState.value.suggestion)
     }
 
     @Test
-    fun `user can select Sun Shadow online during daytime and cannot at night`() {
+    fun `deferred Live Compass and Sun Shadow are excluded from v1 picker and ignored by selectMethod`() {
         val daytime = Instant.parse("2026-06-21T06:00:00Z").toEpochMilli()
-        val night = Instant.parse("2026-06-21T22:00:00Z").toEpochMilli()
+        val vm = createVm(clockMillis = { daytime })
+        vm.setLocation(cairo, "Cairo")
+        assertEquals(QiblaMode.HONEST_COMPASS, vm.uiState.value.mode)
+        assertTrue(vm.uiState.value.isSunUsable)
 
-        val vmDay = createVm(clockMillis = { daytime })
-        vmDay.setLocation(cairo, "Cairo")
-        assertTrue(vmDay.uiState.value.hasMapTilesOrInternet)
-        assertTrue(vmDay.uiState.value.isSunUsable)
-        val dayShadow = vmDay.uiState.value.methodOptions().first { it.mode == QiblaMode.SHADOW_MATCH }
-        assertTrue(dayShadow.enabled)
-        assertEquals(QiblaMethodBadge.READY_SUNNY, dayShadow.badge)
+        val modes = vm.uiState.value.methodOptions().map { it.mode }
+        assertEquals(listOf(QiblaMode.HONEST_COMPASS, QiblaMode.MANUAL_MAP), modes)
 
-        vmDay.selectMethod(QiblaMode.SHADOW_MATCH)
-        assertEquals(QiblaMode.SHADOW_MATCH, vmDay.uiState.value.mode)
+        vm.selectMethod(QiblaMode.AUTO_ROTATE_MAP)
+        assertEquals(QiblaMode.HONEST_COMPASS, vm.uiState.value.mode)
 
-        val vmNight = createVm(clockMillis = { night })
-        vmNight.setLocation(cairo, "Cairo")
-        assertFalse(vmNight.uiState.value.isSunUsable)
-        val nightShadow = vmNight.uiState.value.methodOptions().first { it.mode == QiblaMode.SHADOW_MATCH }
-        assertFalse(nightShadow.enabled)
-        assertEquals(QiblaMethodBadge.DAYTIME_ONLY, nightShadow.badge)
-
-        vmNight.selectMethod(QiblaMode.SHADOW_MATCH)
-        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vmNight.uiState.value.mode)
+        vm.selectMethod(QiblaMode.SHADOW_MATCH)
+        assertEquals(QiblaMode.HONEST_COMPASS, vm.uiState.value.mode)
     }
 
     @Test
@@ -529,11 +514,10 @@ class QiblaViewModelTest {
         val vm = createVm(clockMillis = { now })
         vm.setLocation(cairo, "Cairo")
 
-        // Offline daytime triggers OFFLINE_USE_SHADOW
-        vm.setHasMapTilesOrInternet(true)
-        vm.selectMethod(QiblaMode.AUTO_ROTATE_MAP)
+        // Offline on Use Map triggers OFFLINE_USE_COMPASS
+        vm.selectMethod(QiblaMode.MANUAL_MAP)
         vm.setHasMapTilesOrInternet(false)
-        assertEquals(QiblaSuggestion.OFFLINE_USE_SHADOW, vm.uiState.value.suggestion)
+        assertEquals(QiblaSuggestion.OFFLINE_USE_COMPASS, vm.uiState.value.suggestion)
 
         // Dismissing hides it even if connectivity stays offline
         vm.dismissSuggestion()
@@ -541,44 +525,37 @@ class QiblaViewModelTest {
         vm.setHasMapTilesOrInternet(false)
         assertNull(vm.uiState.value.suggestion)
 
-        // A NEW distinct issue (sustained JAMMED) appears immediately!
+        // Switching online to Compass with sustained JAMMED shows SWITCH_TO_MANUAL_MAP
+        vm.setHasMapTilesOrInternet(true)
+        vm.selectMethod(QiblaMode.HONEST_COMPASS)
         repeat(QiblaViewModel.SUSTAINED_JAMMED_SAMPLE_COUNT) {
             now += 150L
             vm.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
         }
         assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, vm.uiState.value.suggestion)
 
-        // Returning online clears the dismissed offline state so a later offline drop can suggest again
-        vm.setHasMapTilesOrInternet(true)
-        vm.dismissSuggestion()
-        assertNull(vm.uiState.value.suggestion)
-        vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
-        now += QiblaViewModel.HEALTH_RECOVERY_HOLD_MS
-        vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+        // Returning to Use Map and going offline again re-surfaces OFFLINE_USE_COMPASS
+        vm.selectMethod(QiblaMode.MANUAL_MAP)
         vm.setHasMapTilesOrInternet(false)
-        assertEquals(QiblaSuggestion.OFFLINE_USE_SHADOW, vm.uiState.value.suggestion)
+        assertEquals(QiblaSuggestion.OFFLINE_USE_COMPASS, vm.uiState.value.suggestion)
     }
 
     @Test
-    fun `debug bypass cone disables confidence cone and allows green alignment indoors`() {
+    fun `offline interference on Compass suppresses map suggestion while keeping wide cone`() {
         var now = 10_000L
         val vm = createVm(clockMillis = { now })
         vm.setLocation(cairo, "Cairo")
-        val qibla = vm.uiState.value.qiblaBearingDeg!!
-        driveHeadingUntilSettled(vm, qibla)
-
-        repeat(QiblaViewModel.SUSTAINED_JAMMED_SAMPLE_COUNT) {
+        vm.setHasMapTilesOrInternet(false)
+        repeat(QiblaViewModel.INITIAL_HEALTH_CONFIRM_SAMPLES) {
             now += 150L
+            vm.onHeadingReading(heading(vm.uiState.value.qiblaBearingDeg!!))
             vm.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
         }
-        assertFalse(vm.uiState.value.isAligned)
-        assertTrue(vm.uiState.value.showLiveConfidenceCone)
-
-        vm.setDebugBypassCone(true)
-        assertTrue(vm.uiState.value.debugBypassCone)
-        assertFalse(vm.uiState.value.showLiveConfidenceCone)
-        assertTrue(vm.uiState.value.isAligned)
+        assertEquals(QiblaMode.HONEST_COMPASS, vm.uiState.value.mode)
+        assertEquals(MagneticHealth.JAMMED, vm.uiState.value.basicCompassHealth)
+        assertTrue(vm.uiState.value.confidenceConeHalfAngleDeg >= QiblaFallbackMath.JAMMED_CONE_HALF_ANGLE_DEG)
         assertNull(vm.uiState.value.suggestion)
+        assertFalse(vm.uiState.value.isAligned)
     }
 
     @Test
@@ -601,8 +578,8 @@ class QiblaViewModelTest {
         vm.onGameRotationAzimuth(100.0)
         assertTrue(vm.uiState.value.isManualGuideActive)
 
-        vm.selectMethod(QiblaMode.AUTO_ROTATE_MAP)
-        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
+        vm.selectMethod(QiblaMode.HONEST_COMPASS)
+        assertEquals(QiblaMode.HONEST_COMPASS, vm.uiState.value.mode)
         assertEquals(1, vm.uiState.value.manualStep)
         assertFalse(vm.uiState.value.isManualGuideActive)
 
@@ -615,7 +592,7 @@ class QiblaViewModelTest {
     }
 
     @Test
-    fun `caution health stays in auto rotate with amber cone, suggests manual map, and re-arms cleanly`() {
+    fun `caution health stays in Compass with amber cone, suggests Use Map, and re-arms cleanly`() {
         var now = 10_000L
         val vm = createVm(clockMillis = { now })
         vm.setLocation(cairo, "Cairo")
@@ -634,11 +611,12 @@ class QiblaViewModelTest {
         )
         repeat(30) {
             now += 100L
+            vm.onHeadingReading(heading(qibla))
             vm.onMagneticHealthReport(caution)
         }
-        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
+        assertEquals(QiblaMode.HONEST_COMPASS, vm.uiState.value.mode)
         assertEquals(MagneticHealth.CAUTION, vm.uiState.value.magneticHealth)
-        assertTrue(vm.uiState.value.showLiveConfidenceCone)
+        assertEquals(QiblaFallbackMath.CAUTION_CONE_HALF_ANGLE_DEG, vm.uiState.value.confidenceConeHalfAngleDeg, 0.1f)
         assertFalse(vm.uiState.value.isAligned)
         assertEquals(TurnCueKind.COMPASS_CAUTION, resolveTurnCue(vm.uiState.value))
         assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, vm.uiState.value.suggestion)
@@ -655,27 +633,30 @@ class QiblaViewModelTest {
         assertNull(vm.uiState.value.suggestion)
 
         // Escalating CAUTION -> JAMMED re-arms the stronger red suggestion
-        now += QiblaViewModel.HEALTH_MIN_DWELL_COOLDOWN_MS
-        vm.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
-        now += QiblaViewModel.HEALTH_ESCALATION_HOLD_MS
-        vm.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
+        repeat(22) {
+            now += 200L
+            vm.onHeadingReading(heading(qibla))
+            vm.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
+        }
         assertEquals(MagneticHealth.JAMMED, vm.uiState.value.magneticHealth)
         assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, vm.uiState.value.suggestion)
 
         // Dismissing and stepping away to CLEAN clears dismissed state so future CAUTION re-surfaces
         vm.dismissSuggestion()
         assertNull(vm.uiState.value.suggestion)
-        now += QiblaViewModel.HEALTH_MIN_DWELL_COOLDOWN_MS
-        vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
-        now += QiblaViewModel.HEALTH_RECOVERY_HOLD_MS
-        vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+        repeat(28) {
+            now += 200L
+            vm.onHeadingReading(heading(qibla))
+            vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+        }
         assertEquals(MagneticHealth.CLEAN, vm.uiState.value.magneticHealth)
         assertNull(vm.uiState.value.suggestion)
 
-        now += QiblaViewModel.HEALTH_MIN_DWELL_COOLDOWN_MS
-        vm.onMagneticHealthReport(caution)
-        now += QiblaViewModel.HEALTH_ESCALATION_HOLD_MS
-        vm.onMagneticHealthReport(caution)
+        repeat(22) {
+            now += 200L
+            vm.onHeadingReading(heading(qibla))
+            vm.onMagneticHealthReport(caution)
+        }
         assertEquals(MagneticHealth.CAUTION, vm.uiState.value.magneticHealth)
         assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, vm.uiState.value.suggestion)
     }
@@ -695,15 +676,14 @@ class QiblaViewModelTest {
             timestampNanos = 1L,
         )
 
-        vm.onHeadingReading(readingWithPitch(56.0))
+        vm.onHeadingReading(readingWithPitch(56.0).copy(isTooTilted = false))
         assertFalse(vm.uiState.value.isTooTilted)
-        vm.onHeadingReading(readingWithPitch(59.0))
+        vm.onHeadingReading(readingWithPitch(59.0).copy(isTooTilted = true))
         assertTrue(vm.uiState.value.isTooTilted)
-        vm.onHeadingReading(readingWithPitch(50.0))
+        vm.onHeadingReading(readingWithPitch(50.0).copy(isTooTilted = true))
         assertTrue(vm.uiState.value.isTooTilted)
-        vm.onHeadingReading(readingWithPitch(47.0))
+        vm.onHeadingReading(readingWithPitch(47.0).copy(isTooTilted = false))
         assertFalse(vm.uiState.value.isTooTilted)
-        assertEquals(HeadingProviderType.GEOMAGNETIC_ROTATION_VECTOR, vm.uiState.value.debugTelemetry.provider)
     }
 
     @Test
@@ -831,7 +811,7 @@ class QiblaViewModelTest {
         kotlinx.coroutines.yield()
         assertEquals(london, source.lastUpdatedPoint)
         assertEquals(londonBearing.degreesFromTrueNorth, vm.uiState.value.qiblaBearingDeg!!, 1e-6)
-        assertTrue(vm.uiState.value.isAligned)
+        assertFalse("Compass clears stale Cairo readings until London readings arrive", vm.uiState.value.isAligned)
         assertEquals(0, haptics.size)
 
         job.cancel()
@@ -880,7 +860,7 @@ class QiblaViewModelTest {
         vm.confirmPinnedLocation()
 
         assertFalse(vm.uiState.value.isPanPinOpen)
-        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
+        assertEquals(QiblaMode.HONEST_COMPASS, vm.uiState.value.mode)
         assertTrue(vm.uiState.value.locationState.isLocationManuallyPinned)
         assertEquals(alexandria, vm.uiState.value.locationState.selectedLocation)
         assertEquals(cairo, source.lastUpdatedPoint)
@@ -1006,7 +986,7 @@ class QiblaViewModelTest {
     fun `weak gps shows quiet chip without yanking into pan pin`() {
         val vm = createVm()
         vm.onGpsFix(LocationFix(cairo, accuracyMeters = 60f), hasFineLocationPermission = true)
-        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
+        assertEquals(QiblaMode.HONEST_COMPASS, vm.uiState.value.mode)
         assertTrue(vm.uiState.value.showWeakGpsChip)
         assertFalse(vm.uiState.value.showApproximateLocationChip)
         assertFalse(vm.uiState.value.showWeakGpsHintInPanPin)
@@ -1099,9 +1079,8 @@ class QiblaViewModelTest {
         )
         assertTrue("Hardware capability must not be permanently cleared", vm.uiState.value.hasMagnetometer)
         assertEquals(MagneticHealth.CLEAN, vm.uiState.value.magneticHealth)
-        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
-        assertFalse(vm.uiState.value.showLiveConfidenceCone)
-        assertEquals(MagneticHealth.UNAVAILABLE, vm.uiState.value.debugTelemetry.magneticHealth)
+        assertEquals(QiblaMode.HONEST_COMPASS, vm.uiState.value.mode)
+        assertFalse("Dropout must revoke trusted Compass alignment", vm.uiState.value.isAligned)
     }
 
     @Test
@@ -1151,6 +1130,79 @@ class QiblaViewModelTest {
             bearingResult = null,
         )
         assertEquals(TurnCueKind.COMPASS_UNAVAILABLE, resolveTurnCue(nullArrowState))
+    }
+
+    @Test
+    fun `location-only caution near Kaaba does not surface misleading magnetic banner`() {
+        val nearKaaba = GeoPoint(latitude = 21.422487, longitude = 39.827106) // ~93m east of Kaaba
+        val vm = createVm()
+        vm.onGpsFix(LocationFix(nearKaaba, accuracyMeters = 40f), label = "Makkah", hasFineLocationPermission = true)
+        vm.onHeadingReading(heading(270.0))
+        repeat(QiblaViewModel.INITIAL_HEALTH_CONFIRM_SAMPLES) {
+            vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+        }
+
+        assertEquals(MagneticHealth.CAUTION, vm.uiState.value.basicCompassHealth)
+        assertTrue(vm.uiState.value.isCompassLocationOnlyCaution)
+        assertNull(vm.uiState.value.suggestion)
+    }
+
+    @Test
+    fun `subsequent loadAppLocationIfPermitted keeps existing compass visible while refreshing`() = runBlocking {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var callCount = 0
+        val appSource = object : QiblaAppLocationSource {
+            override suspend fun getLastKnownFixIfPermitted(): QiblaAppLocationFix {
+                callCount++
+                if (callCount >= 2) gate.await()
+                return QiblaAppLocationFix(
+                    fix = LocationFix(cairo, accuracyMeters = 12f),
+                    label = "Cairo",
+                    hasFineLocationPermission = true,
+                )
+            }
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = QiblaViewModel(
+            sensorSource = FakeSensorSource(),
+            locationRepository = FakeLocationRepository(),
+            searchRepository = object : QiblaLocationSearchRepository {
+                override suspend fun search(query: String): List<QiblaSearchResult> = emptyList()
+            },
+            overrideScope = scope,
+            appLocationSource = appSource,
+        )
+
+        withTimeout(1_000L) {
+            vm.uiState.first { !it.isCompassLocationRefreshing && it.hasCompassLocation }
+        }
+        assertFalse(vm.uiState.value.isCompassLocationRefreshing)
+
+        val refreshJob = launch { vm.loadAppLocationIfPermitted() }
+        kotlinx.coroutines.yield()
+        assertFalse(
+            "Returning to Qibla must not blank a valid compass back to Getting ready",
+            vm.uiState.value.isCompassLocationRefreshing,
+        )
+        assertTrue(vm.uiState.value.hasCompassLocation)
+
+        gate.complete(Unit)
+        refreshJob.join()
+    }
+
+    @Test
+    fun `openHelp honors initialStepIndex and closeHelp resets it to zero`() {
+        val vm = createVm()
+        vm.openHelp(COMPASS_CALIBRATION_STEP_INDEX)
+        assertTrue(vm.uiState.value.isHelpSheetOpen)
+        assertEquals(COMPASS_CALIBRATION_STEP_INDEX, vm.uiState.value.helpInitialStepIndex)
+
+        vm.closeHelp()
+        assertFalse(vm.uiState.value.isHelpSheetOpen)
+        assertEquals(0, vm.uiState.value.helpInitialStepIndex)
+
+        vm.openHelp(-3)
+        assertEquals(0, vm.uiState.value.helpInitialStepIndex)
     }
 
     private suspend fun yieldOnce() = kotlinx.coroutines.yield()

@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
-import android.content.pm.ApplicationInfo
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
@@ -38,9 +37,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -64,11 +65,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -76,6 +75,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -140,6 +141,7 @@ fun QiblaRoute(
     isActiveTab: Boolean = true,
     onBack: (() -> Unit)? = null,
     onChangeLocationClick: () -> Unit = {},
+    onSwipeLockChanged: (Boolean) -> Unit = {},
     viewModel: QiblaViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -147,24 +149,39 @@ fun QiblaRoute(
     val lifecycleOwner = LocalLifecycleOwner.current
     val uiState by viewModel.uiState.collectAsState()
     var alignmentPulseKey by remember { mutableIntStateOf(0) }
-    val isDebugBuild = remember(context) {
-        (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    val currentOnSwipeLockChanged by rememberUpdatedState(onSwipeLockChanged)
+
+    // Lock parent pager swiping only while an interactive map drag is active on screen.
+    val locksTabSwipe = uiState.isPanPinOpen ||
+        uiState.mode == QiblaMode.PAN_PIN ||
+        (uiState.hasSelectedLocation && uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 1)
+    DisposableEffect(locksTabSwipe, isActiveTab) {
+        currentOnSwipeLockChanged(isActiveTab && locksTabSwipe)
+        onDispose { currentOnSwipeLockChanged(false) }
     }
 
-    // Lock screen to portrait only while Qibla is the active screen, restoring prior orientation
-    // when switching tabs or leaving (never during configuration changes).
+    // Lock screen to portrait only while Qibla is active, preserving the pre-lock orientation
+    // across Activity recreation so leaving Qibla never traps the whole app in portrait.
+    var savedOrientation by rememberSaveable { mutableIntStateOf(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) }
+    var ownsOrientationLock by rememberSaveable { mutableStateOf(false) }
     DisposableEffect(context, isActiveTab) {
         if (!isActiveTab) {
             return@DisposableEffect onDispose {}
         }
         val activity = context.findActivity()
-        val previousOrientation = activity?.requestedOrientation
         if (activity != null) {
-            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            if (!ownsOrientationLock) {
+                savedOrientation = activity.requestedOrientation
+                ownsOrientationLock = true
+            }
+            if (activity.requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) {
+                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
         }
         onDispose {
-            if (activity != null && previousOrientation != null && !activity.isChangingConfigurations) {
-                activity.requestedOrientation = previousOrientation
+            if (activity != null && ownsOrientationLock && !activity.isChangingConfigurations) {
+                activity.requestedOrientation = savedOrientation
+                ownsOrientationLock = false
             }
         }
     }
@@ -217,7 +234,6 @@ fun QiblaRoute(
         uiState = uiState,
         alignmentPulseKey = alignmentPulseKey,
         isActiveTab = isActiveTab,
-        isDebugBuild = isDebugBuild,
         onBack = onBack,
         onChangeLocationClick = {
             viewModel.openPanPin()
@@ -231,8 +247,8 @@ fun QiblaRoute(
         onCloseMethodPicker = viewModel::closeMethodPicker,
         onSelectMethod = viewModel::selectMethod,
         onDismissSuggestion = viewModel::dismissSuggestion,
-        onDebugBypassConeChange = viewModel::setDebugBypassCone,
-        onOpenHelp = viewModel::openHelp,
+        onOpenHelp = { viewModel.openHelp(0) },
+        onOpenCalibrationHelp = { viewModel.openHelp(COMPASS_CALIBRATION_STEP_INDEX) },
         onCloseHelp = viewModel::closeHelp,
         onSearchQueryChanged = viewModel::onSearchQueryChanged,
         onSubmitSearch = viewModel::submitSearch,
@@ -255,7 +271,6 @@ fun QiblaScreen(
     uiState: QiblaUiState,
     alignmentPulseKey: Int = 0,
     isActiveTab: Boolean = true,
-    isDebugBuild: Boolean = false,
     onBack: (() -> Unit)? = null,
     onChangeLocationClick: () -> Unit = {},
     onReturnToManualStep1: () -> Unit = {},
@@ -266,8 +281,8 @@ fun QiblaScreen(
     onCloseMethodPicker: () -> Unit = {},
     onSelectMethod: (QiblaMode) -> Unit = {},
     onDismissSuggestion: () -> Unit = {},
-    onDebugBypassConeChange: (Boolean) -> Unit = {},
     onOpenHelp: () -> Unit = {},
+    onOpenCalibrationHelp: () -> Unit = onOpenHelp,
     onCloseHelp: () -> Unit = {},
     onSearchQueryChanged: (String) -> Unit = {},
     onSubmitSearch: () -> Unit = {},
@@ -468,25 +483,33 @@ fun QiblaScreen(
 
                                             Spacer(Modifier.height(sectionGap))
 
-                                            // Single calm prompt + True North metadata line
+                                            // Single calm prompt + Kaaba angle line (GPS note is merged into Change location button)
                                             QiblaPromptCard(uiState = uiState)
 
-                                            // Quiet weak-GPS / approximate-location chip (never yanks into PAN_PIN)
-                                            if (uiState.showWeakGpsChip || uiState.showApproximateLocationChip) {
-                                                Spacer(Modifier.height(8.dp))
-                                                QuietGpsChip(
-                                                    uiState = uiState,
-                                                    onClick = onChangeLocationClick,
-                                                )
-                                            }
-
-                                            // Calm amber note when offline and sun is directly overhead (> 80°)
+                                            // Offline interference still offers a 1-tap jump to figure-8 calibration
                                             if (uiState.mode == QiblaMode.HONEST_COMPASS &&
                                                 !uiState.hasMapTilesOrInternet &&
-                                                uiState.isSunTooHigh
+                                                (uiState.basicCompassHealth == MagneticHealth.CAUTION ||
+                                                    uiState.basicCompassHealth == MagneticHealth.JAMMED)
                                             ) {
                                                 Spacer(Modifier.height(8.dp))
-                                                CalmSunOverheadNote()
+                                                OutlinedButton(
+                                                    onClick = onOpenCalibrationHelp,
+                                                    modifier = Modifier.heightIn(min = 44.dp),
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    border = BorderStroke(
+                                                        1.dp,
+                                                        MaterialTheme.colorScheme.outlineVariant,
+                                                    ),
+                                                ) {
+                                                    Text(
+                                                        text = stringResource(R.string.qibla_calibrate_cta),
+                                                        color = MaterialTheme.colorScheme.onBackground,
+                                                        fontFamily = MainFont,
+                                                        fontSize = 13.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                    )
+                                                }
                                             }
 
                                             // Calm, dismissible Model A 1-tap suggestion card
@@ -506,6 +529,10 @@ fun QiblaScreen(
                                                             } else {
                                                                 uiState.magneticHealth
                                                             },
+                                                            showCalibrateAction = uiState.mode == QiblaMode.HONEST_COMPASS &&
+                                                                activeSuggestion == QiblaSuggestion.SWITCH_TO_MANUAL_MAP,
+                                                            stackActions = stackButtons,
+                                                            onCalibrate = onOpenCalibrationHelp,
                                                             onSelectMethod = onSelectMethod,
                                                             onDismiss = onDismissSuggestion,
                                                         )
@@ -577,15 +604,6 @@ fun QiblaScreen(
                                     .padding(top = 12.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                // Debug-only collapsible card (strictly invisible in release builds)
-                                if (isDebugBuild) {
-                                    QiblaDebugCard(
-                                        uiState = uiState,
-                                        onBypassConeChange = onDebugBypassConeChange,
-                                    )
-                                    Spacer(Modifier.height(8.dp))
-                                }
-
                                 // Mandatory visible OpenFreeMap attribution footer when map tiles are shown
                                 val showsMapTiles = uiState.isPanPinOpen ||
                                     uiState.mode == QiblaMode.PAN_PIN ||
@@ -634,6 +652,7 @@ fun QiblaScreen(
     if (uiState.isHelpSheetOpen) {
         QiblaTutorialSheet(
             mode = uiState.mode,
+            initialStepIndex = uiState.helpInitialStepIndex,
             onDismiss = onCloseHelp,
         )
     }
@@ -978,9 +997,9 @@ internal fun resolveTurnCue(uiState: QiblaUiState): TurnCueKind {
         isLiveMagMode && !uiState.hasMagnetometer -> TurnCueKind.COMPASS_UNAVAILABLE
         isBasic && uiState.isTooTilted && uiState.hasCurrentCompassHeading -> TurnCueKind.TILTED
         isBasic && health == MagneticHealth.UNAVAILABLE -> TurnCueKind.COMPASS_WAITING
-        isLiveMagMode && (isBasic || !uiState.debugBypassCone) && health == MagneticHealth.JAMMED ->
+        isLiveMagMode && health == MagneticHealth.JAMMED ->
             TurnCueKind.COMPASS_JAMMED
-        isLiveMagMode && (isBasic || !uiState.debugBypassCone) && health == MagneticHealth.CAUTION ->
+        isLiveMagMode && health == MagneticHealth.CAUTION ->
             TurnCueKind.COMPASS_CAUTION
         uiState.isTooTilted &&
             (
@@ -1160,9 +1179,9 @@ private fun QiblaLensStage(
     }
     val targetBorderColor = when {
         isEffectiveAligned -> palette.goodGlow
-        isLiveMagMode && !uiState.debugBypassCone && uiState.hasMagnetometer &&
+        isLiveMagMode && uiState.hasMagnetometer &&
             compassHealth == MagneticHealth.JAMMED -> palette.terra.copy(alpha = 0.55f)
-        isLiveMagMode && !uiState.debugBypassCone && uiState.hasMagnetometer &&
+        isLiveMagMode && uiState.hasMagnetometer &&
             compassHealth == MagneticHealth.CAUTION -> palette.caution.copy(alpha = 0.55f)
         else -> MaterialTheme.colorScheme.outlineVariant
     }
@@ -1193,12 +1212,19 @@ private fun QiblaLensStage(
                 .height(stageSize),
             contentAlignment = Alignment.Center,
         ) {
-            // Subtle rotating True North cardinal ring outside bezel
-            if (uiState.mode != QiblaMode.HONEST_COMPASS || uiState.canShowBasicCompassDirection) {
-                TrueNorthCardinalRing(
-                    activeHeadingDeg = uiState.activeHeadingDeg.toFloat(),
-                    lensSize = lensSize,
-                )
+            // Subtle rotating True North cardinal ring outside bezel (smoothly fades instead of popping when tilted)
+            val ringAlpha by animateFloatAsState(
+                targetValue = if (uiState.mode != QiblaMode.HONEST_COMPASS || uiState.canShowBasicCompassDirection) 1f else 0f,
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                label = "cardinalRingAlpha",
+            )
+            if (ringAlpha > 0.01f) {
+                Box(modifier = Modifier.graphicsLayer { alpha = ringAlpha }) {
+                    TrueNorthCardinalRing(
+                        activeHeadingDeg = uiState.activeHeadingDeg.toFloat(),
+                        lensSize = lensSize,
+                    )
+                }
             }
 
             // Calm expanding pulse ring on alignment transition (only when genuinely aligned)
@@ -1337,7 +1363,7 @@ private fun QiblaLensStage(
                     }
                 }
 
-                // Gentle "Hold phone flat" TiltGuard overlay for live-sensor modes
+                // Gentle "Hold phone flat" TiltGuard overlay (fades smoothly so content never pops)
                 val showTiltOverlay = uiState.isTooTilted &&
                     (
                         uiState.mode == QiblaMode.AUTO_ROTATE_MAP ||
@@ -1349,7 +1375,11 @@ private fun QiblaLensStage(
                                 ) ||
                             uiState.isManualGuideActive
                         )
-                if (showTiltOverlay) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showTiltOverlay,
+                    enter = fadeIn(tween(240, easing = FastOutSlowInEasing)),
+                    exit = fadeOut(tween(200, easing = FastOutSlowInEasing)),
+                ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -1387,57 +1417,12 @@ private fun QiblaLensStage(
 // ------------------------------------------------------------------------------- prompt & buttons
 
 @Composable
-private fun CalmSunOverheadNote() {
-    CalmAmberBanner(text = stringResource(R.string.qibla_shadow_too_high_note))
-}
-
-@Composable
-private fun QuietGpsChip(
-    uiState: QiblaUiState,
-    onClick: () -> Unit,
-) {
-    val text = if (uiState.showWeakGpsChip) {
-        val meters = uiState.locationState.gpsFix?.accuracyMeters?.roundToInt() ?: 0
-        stringResource(R.string.qibla_gps_chip_weak, meters)
-    } else {
-        stringResource(R.string.qibla_gps_chip_approx)
-    }
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier
-            .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_my_location),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(13.dp),
-            )
-            Text(
-                text = text,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontFamily = MainFont,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
 private fun QiblaSuggestionCard(
     suggestion: QiblaSuggestion,
     magneticHealth: MagneticHealth,
+    showCalibrateAction: Boolean,
+    stackActions: Boolean,
+    onCalibrate: () -> Unit,
     onSelectMethod: (QiblaMode) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -1462,9 +1447,10 @@ private fun QiblaSuggestionCard(
     }
     val ctaConfig: Pair<Int, QiblaMode>? = when (suggestion) {
         QiblaSuggestion.SWITCH_TO_MANUAL_MAP -> R.string.qibla_suggest_align_map_cta to QiblaMode.MANUAL_MAP
-        QiblaSuggestion.OFFLINE_USE_SHADOW -> R.string.qibla_suggest_use_shadow_cta to QiblaMode.SHADOW_MATCH
         QiblaSuggestion.OFFLINE_USE_COMPASS -> R.string.qibla_suggest_use_compass_cta to QiblaMode.HONEST_COMPASS
-        QiblaSuggestion.OFFLINE_LIMITED_MAP -> null
+        QiblaSuggestion.OFFLINE_USE_SHADOW,
+        QiblaSuggestion.OFFLINE_LIMITED_MAP,
+        -> null
     }
 
     Surface(
@@ -1505,142 +1491,83 @@ private fun QiblaSuggestionCard(
             }
             if (ctaConfig != null) {
                 Spacer(Modifier.height(4.dp))
-                Button(
-                    onClick = { onSelectMethod(ctaConfig.second) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(end = 8.dp)
-                        .heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                ) {
-                    Text(
-                        text = stringResource(ctaConfig.first),
-                        fontFamily = MainFont,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CalmAmberBanner(text: String) {
-    val palette = rememberQiblaPalette()
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp),
-        shape = RoundedCornerShape(14.dp),
-        color = palette.cautionSoft,
-        border = BorderStroke(1.dp, palette.caution.copy(alpha = 0.25f)),
-    ) {
-        Text(
-            text = text,
-            color = palette.caution,
-            fontFamily = MainFont,
-            fontSize = 12.5.sp,
-            textAlign = TextAlign.Center,
-            lineHeight = 18.sp,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-        )
-    }
-}
-
-@Composable
-private fun QiblaDebugCard(
-    uiState: QiblaUiState,
-    onBypassConeChange: (Boolean) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val telemetry = uiState.debugTelemetry
-    val fieldStr = if (telemetry.measuredMicroTesla != null && telemetry.expectedMicroTesla != null) {
-        "%.1f / %.1f µT".format(telemetry.measuredMicroTesla, telemetry.expectedMicroTesla)
-    } else {
-        telemetry.measuredMicroTesla?.let { "%.1f µT".format(it) } ?: "—"
-    }
-    val dipStr = telemetry.inclinationErrorDeg?.let { "%.1f°".format(it) } ?: "—"
-    val gpsStr = telemetry.gpsAccuracyMeters?.let { "±%.0fm".format(it) } ?: "—"
-    val permStr = if (telemetry.hasFineLocation) "FINE" else "APPROX"
-    val reasonsStr = if (telemetry.healthReasons.isEmpty()) "none" else telemetry.healthReasons.joinToString(", ")
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(role = Role.Button) { expanded = !expanded }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = if (expanded) "Debug · Hide telemetry" else "Debug · Telemetry",
-                    fontFamily = MainFont,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = "${telemetry.magneticHealth.name} · ${if (uiState.debugBypassCone) "CONE BYPASS" else uiState.mode.name}",
-                    fontFamily = MainFont,
-                    fontSize = 10.5.sp,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            AnimatedVisibility(visible = expanded) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                val renderPrimaryCta: @Composable (Modifier) -> Unit = { modifier ->
+                    Button(
+                        onClick = { onSelectMethod(ctaConfig.second) },
+                        modifier = modifier.heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     ) {
                         Text(
-                            text = "Bypass cone (test green)",
+                            text = stringResource(ctaConfig.first),
                             fontFamily = MainFont,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Switch(
-                            checked = uiState.debugBypassCone,
-                            onCheckedChange = onBypassConeChange,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                }
+                val renderCalibrateCta: @Composable (Modifier) -> Unit = { modifier ->
+                    OutlinedButton(
+                        onClick = onCalibrate,
+                        modifier = modifier.heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
                         Text(
-                            text = buildString {
-                                appendLine("Provider: ${telemetry.provider.name}")
-                                appendLine("Field |B|: $fieldStr · Dip Δ: $dipStr")
-                                appendLine("Health: ${telemetry.magneticHealth.name} (reasons: $reasonsStr)")
-                                append("GPS: $gpsStr ($permStr) · Gyro: ${if (telemetry.hasRealGyroscope) "YES" else "NO"}")
-                            },
+                            text = stringResource(R.string.qibla_calibrate_cta),
+                            color = accentColor,
                             fontFamily = MainFont,
-                            fontSize = 11.sp,
-                            lineHeight = 15.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
+                }
+                if (showCalibrateAction) {
+                    if (stackActions) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(end = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            renderPrimaryCta(Modifier.fillMaxWidth())
+                            renderCalibrateCta(Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(end = 8.dp)
+                                .height(IntrinsicSize.Max),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            renderCalibrateCta(
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                            )
+                            renderPrimaryCta(
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                            )
+                        }
+                    }
+                } else {
+                    renderPrimaryCta(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(end = 8.dp),
+                    )
                 }
             }
         }
@@ -1655,6 +1582,11 @@ private fun QiblaPromptCard(uiState: QiblaUiState) {
     val isBasic = uiState.mode == QiblaMode.HONEST_COMPASS
     val cue = resolveTurnCue(uiState)
 
+    val hasSuggestionBanner = uiState.suggestion == QiblaSuggestion.SWITCH_TO_MANUAL_MAP &&
+        isBasic &&
+        (uiState.basicCompassHealth == MagneticHealth.CAUTION ||
+            uiState.basicCompassHealth == MagneticHealth.JAMMED)
+
     val title = when {
         cue == TurnCueKind.AT_KAABA -> stringResource(R.string.qibla_meta_at_kaaba)
         cue == TurnCueKind.ANTIPODAL -> stringResource(R.string.qibla_meta_antipodal)
@@ -1668,10 +1600,20 @@ private fun QiblaPromptCard(uiState: QiblaUiState) {
             stringResource(R.string.qibla_compass_checking_guidance)
         isBasic && cue == TurnCueKind.COMPASS_UNAVAILABLE ->
             stringResource(R.string.qibla_compass_unavailable_notice)
+        hasSuggestionBanner ->
+            if (city != null && bearingDegInt != null) {
+                stringResource(R.string.qibla_meta_city_bearing, city, bearingDegInt)
+            } else if (bearingDegInt != null) {
+                stringResource(R.string.qibla_meta_bearing_only, bearingDegInt)
+            } else {
+                stringResource(R.string.qibla_compass_caution_guidance)
+            }
         isBasic && cue == TurnCueKind.TILTED -> stringResource(R.string.qibla_hold_flat)
         isBasic && cue == TurnCueKind.COMPASS_CAUTION && uiState.compassLocationErrorDeg > QiblaViewModel.ALIGN_ENTER_TOLERANCE_DEG ->
             stringResource(R.string.qibla_compass_location_accuracy)
-        isBasic && (cue == TurnCueKind.COMPASS_CAUTION || cue == TurnCueKind.COMPASS_JAMMED) ->
+        isBasic && cue == TurnCueKind.COMPASS_CAUTION ->
+            stringResource(R.string.qibla_compass_caution_guidance)
+        isBasic && cue == TurnCueKind.COMPASS_JAMMED ->
             stringResource(R.string.qibla_compass_interference_guidance)
         uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 1 ->
             stringResource(R.string.qibla_manual_step_1_title)
@@ -1685,6 +1627,17 @@ private fun QiblaPromptCard(uiState: QiblaUiState) {
     }
 
     val meta = when {
+        cue == TurnCueKind.COMPASS_LOCATION_NEEDED ||
+            cue == TurnCueKind.COMPASS_WAITING ||
+            cue == TurnCueKind.COMPASS_UNAVAILABLE -> ""
+        hasSuggestionBanner -> ""
+        isBasic && cue == TurnCueKind.TILTED -> when {
+            city != null && bearingDegInt != null ->
+                stringResource(R.string.qibla_meta_city_bearing, city, bearingDegInt)
+            bearingDegInt != null ->
+                stringResource(R.string.qibla_meta_bearing_only, bearingDegInt)
+            else -> ""
+        }
         uiState.mode == QiblaMode.HONEST_COMPASS &&
             uiState.hasMagnetometer &&
             uiState.basicCompassHealth == MagneticHealth.CLEAN -> {
@@ -1696,25 +1649,24 @@ private fun QiblaPromptCard(uiState: QiblaUiState) {
         }
         uiState.mode == QiblaMode.HONEST_COMPASS &&
             uiState.hasMagnetometer &&
-            uiState.basicCompassHealth == MagneticHealth.CAUTION -> {
-            if (city != null && bearingDegInt != null) {
-                stringResource(R.string.qibla_compass_caution_meta_city, city, bearingDegInt)
-            } else {
-                stringResource(R.string.qibla_compass_caution_meta)
+            (uiState.basicCompassHealth == MagneticHealth.CAUTION ||
+                uiState.basicCompassHealth == MagneticHealth.JAMMED) -> {
+            when {
+                city != null && bearingDegInt != null ->
+                    stringResource(R.string.qibla_meta_city_bearing, city, bearingDegInt)
+                bearingDegInt != null ->
+                    stringResource(R.string.qibla_meta_bearing_only, bearingDegInt)
+                else -> ""
             }
         }
-        uiState.mode == QiblaMode.HONEST_COMPASS &&
-            uiState.hasMagnetometer &&
-            uiState.basicCompassHealth == MagneticHealth.JAMMED -> {
-            if (city != null && bearingDegInt != null) {
-                stringResource(R.string.qibla_compass_jammed_meta_city, city, bearingDegInt)
-            } else {
-                stringResource(R.string.qibla_compass_jammed_meta)
+        uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 1 -> {
+            when {
+                city != null && bearingDegInt != null ->
+                    stringResource(R.string.qibla_manual_step_1_meta_city, city, bearingDegInt)
+                bearingDegInt != null ->
+                    stringResource(R.string.qibla_manual_step_1_meta, bearingDegInt)
+                else -> ""
             }
-        }
-        uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 1 && bearingDegInt != null -> {
-            if (city != null) stringResource(R.string.qibla_manual_step_1_meta_city, city, bearingDegInt)
-            else stringResource(R.string.qibla_manual_step_1_meta, bearingDegInt)
         }
         uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 2 && uiState.isManualGuideActive -> {
             if (city != null) stringResource(R.string.qibla_manual_step_2_guide_meta_city, city)
@@ -1735,11 +1687,14 @@ private fun QiblaPromptCard(uiState: QiblaUiState) {
         else -> city.orEmpty()
     }
 
+    // Reserve steady 2-line height during live compass modes so tilting never jumps the layout
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (isBasic) Modifier.heightIn(min = 44.dp) else Modifier)
             .padding(horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
         Text(
             text = title,
@@ -1749,6 +1704,7 @@ private fun QiblaPromptCard(uiState: QiblaUiState) {
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
             lineHeight = 21.sp,
+            minLines = if (isBasic && !hasSuggestionBanner) 2 else 1,
         )
         if (meta.isNotBlank()) {
             Spacer(Modifier.height(3.dp))
@@ -1775,12 +1731,23 @@ private fun QiblaActionButtons(
     onToggleManualGyroGuide: () -> Unit,
 ) {
     val isManualStep2 = uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 2
+    val needsLocation = resolveTurnCue(uiState) == TurnCueKind.COMPASS_LOCATION_NEEDED
     val secondaryLabel = stringResource(
-        if (isManualStep2) R.string.qibla_adjust_map else R.string.qibla_change_location,
+        when {
+            isManualStep2 -> R.string.qibla_adjust_map
+            needsLocation -> R.string.qibla_other_ways
+            else -> R.string.qibla_change_location
+        },
     )
-    val secondaryAction = if (isManualStep2) onReturnToManualStep1 else onChangeLocationClick
+    val secondaryAction = when {
+        isManualStep2 -> onReturnToManualStep1
+        needsLocation -> onOpenMethodPicker
+        else -> onChangeLocationClick
+    }
 
+    val isOtherWaysPrimarySlot = !needsLocation && uiState.mode != QiblaMode.MANUAL_MAP
     val primaryConfig: Pair<String, () -> Unit>? = when {
+        needsLocation -> stringResource(R.string.qibla_set_location) to onChangeLocationClick
         uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 1 ->
             stringResource(R.string.qibla_done_aligning) to onConfirmManualStep1
         isManualStep2 && uiState.hasRealGyroscope -> {
@@ -1794,56 +1761,115 @@ private fun QiblaActionButtons(
         else -> stringResource(R.string.qibla_other_ways) to onOpenMethodPicker
     }
 
+    val palette = rememberQiblaPalette()
+    val hasGpsNote = !isManualStep2 && !needsLocation &&
+        (uiState.showWeakGpsChip || uiState.showApproximateLocationChip)
+    val gpsNoteText = when {
+        uiState.showWeakGpsChip -> {
+            val meters = uiState.locationState.gpsFix?.accuracyMeters?.roundToInt() ?: 0
+            stringResource(R.string.qibla_gps_btn_note_weak, meters)
+        }
+        uiState.showApproximateLocationChip ->
+            stringResource(R.string.qibla_gps_btn_note_approx)
+        else -> null
+    }
+
     val renderSecondary: @Composable (Modifier) -> Unit = { modifier ->
         OutlinedButton(
             onClick = secondaryAction,
-            modifier = modifier.heightIn(min = 48.dp),
+            modifier = modifier.heightIn(min = if (hasGpsNote) 56.dp else 48.dp),
             shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (hasGpsNote) palette.caution.copy(alpha = 0.55f)
+                else MaterialTheme.colorScheme.outlineVariant,
+            ),
+            contentPadding = PaddingValues(
+                horizontal = 12.dp,
+                vertical = if (hasGpsNote) 7.dp else 10.dp,
+            ),
         ) {
-            if (!isManualStep2) {
+            if (!isManualStep2 && !needsLocation) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_location_pin),
+                    painter = painterResource(
+                        if (hasGpsNote) R.drawable.ic_my_location else R.drawable.ic_location_pin,
+                    ),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onBackground,
+                    tint = if (hasGpsNote) palette.caution else MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.size(16.dp),
                 )
                 Spacer(Modifier.width(6.dp))
             }
-            Text(
-                text = secondaryLabel,
-                color = MaterialTheme.colorScheme.onBackground,
-                fontFamily = MainFont,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = secondaryLabel,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    fontFamily = MainFont,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (hasGpsNote && gpsNoteText != null) {
+                    Text(
+                        text = gpsNoteText,
+                        color = palette.caution,
+                        fontFamily = MainFont,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        style = tightTextStyle,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 
     val renderPrimary: @Composable (Pair<String, () -> Unit>, Modifier) -> Unit = { config, modifier ->
-        Button(
-            onClick = config.second,
-            modifier = modifier.heightIn(min = 48.dp),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-        ) {
-            Text(
-                text = config.first,
-                fontFamily = MainFont,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+        if (isOtherWaysPrimarySlot) {
+            // Keep "Other ways" visually calm/neutral so it never competes with primary actions like "Use Map"
+            OutlinedButton(
+                onClick = config.second,
+                modifier = modifier.heightIn(min = if (hasGpsNote) 56.dp else 48.dp),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                Text(
+                    text = config.first,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    fontFamily = MainFont,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        } else {
+            Button(
+                onClick = config.second,
+                modifier = modifier.heightIn(min = if (hasGpsNote) 56.dp else 48.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                Text(
+                    text = config.first,
+                    fontFamily = MainFont,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 
@@ -1857,12 +1883,23 @@ private fun QiblaActionButtons(
         }
     } else {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            renderSecondary(Modifier.weight(1f))
+            renderSecondary(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            )
             if (primaryConfig != null) {
-                renderPrimary(primaryConfig, Modifier.weight(1f))
+                renderPrimary(
+                    primaryConfig,
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
             }
         }
     }
@@ -1966,7 +2003,14 @@ private fun performSubtleAlignmentTick(
                 context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
             }
             if (vibrator?.hasVibrator() == true) {
-                vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
+                val effect = if (vibrator.hasAmplitudeControl()) {
+                    // Modern linear actuators render EFFECT_CLICK cleanly and distinctly.
+                    VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
+                } else {
+                    // Budget ERM motors (e.g., Galaxy A13) drop 12 ms EFFECT_TICK pulses below perception.
+                    VibrationEffect.createOneShot(45L, VibrationEffect.DEFAULT_AMPLITUDE)
+                }
+                vibrator.vibrate(effect)
                 return
             }
         } catch (_: Throwable) {

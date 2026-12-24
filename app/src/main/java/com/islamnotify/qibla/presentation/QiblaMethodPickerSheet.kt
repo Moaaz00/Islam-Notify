@@ -149,7 +149,11 @@ private fun MethodPickerCard(
         QiblaMethodBadge.RECOMMENDED_NOW -> Triple(R.string.qibla_badge_recommended, palette.goodSoft, palette.good)
         QiblaMethodBadge.WORKS_NEAR_METAL -> Triple(R.string.qibla_badge_works_near_metal, palette.goodSoft, palette.good)
         QiblaMethodBadge.WORKS_OFFLINE -> Triple(R.string.qibla_badge_works_offline, palette.goodSoft, palette.good)
-        QiblaMethodBadge.METAL_NEARBY -> Triple(R.string.qibla_badge_metal_nearby, palette.cautionSoft, palette.caution)
+        QiblaMethodBadge.METAL_NEARBY -> if (option.isCritical) {
+            Triple(R.string.qibla_badge_metal_nearby, palette.terraSoft, palette.terra)
+        } else {
+            Triple(R.string.qibla_badge_metal_nearby, palette.cautionSoft, palette.caution)
+        }
         QiblaMethodBadge.SUN_TOO_HIGH -> Triple(R.string.qibla_badge_sun_too_high, palette.cautionSoft, palette.caution)
         QiblaMethodBadge.NO_COMPASS_SENSOR -> Triple(
             R.string.qibla_badge_no_sensor,

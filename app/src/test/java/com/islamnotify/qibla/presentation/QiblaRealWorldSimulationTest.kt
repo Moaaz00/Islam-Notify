@@ -202,8 +202,6 @@ class QiblaRealWorldSimulationTest {
             assertTrue("activeHeadingDeg must be finite: ${s.activeHeadingDeg}", s.activeHeadingDeg.isFinite())
             s.relativeArrowDeg?.let { assertTrue("relativeArrowDeg must be finite: $it", it.isFinite()) }
             assertTrue("coneHalfAngleDeg must be finite: ${s.confidenceConeHalfAngleDeg}", s.confidenceConeHalfAngleDeg.isFinite())
-            s.debugTelemetry.measuredMicroTesla?.let { assertTrue("measuredMicroTesla must be finite: $it", it.isFinite()) }
-            s.debugTelemetry.inclinationErrorDeg?.let { assertTrue("inclinationErrorDeg must be finite: $it", it.isFinite()) }
         }
 
         fun clearTransitionHistory() {
@@ -230,12 +228,14 @@ class QiblaRealWorldSimulationTest {
                     magnitudeUt = 39.1 + jitterMag,
                     inclinationDeg = -1.2 + jitterDip,
                 )
-                assertEquals(QiblaMode.AUTO_ROTATE_MAP, sim.vm.uiState.value.mode)
+                assertEquals(QiblaMode.HONEST_COMPASS, sim.vm.uiState.value.mode)
                 assertTrue(
                     "Bedroom must never panic to JAMMED (sample $i)",
                     sim.vm.uiState.value.magneticHealth != MagneticHealth.JAMMED,
                 )
-                val expectedSuggestion = if (sim.vm.uiState.value.magneticHealth == MagneticHealth.CAUTION) {
+                val expectedSuggestion = if (sim.vm.uiState.value.basicCompassHealth == MagneticHealth.CAUTION ||
+                    sim.vm.uiState.value.basicCompassHealth == MagneticHealth.JAMMED
+                ) {
                     QiblaSuggestion.SWITCH_TO_MANUAL_MAP
                 } else {
                     null
@@ -246,10 +246,8 @@ class QiblaRealWorldSimulationTest {
             val state = sim.vm.uiState.value
             assertEquals(MagneticHealth.CAUTION, state.magneticHealth)
             assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, state.suggestion)
-            assertTrue(state.showLiveConfidenceCone)
+            assertTrue(state.confidenceConeHalfAngleDeg > QiblaFallbackMath.CLEAN_CONE_HALF_ANGLE_DEG)
             assertFalse(state.isAligned)
-            assertEquals(39.1, state.debugTelemetry.measuredMicroTesla!!, 0.5)
-            assertEquals(46.6, state.debugTelemetry.inclinationErrorDeg!!, 1.0)
             // Only the cold-start adoption CLEAN -> CAUTION occurred; zero flicker afterwards.
             assertEquals(1, sim.healthTransitions.size)
             assertEquals(0, sim.haptics.size)
@@ -267,7 +265,7 @@ class QiblaRealWorldSimulationTest {
                 sim.step(magnitudeUt = 39.1, inclinationDeg = -1.2)
             }
             assertEquals(MagneticHealth.CAUTION, sim.vm.uiState.value.magneticHealth)
-            assertTrue(sim.vm.uiState.value.showLiveConfidenceCone)
+            assertTrue(sim.vm.uiState.value.confidenceConeHalfAngleDeg > QiblaFallbackMath.CLEAN_CONE_HALF_ANGLE_DEG)
             assertFalse(sim.vm.uiState.value.isAligned)
             sim.clearTransitionHistory()
 
@@ -292,8 +290,8 @@ class QiblaRealWorldSimulationTest {
 
             val state = sim.vm.uiState.value
             assertEquals(MagneticHealth.CLEAN, state.magneticHealth)
-            assertEquals(QiblaMode.AUTO_ROTATE_MAP, state.mode)
-            assertFalse(state.showLiveConfidenceCone)
+            assertEquals(QiblaMode.HONEST_COMPASS, state.mode)
+            assertEquals(QiblaFallbackMath.CLEAN_CONE_HALF_ANGLE_DEG, state.confidenceConeHalfAngleDeg, 0.1f)
             assertNull(state.suggestion)
             assertTrue("Green alignment glow should activate on balcony", state.isAligned)
             assertEquals("Single haptic tick on recovery", 1, sim.haptics.size)
@@ -340,9 +338,9 @@ class QiblaRealWorldSimulationTest {
             val state = sim.vm.uiState.value
             assertEquals(MagneticHealth.JAMMED, state.magneticHealth)
             assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, state.suggestion)
-            assertTrue(state.showLiveConfidenceCone)
+            assertTrue(state.confidenceConeHalfAngleDeg > QiblaFallbackMath.CLEAN_CONE_HALF_ANGLE_DEG)
             assertFalse(state.isAligned)
-            assertEquals(QiblaMode.AUTO_ROTATE_MAP, state.mode)
+            assertEquals(QiblaMode.HONEST_COMPASS, state.mode)
             assertEquals(
                 "No flickering: transitions must be monotonic toward JAMMED",
                 sim.healthTransitions.map { severity(it.second) }.sorted(),
@@ -384,9 +382,9 @@ class QiblaRealWorldSimulationTest {
             val recovered = sim.vm.uiState.value
             assertEquals(MagneticHealth.CLEAN, recovered.magneticHealth)
             assertNull(recovered.suggestion)
-            assertFalse(recovered.showLiveConfidenceCone)
+            assertEquals(QiblaFallbackMath.CLEAN_CONE_HALF_ANGLE_DEG, recovered.confidenceConeHalfAngleDeg, 0.1f)
             assertTrue(recovered.isAligned)
-            assertEquals(QiblaMode.AUTO_ROTATE_MAP, recovered.mode)
+            assertEquals(QiblaMode.HONEST_COMPASS, recovered.mode)
         } finally {
             sim.cleanup()
         }
@@ -435,7 +433,7 @@ class QiblaRealWorldSimulationTest {
             }
             assertEquals(MagneticHealth.JAMMED, sim.vm.uiState.value.magneticHealth)
             assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, sim.vm.uiState.value.suggestion)
-            assertTrue(sim.vm.uiState.value.showLiveConfidenceCone)
+            assertTrue(sim.vm.uiState.value.confidenceConeHalfAngleDeg > QiblaFallbackMath.CLEAN_CONE_HALF_ANGLE_DEG)
             assertFalse(sim.vm.uiState.value.isAligned)
             sim.clearTransitionHistory()
 
@@ -446,9 +444,9 @@ class QiblaRealWorldSimulationTest {
             val streetState = sim.vm.uiState.value
             assertEquals(MagneticHealth.CLEAN, streetState.magneticHealth)
             assertNull(streetState.suggestion)
-            assertFalse(streetState.showLiveConfidenceCone)
+            assertEquals(QiblaFallbackMath.CLEAN_CONE_HALF_ANGLE_DEG, streetState.confidenceConeHalfAngleDeg, 0.1f)
             assertTrue(streetState.isAligned)
-            assertEquals(QiblaMode.AUTO_ROTATE_MAP, streetState.mode)
+            assertEquals(QiblaMode.HONEST_COMPASS, streetState.mode)
             assertEquals(
                 "Street recovery must be monotonic toward CLEAN without ping-pong",
                 sim.healthTransitions.map { severity(it.second) }.sortedDescending(),
@@ -526,7 +524,7 @@ class QiblaRealWorldSimulationTest {
             }
             assertEquals(MagneticHealth.CAUTION, sim.vm.uiState.value.magneticHealth)
             assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, sim.vm.uiState.value.suggestion)
-            assertTrue(sim.vm.uiState.value.showLiveConfidenceCone)
+            assertTrue(sim.vm.uiState.value.confidenceConeHalfAngleDeg > QiblaFallbackMath.CLEAN_CONE_HALF_ANGLE_DEG)
 
             // 5. Balcony: ~44.3 µT, clean dip 45.4°, light outdoor jitter ±0.5 µT/axis for 5s (125 samples) -> CLEAN GREEN!
             repeat(125) {
@@ -535,9 +533,9 @@ class QiblaRealWorldSimulationTest {
             val finalState = sim.vm.uiState.value
             assertEquals(MagneticHealth.CLEAN, finalState.magneticHealth)
             assertNull(finalState.suggestion)
-            assertFalse(finalState.showLiveConfidenceCone)
+            assertEquals(QiblaFallbackMath.CLEAN_CONE_HALF_ANGLE_DEG, finalState.confidenceConeHalfAngleDeg, 0.1f)
             assertTrue(finalState.isAligned)
-            assertEquals(QiblaMode.AUTO_ROTATE_MAP, finalState.mode)
+            assertEquals(QiblaMode.HONEST_COMPASS, finalState.mode)
         } finally {
             sim.cleanup()
         }
@@ -610,7 +608,7 @@ class QiblaRealWorldSimulationTest {
             val recovered = sim.vm.uiState.value
             assertEquals(MagneticHealth.CLEAN, recovered.magneticHealth)
             assertNull(recovered.suggestion)
-            assertFalse(recovered.showLiveConfidenceCone)
+            assertEquals(QiblaFallbackMath.CLEAN_CONE_HALF_ANGLE_DEG, recovered.confidenceConeHalfAngleDeg, 0.1f)
             assertTrue(recovered.isAligned)
         } finally {
             sim.cleanup()
@@ -646,7 +644,7 @@ class QiblaRealWorldSimulationTest {
             }
             assertEquals(MagneticHealth.JAMMED, sim.vm.uiState.value.magneticHealth)
             assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, sim.vm.uiState.value.suggestion)
-            assertTrue(sim.vm.uiState.value.showLiveConfidenceCone)
+            assertTrue(sim.vm.uiState.value.confidenceConeHalfAngleDeg > QiblaFallbackMath.CLEAN_CONE_HALF_ANGLE_DEG)
             assertFalse(sim.vm.uiState.value.isAligned)
 
             // 4. Remove permanently -> MUST recover to CLEAN GREEN within 4.0s (100 samples)!

@@ -488,10 +488,12 @@ fun AlignmentRippleRing(
                 targetValue = 1f,
                 animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing),
             )
+        } else {
+            progress.snapTo(1f)
         }
     }
 
-    if (progress.value < 0.99f) {
+    if (triggerKey > 0 && progress.value < 0.99f) {
         val scale = 0.98f + progress.value * 0.17f
         val alpha = (1f - progress.value) * 0.72f
         Box(

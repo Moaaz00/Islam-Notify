@@ -75,6 +75,18 @@ class QiblaHealthStateMachineTest {
 
         fun emit(health: MagneticHealth, stepMs: Long = 0L, checkSuggestionSync: Boolean = true) {
             nowMillis += stepMs
+            vm.onHeadingReading(
+                com.islamnotify.qibla.domain.sensor.HeadingReading(
+                    trueNorthHeadingDeg = vm.uiState.value.qiblaBearingDeg ?: 136.0,
+                    conservativeErrorDeg = null,
+                    provider = com.islamnotify.qibla.domain.sensor.HeadingProviderType.ROTATION_VECTOR,
+                    isTrueNorthCorrected = true,
+                    pitchDeg = 0.0,
+                    rollDeg = 0.0,
+                    isTooTilted = false,
+                    timestampNanos = nowMillis * 1_000_000L,
+                ),
+            )
             vm.onMagneticHealthReport(
                 MagneticHealthReport(
                     health = health,
@@ -125,15 +137,18 @@ class QiblaHealthStateMachineTest {
 
         fun assertConeSuggestionInSync() {
             val state = vm.uiState.value
-            if (state.mode == QiblaMode.AUTO_ROTATE_MAP && !state.debugBypassCone) {
-                val showSuggestion = state.magneticHealth == MagneticHealth.CAUTION ||
-                    state.magneticHealth == MagneticHealth.JAMMED
+            if (state.mode == QiblaMode.HONEST_COMPASS) {
+                val showSuggestion = state.hasMapTilesOrInternet &&
+                    (state.basicCompassHealth == MagneticHealth.CAUTION ||
+                        state.basicCompassHealth == MagneticHealth.JAMMED)
                 if (showSuggestion) {
-                    assertTrue("Confidence cone must show when ${state.magneticHealth}", state.showLiveConfidenceCone)
+                    assertTrue(
+                        "Confidence cone must widen when ${state.basicCompassHealth}",
+                        state.confidenceConeHalfAngleDeg > QiblaFallbackMath.CLEAN_CONE_HALF_ANGLE_DEG,
+                    )
                     assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, state.suggestion)
                 } else {
-                    assertNull("Suggestion must clear when ${state.magneticHealth}", state.suggestion)
-                    assertEquals(state.magneticHealth != MagneticHealth.CLEAN, state.showLiveConfidenceCone)
+                    assertNull("Suggestion must clear when ${state.basicCompassHealth}", state.suggestion)
                 }
             }
         }
@@ -299,7 +314,6 @@ class QiblaHealthStateMachineTest {
         h.emit(MagneticHealth.UNAVAILABLE, stepMs = 50L)
         assertEquals(MagneticHealth.CLEAN, h.vm.uiState.value.magneticHealth)
         assertFalse(h.vm.uiState.value.showLiveConfidenceCone)
-        assertEquals(MagneticHealth.UNAVAILABLE, h.vm.uiState.value.debugTelemetry.magneticHealth)
 
         // Remaining 750ms completes the original 1500ms escalation!
         h.emit(MagneticHealth.JAMMED, stepMs = 750L)
@@ -316,7 +330,8 @@ class QiblaHealthStateMachineTest {
         assertEquals(MagneticHealth.CLEAN, h.vm.uiState.value.magneticHealth)
         h.emit(MagneticHealth.JAMMED, stepMs = 40L)
         assertEquals(MagneticHealth.JAMMED, h.vm.uiState.value.magneticHealth)
-        assertTrue(h.vm.uiState.value.showLiveConfidenceCone)
+        assertEquals(MagneticHealth.JAMMED, h.vm.uiState.value.basicCompassHealth)
+        assertTrue(h.vm.uiState.value.confidenceConeHalfAngleDeg > QiblaFallbackMath.CLEAN_CONE_HALF_ANGLE_DEG)
         assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, h.vm.uiState.value.suggestion)
     }
 
@@ -324,25 +339,44 @@ class QiblaHealthStateMachineTest {
     fun `13 confidence cone and SWITCH_TO_MANUAL_MAP suggestion stay 100 percent synchronized`() {
         val h = TestHarness()
         h.seedCleanBaseline()
-        assertFalse(h.vm.uiState.value.showLiveConfidenceCone)
+        // HONEST_COMPASS requires a current heading sample alongside clean magnetic field samples
+        h.vm.onHeadingReading(
+            com.islamnotify.qibla.domain.sensor.HeadingReading(
+                trueNorthHeadingDeg = h.vm.uiState.value.qiblaBearingDeg!!,
+                conservativeErrorDeg = null,
+                provider = com.islamnotify.qibla.domain.sensor.HeadingProviderType.ROTATION_VECTOR,
+                isTrueNorthCorrected = true,
+                pitchDeg = 0.0,
+                rollDeg = 0.0,
+                isTooTilted = false,
+                timestampNanos = 1L,
+            ),
+        )
+        repeat(QiblaViewModel.INITIAL_HEALTH_CONFIRM_SAMPLES) {
+            h.emit(MagneticHealth.CLEAN, stepMs = 40L, checkSuggestionSync = false)
+        }
+        assertEquals(MagneticHealth.CLEAN, h.vm.uiState.value.basicCompassHealth)
         assertNull(h.vm.uiState.value.suggestion)
 
-        // Escalate directly to JAMMED -> cone + suggestion appear together
+        // Escalate directly to JAMMED -> cone widens + suggestion appears together
         h.emitSteady(MagneticHealth.JAMMED, durationMs = QiblaViewModel.HEALTH_ESCALATION_HOLD_MS)
         assertEquals(MagneticHealth.JAMMED, h.vm.uiState.value.magneticHealth)
-        assertTrue(h.vm.uiState.value.showLiveConfidenceCone)
+        assertEquals(MagneticHealth.JAMMED, h.vm.uiState.value.basicCompassHealth)
+        assertTrue(h.vm.uiState.value.confidenceConeHalfAngleDeg >= QiblaFallbackMath.JAMMED_CONE_HALF_ANGLE_DEG)
         assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, h.vm.uiState.value.suggestion)
 
         // Step down to CAUTION -> amber cone and SWITCH_TO_MANUAL_MAP suggestion both remain
         h.emitSteady(MagneticHealth.CAUTION, durationMs = QiblaViewModel.HEALTH_RECOVERY_HOLD_MS)
         assertEquals(MagneticHealth.CAUTION, h.vm.uiState.value.magneticHealth)
-        assertTrue(h.vm.uiState.value.showLiveConfidenceCone)
+        assertEquals(MagneticHealth.CAUTION, h.vm.uiState.value.basicCompassHealth)
+        assertEquals(QiblaFallbackMath.CAUTION_CONE_HALF_ANGLE_DEG, h.vm.uiState.value.confidenceConeHalfAngleDeg, 0.1f)
         assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, h.vm.uiState.value.suggestion)
 
-        // Recover to CLEAN -> cone and suggestion both off
+        // Recover to CLEAN -> cone narrows and suggestion clears
         h.emitSteady(MagneticHealth.CLEAN, durationMs = QiblaViewModel.HEALTH_RECOVERY_HOLD_MS)
         assertEquals(MagneticHealth.CLEAN, h.vm.uiState.value.magneticHealth)
-        assertFalse(h.vm.uiState.value.showLiveConfidenceCone)
+        assertEquals(MagneticHealth.CLEAN, h.vm.uiState.value.basicCompassHealth)
+        assertEquals(QiblaFallbackMath.CLEAN_CONE_HALF_ANGLE_DEG, h.vm.uiState.value.confidenceConeHalfAngleDeg, 0.1f)
         assertNull(h.vm.uiState.value.suggestion)
     }
 
@@ -350,6 +384,18 @@ class QiblaHealthStateMachineTest {
     fun `14 dismissed suggestion in CAUTION re-arms on escalation to JAMMED and on recovery to CLEAN`() {
         val h = TestHarness()
         h.seedHealth(MagneticHealth.CAUTION)
+        h.vm.onHeadingReading(
+            com.islamnotify.qibla.domain.sensor.HeadingReading(
+                trueNorthHeadingDeg = h.vm.uiState.value.qiblaBearingDeg!!,
+                conservativeErrorDeg = null,
+                provider = com.islamnotify.qibla.domain.sensor.HeadingProviderType.ROTATION_VECTOR,
+                isTrueNorthCorrected = true,
+                pitchDeg = 0.0,
+                rollDeg = 0.0,
+                isTooTilted = false,
+                timestampNanos = 1L,
+            ),
+        )
         assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, h.vm.uiState.value.suggestion)
 
         h.vm.dismissSuggestion()

@@ -139,6 +139,8 @@ fun NavigationRoot(
         derivedStateOf { slide?.pages(tabs) ?: tabs }
     }
     val pagerState = rememberPagerState { pagesState.value.size }
+    // Only lock tab swiping while an interactive map drag inside Qibla is active (Pan/Pin or Use Map Step 1).
+    var qiblaLocksTabSwipe by remember { mutableStateOf(false) }
 
     fun jumpToTab(tab: BottomTab) {
         slide = null
@@ -284,12 +286,13 @@ fun NavigationRoot(
 
             // Nested-pager behaviour on Calendar: Calendar's month grid HorizontalPager receives
             // horizontal drags first (changing months), while dragging on Calendar's header or day
-            // panel below switches between tabs. Swiping is disabled on Qibla so horizontal map
-            // drags in Align manually / Change location never trigger tab switches.
+            // panel below switches between tabs. On Qibla, swiping stays enabled on Compass, Empty
+            // Location, and Use Map Step 2, and is only locked while dragging a map (Use Map Step 1
+            // or Change location / Pan-Pin).
             HorizontalPager(
                 state = pagerState,
                 key = { index -> pagesState.value.getOrNull(index)?.name ?: index },
-                userScrollEnabled = activeSlide == null && currentTab != BottomTab.QIBLA,
+                userScrollEnabled = activeSlide == null && !(currentTab == BottomTab.QIBLA && qiblaLocksTabSwipe),
                 modifier = Modifier.fillMaxSize()
             ) { page ->
                 when (pagesState.value.getOrNull(page)) {
@@ -364,7 +367,8 @@ fun NavigationRoot(
                     BottomTab.QIBLA -> {
                         QiblaRoute(
                             isActiveTab = onTabRoot && currentTab == BottomTab.QIBLA && activeSlide == null,
-                            onBack = null
+                            onBack = null,
+                            onSwipeLockChanged = { qiblaLocksTabSwipe = it },
                         )
                     }
 

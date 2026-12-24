@@ -70,6 +70,8 @@ import com.islamnotify.R
 import com.islamnotify.main.presentation.MainFont
 import com.islamnotify.qibla.domain.model.QiblaMode
 
+internal const val COMPASS_CALIBRATION_STEP_INDEX = 2
+
 private data class TutorialStepCopy(
     val titleRes: Int,
     val bodyRes: Int,
@@ -84,10 +86,10 @@ private data class TutorialStepCopy(
 @Composable
 fun QiblaTutorialSheet(
     mode: QiblaMode,
+    initialStepIndex: Int = 0,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var stepIndex by remember(mode) { mutableIntStateOf(0) }
     val palette = rememberQiblaPalette()
 
     val (titleRes, steps, tipRes) = remember(mode) {
@@ -116,8 +118,9 @@ fun QiblaTutorialSheet(
                     TutorialStepCopy(R.string.qibla_tut_compass_s1_title, R.string.qibla_tut_compass_s1_body),
                     TutorialStepCopy(R.string.qibla_tut_compass_s2_title, R.string.qibla_tut_compass_s2_body),
                     TutorialStepCopy(R.string.qibla_tut_compass_s3_title, R.string.qibla_tut_compass_s3_body),
+                    TutorialStepCopy(R.string.qibla_tut_compass_s4_title, R.string.qibla_tut_compass_s4_body),
                 ),
-                null,
+                R.string.qibla_tut_compass_tip,
             )
             else -> Triple(
                 R.string.qibla_tut_auto_title,
@@ -129,6 +132,9 @@ fun QiblaTutorialSheet(
                 R.string.qibla_tut_auto_tip,
             )
         }
+    }
+    var stepIndex by remember(mode, initialStepIndex) {
+        mutableIntStateOf(initialStepIndex.coerceIn(0, steps.lastIndex))
     }
     val step = steps[stepIndex]
 
@@ -499,18 +505,61 @@ private fun TutorialIllustration(
                             cornerRadius = CornerRadius(10.dp.toPx()),
                             style = Stroke(2.2.dp.toPx()),
                         )
-                        // Magnetic badge pulling away to the right
-                        val magCenter = Offset(cx + 30.dp.toPx() + shift, cy)
-                        drawCircle(palette.terraSoft, radius = 20.dp.toPx(), center = magCenter)
-                        drawCircle(palette.terra, radius = 20.dp.toPx(), center = magCenter, style = Stroke(1.8.dp.toPx()))
+                        // Unmistakable U-shaped horseshoe magnet with silver pole tips + slash, pulling away
+                        val magCenter = Offset(cx + 32.dp.toPx() + shift, cy)
+                        val magnetW = 24.dp.toPx()
+                        val magnetArmH = 16.dp.toPx()
+                        val magnetTop = magCenter.y - 14.dp.toPx()
+                        val magnetStroke = 6.5.dp.toPx()
+                        val tipColor = Color(0xFFBDC3C7)
+                        drawCircle(palette.terraSoft.copy(alpha = 0.7f), radius = 25.dp.toPx(), center = magCenter)
+                        // Left & right arms pointing down (classic horseshoe magnet silhouette)
+                        drawLine(
+                            color = palette.terra,
+                            start = Offset(magCenter.x - magnetW / 2f, magCenter.y),
+                            end = Offset(magCenter.x - magnetW / 2f, magnetTop + magnetW / 2f),
+                            strokeWidth = magnetStroke,
+                            cap = StrokeCap.Butt,
+                        )
+                        drawLine(
+                            color = palette.terra,
+                            start = Offset(magCenter.x + magnetW / 2f, magCenter.y),
+                            end = Offset(magCenter.x + magnetW / 2f, magnetTop + magnetW / 2f),
+                            strokeWidth = magnetStroke,
+                            cap = StrokeCap.Butt,
+                        )
+                        // Top rounded arch
                         drawArc(
                             color = palette.terra,
-                            startAngle = 0f,
+                            startAngle = 180f,
                             sweepAngle = 180f,
                             useCenter = false,
-                            topLeft = Offset(magCenter.x - 8.dp.toPx(), magCenter.y - 5.dp.toPx()),
-                            size = Size(16.dp.toPx(), 13.dp.toPx()),
-                            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
+                            topLeft = Offset(magCenter.x - magnetW / 2f, magnetTop),
+                            size = Size(magnetW, magnetW),
+                            style = Stroke(width = magnetStroke, cap = StrokeCap.Butt),
+                        )
+                        // Distinct metallic silver pole tips at bottom
+                        drawLine(
+                            color = tipColor,
+                            start = Offset(magCenter.x - magnetW / 2f, magCenter.y),
+                            end = Offset(magCenter.x - magnetW / 2f, magCenter.y + magnetArmH * 0.65f),
+                            strokeWidth = magnetStroke,
+                            cap = StrokeCap.Butt,
+                        )
+                        drawLine(
+                            color = tipColor,
+                            start = Offset(magCenter.x + magnetW / 2f, magCenter.y),
+                            end = Offset(magCenter.x + magnetW / 2f, magCenter.y + magnetArmH * 0.65f),
+                            strokeWidth = magnetStroke,
+                            cap = StrokeCap.Butt,
+                        )
+                        // Crisp "keep away" diagonal slash across the magnet badge
+                        drawLine(
+                            color = palette.terra.copy(alpha = 0.85f),
+                            start = Offset(magCenter.x - 18.dp.toPx(), magCenter.y + 18.dp.toPx()),
+                            end = Offset(magCenter.x + 18.dp.toPx(), magCenter.y - 18.dp.toPx()),
+                            strokeWidth = 2.6.dp.toPx(),
+                            cap = StrokeCap.Round,
                         )
                     }
                     1 -> {
@@ -535,43 +584,93 @@ private fun TutorialIllustration(
                         drawCircle(palette.goodSoft, radius = 20.dp.toPx(), center = Offset(endX, cy))
                         drawCircle(palette.good, radius = 9.dp.toPx(), center = Offset(endX, cy))
                     }
+                    2 -> {
+                        // Step 3: Smooth figure-8 (∞) calibration motion
+                        val rx = 60.dp.toPx()
+                        val ry = 32.dp.toPx()
+                        val path = Path().apply {
+                            val steps = 64
+                            for (i in 0..steps) {
+                                val t = (i.toDouble() / steps) * 2.0 * Math.PI
+                                val denom = 1.0 + kotlin.math.sin(t) * kotlin.math.sin(t)
+                                val x = cx + (rx * kotlin.math.cos(t) / denom).toFloat()
+                                val y = cy + (ry * kotlin.math.sin(t) * kotlin.math.cos(t) * 1.45 / denom).toFloat()
+                                if (i == 0) moveTo(x, y) else lineTo(x, y)
+                            }
+                            close()
+                        }
+                        drawPath(
+                            path = path,
+                            color = primary.copy(alpha = 0.28f),
+                            style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round),
+                        )
+                        drawPath(
+                            path = path,
+                            color = primary.copy(alpha = 0.65f),
+                            style = Stroke(
+                                width = 2.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 7.dp.toPx())),
+                            ),
+                        )
+                        // Animated mini-phone gliding along the figure-8 path
+                        val t = motion * 2.0 * Math.PI
+                        val denom = 1.0 + kotlin.math.sin(t) * kotlin.math.sin(t)
+                        val px = cx + (rx * kotlin.math.cos(t) / denom).toFloat()
+                        val py = cy + (ry * kotlin.math.sin(t) * kotlin.math.cos(t) * 1.45 / denom).toFloat()
+                        drawCircle(palette.goodSoft, radius = 16.dp.toPx(), center = Offset(px, py))
+                        drawRoundRect(
+                            color = surface,
+                            topLeft = Offset(px - 8.dp.toPx(), py - 12.dp.toPx()),
+                            size = Size(16.dp.toPx(), 24.dp.toPx()),
+                            cornerRadius = CornerRadius(4.dp.toPx()),
+                        )
+                        drawRoundRect(
+                            color = palette.good,
+                            topLeft = Offset(px - 8.dp.toPx(), py - 12.dp.toPx()),
+                            size = Size(16.dp.toPx(), 24.dp.toPx()),
+                            cornerRadius = CornerRadius(4.dp.toPx()),
+                            style = Stroke(width = 2.dp.toPx()),
+                        )
+                    }
                     else -> {
-                        // Step 3: Wide terracotta/amber cone narrowing smoothly into tight sage-green cone
+                        // Step 4: Kaaba arrow turns smoothly to line up with the fixed top phone pointer
                         val r = 56.dp.toPx()
                         val center = Offset(cx, cy + 8.dp.toPx())
                         drawCircle(surface, radius = r, center = center)
-                        drawCircle(outline, radius = r, center = center, style = Stroke(1.8.dp.toPx()))
-                        val halfCone = 52f * (1f - motion) + 14f * motion
-                        val coneColor = if (motion > 0.55f) palette.goodGlow else palette.caution
-                        drawArc(
-                            color = coneColor.copy(alpha = 0.28f),
-                            startAngle = -90f - halfCone,
-                            sweepAngle = halfCone * 2f,
-                            useCenter = true,
-                            topLeft = Offset(center.x - r * 0.9f, center.y - r * 0.9f),
-                            size = Size(r * 1.8f, r * 1.8f),
+                        drawCircle(
+                            color = if (motion > 0.85f) palette.goodGlow else outline,
+                            radius = r,
+                            center = center,
+                            style = Stroke(if (motion > 0.85f) 2.4.dp.toPx() else 1.8.dp.toPx()),
                         )
-                        drawArc(
-                            color = coneColor.copy(alpha = 0.65f),
-                            startAngle = -90f - halfCone,
-                            sweepAngle = halfCone * 2f,
-                            useCenter = false,
-                            topLeft = Offset(center.x - r * 0.9f, center.y - r * 0.9f),
-                            size = Size(r * 1.8f, r * 1.8f),
-                            style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round),
-                        )
-                        drawLine(
-                            color = if (motion > 0.55f) palette.good else palette.caution,
-                            start = center,
-                            end = Offset(cx, center.y - 28.dp.toPx()),
-                            strokeWidth = 4.dp.toPx(),
-                            cap = StrokeCap.Round,
-                        )
-                        drawCircle(Color(0xFFFDFCF9), radius = 14.dp.toPx(), center = Offset(cx, center.y - 38.dp.toPx()))
-                        drawIsometricKaaba(
-                            origin = Offset(cx - 10.dp.toPx(), center.y - 48.dp.toPx()),
-                            canvasSize = 20.dp.toPx(),
-                        )
+                        // Fixed unique green top pointer triangle at 12 o'clock
+                        val tip = Path().apply {
+                            moveTo(cx, center.y - r + 10.dp.toPx())
+                            lineTo(cx - 8.dp.toPx(), center.y - r - 4.dp.toPx())
+                            lineTo(cx + 8.dp.toPx(), center.y - r - 4.dp.toPx())
+                            close()
+                        }
+                        drawPath(tip, palette.good)
+                        // Rotating Kaaba arrow smoothly lining up to 0° (meeting the top pointer)
+                        val angle = 36f * (1f - motion)
+                        withTransform({
+                            rotate(degrees = angle, pivot = center)
+                        }) {
+                            drawLine(
+                                color = palette.good,
+                                start = center,
+                                end = Offset(cx, center.y - 26.dp.toPx()),
+                                strokeWidth = 4.5.dp.toPx(),
+                                cap = StrokeCap.Round,
+                            )
+                            drawCircle(Color(0xFFFDFCF9), radius = 14.dp.toPx(), center = Offset(cx, center.y - 38.dp.toPx()))
+                            drawCircle(outline, radius = 14.dp.toPx(), center = Offset(cx, center.y - 38.dp.toPx()), style = Stroke(1.2.dp.toPx()))
+                            drawIsometricKaaba(
+                                origin = Offset(cx - 10.dp.toPx(), center.y - 48.dp.toPx()),
+                                canvasSize = 20.dp.toPx(),
+                            )
+                        }
                         drawCircle(primary, radius = 4.5.dp.toPx(), center = center)
                     }
                 }

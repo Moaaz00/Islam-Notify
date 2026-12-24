@@ -55,22 +55,7 @@ data class QiblaMethodOptionState(
     val badge: QiblaMethodBadge,
     val isHighlighted: Boolean = false,
     val isCurrent: Boolean = false,
-)
-
-/**
- * Live sensor/location telemetry rendered strictly in debuggable builds inside the collapsible
- * Debug card.
- */
-data class QiblaDebugTelemetry(
-    val provider: HeadingProviderType = HeadingProviderType.NONE,
-    val measuredMicroTesla: Double? = null,
-    val expectedMicroTesla: Double? = null,
-    val inclinationErrorDeg: Double? = null,
-    val magneticHealth: MagneticHealth = MagneticHealth.CLEAN,
-    val healthReasons: List<String> = emptyList(),
-    val gpsAccuracyMeters: Float? = null,
-    val hasFineLocation: Boolean = false,
-    val hasRealGyroscope: Boolean = false,
+    val isCritical: Boolean = false,
 )
 
 /**
@@ -97,6 +82,7 @@ data class QiblaUiState(
     val manualMapAngleDeg: Double = 0.0,
     val isManualGuideActive: Boolean = false,
     val isHelpSheetOpen: Boolean = false,
+    val helpInitialStepIndex: Int = 0,
     val isMethodPickerOpen: Boolean = false,
     val suggestion: QiblaSuggestion? = null,
     // Stage 5: Pan/Pin mode + Search-on-Submit state
@@ -115,9 +101,6 @@ data class QiblaUiState(
     // Stage 6: Offline fallbacks (Shadow Match + Honest Compass)
     val shadowGuidance: ShadowGuidance? = null,
     val hasMapTilesOrInternet: Boolean = true,
-    // Debug-only controls & live telemetry (never displayed in release builds)
-    val debugBypassCone: Boolean = false,
-    val debugTelemetry: QiblaDebugTelemetry = QiblaDebugTelemetry(),
 ) {
     /** True North Qibla bearing in `[0.0, 360.0)` when a valid directional bearing exists. */
     val qiblaBearingDeg: Double?
@@ -161,6 +144,13 @@ data class QiblaUiState(
             return Math.toDegrees(asin(accuracy / crossTrackMeters))
         }
 
+    /** True when the sole reason [basicCompassHealth] is CAUTION is location uncertainty (not magnetic interference). */
+    val isCompassLocationOnlyCaution: Boolean
+        get() = compassLocationErrorDeg > QiblaViewModel.ALIGN_ENTER_TOLERANCE_DEG &&
+            magneticHealth == MagneticHealth.CLEAN &&
+            compassFieldHealth == MagneticHealth.CLEAN &&
+            compassHeadingHealth == MagneticHealth.CLEAN
+
     val basicCompassHealth: MagneticHealth
         get() = when {
             !hasMagnetometer || !hasCompassLocation || !hasCurrentCompassField ||
@@ -185,14 +175,13 @@ data class QiblaUiState(
         get() = if (mode == QiblaMode.HONEST_COMPASS) {
             basicCompassHealth == MagneticHealth.CLEAN && !isTooTilted
         } else {
-            hasMagnetometer && (debugBypassCone || magneticHealth == MagneticHealth.CLEAN)
+            hasMagnetometer && magneticHealth == MagneticHealth.CLEAN
         }
 
     /** `true` when Live Compass should render its honest amber/terracotta confidence cone. */
     val showLiveConfidenceCone: Boolean
         get() = mode == QiblaMode.AUTO_ROTATE_MAP &&
             hasMagnetometer &&
-            !debugBypassCone &&
             magneticHealth != MagneticHealth.CLEAN
 
     /**
@@ -219,20 +208,16 @@ data class QiblaUiState(
 
     /** Translucent confidence cone half-angle in degrees for Honest Compass / interfered Live Compass. */
     val confidenceConeHalfAngleDeg: Float
-        get() = if (mode == QiblaMode.AUTO_ROTATE_MAP && debugBypassCone) {
-            0f
-        } else {
-            QiblaFallbackMath.computeConfidenceConeHalfAngleDeg(
-                health = when {
-                    mode == QiblaMode.HONEST_COMPASS && !canShowBasicCompassDirection -> MagneticHealth.UNAVAILABLE
-                    mode == QiblaMode.HONEST_COMPASS -> basicCompassHealth
-                    hasMagnetometer -> magneticHealth
-                    else -> MagneticHealth.UNAVAILABLE
-                },
-                conservativeErrorDeg = maxOf(conservativeErrorDeg ?: 0.0, compassLocationErrorDeg)
-                    .takeIf { mode == QiblaMode.HONEST_COMPASS } ?: conservativeErrorDeg,
-            )
-        }
+        get() = QiblaFallbackMath.computeConfidenceConeHalfAngleDeg(
+            health = when {
+                mode == QiblaMode.HONEST_COMPASS && !canShowBasicCompassDirection -> MagneticHealth.UNAVAILABLE
+                mode == QiblaMode.HONEST_COMPASS -> basicCompassHealth
+                hasMagnetometer -> magneticHealth
+                else -> MagneticHealth.UNAVAILABLE
+            },
+            conservativeErrorDeg = maxOf(conservativeErrorDeg ?: 0.0, compassLocationErrorDeg)
+                .takeIf { mode == QiblaMode.HONEST_COMPASS } ?: conservativeErrorDeg,
+        )
 
     /**
      * Heading currently displayed by the map camera and True North cardinal ring.
@@ -296,27 +281,29 @@ data class QiblaUiState(
     val showApproximateLocationHintInPanPin: Boolean
         get() = isPanPinOpen && !hasFineLocationPermission && locationState.gpsFix != null
 
-    /** Live availability & badge states for all 4 methods inside the `Other ways` sheet. */
+    /** Live availability & badge states for v1 methods inside the `Other ways` sheet. */
     fun methodOptions(): List<QiblaMethodOptionState> {
-        val isInterfered = magneticHealth == MagneticHealth.CAUTION ||
-            magneticHealth == MagneticHealth.JAMMED ||
-            magneticHealth == MagneticHealth.UNAVAILABLE
-        val liveCompassOption = QiblaMethodOptionState(
-            mode = QiblaMode.AUTO_ROTATE_MAP,
+        val compassHealth = if (mode == QiblaMode.HONEST_COMPASS) {
+            basicCompassHealth
+        } else {
+            magneticHealth
+        }
+        val isBasicCompassInterfered = compassHealth == MagneticHealth.CAUTION ||
+            compassHealth == MagneticHealth.JAMMED ||
+            (mode != QiblaMode.HONEST_COMPASS && compassHealth == MagneticHealth.UNAVAILABLE)
+        val isBasicCompassJammed = compassHealth == MagneticHealth.JAMMED
+        val recommendManual = !hasMagnetometer || isBasicCompassInterfered
+        val compassOption = QiblaMethodOptionState(
+            mode = QiblaMode.HONEST_COMPASS,
             enabled = hasMagnetometer,
             badge = when {
                 !hasMagnetometer -> QiblaMethodBadge.NO_COMPASS_SENSOR
-                isInterfered && !debugBypassCone -> QiblaMethodBadge.METAL_NEARBY
+                isBasicCompassInterfered -> QiblaMethodBadge.METAL_NEARBY
                 else -> QiblaMethodBadge.READY
             },
-            isCurrent = mode == QiblaMode.AUTO_ROTATE_MAP,
+            isCurrent = mode == QiblaMode.HONEST_COMPASS,
+            isCritical = isBasicCompassJammed,
         )
-        val isBasicCompassInterfered = if (mode == QiblaMode.HONEST_COMPASS) {
-            basicCompassHealth == MagneticHealth.CAUTION || basicCompassHealth == MagneticHealth.JAMMED
-        } else {
-            isInterfered
-        }
-        val recommendManual = !hasMagnetometer || isBasicCompassInterfered
         val manualMapOption = QiblaMethodOptionState(
             mode = QiblaMode.MANUAL_MAP,
             enabled = true,
@@ -324,27 +311,6 @@ data class QiblaUiState(
             isHighlighted = recommendManual,
             isCurrent = mode == QiblaMode.MANUAL_MAP,
         )
-        val shadowEnabled = hasSelectedLocation && isSunUsable
-        val shadowOption = QiblaMethodOptionState(
-            mode = QiblaMode.SHADOW_MATCH,
-            enabled = shadowEnabled,
-            badge = when {
-                shadowEnabled -> QiblaMethodBadge.READY_SUNNY
-                isSunTooHigh -> QiblaMethodBadge.SUN_TOO_HIGH
-                else -> QiblaMethodBadge.DAYTIME_ONLY
-            },
-            isCurrent = mode == QiblaMode.SHADOW_MATCH,
-        )
-        val simpleCompassOption = QiblaMethodOptionState(
-            mode = QiblaMode.HONEST_COMPASS,
-            enabled = hasMagnetometer,
-            badge = when {
-                !hasMagnetometer -> QiblaMethodBadge.NO_COMPASS_SENSOR
-                isBasicCompassInterfered -> QiblaMethodBadge.METAL_NEARBY
-                else -> QiblaMethodBadge.WORKS_OFFLINE
-            },
-            isCurrent = mode == QiblaMode.HONEST_COMPASS,
-        )
-        return listOf(liveCompassOption, manualMapOption, shadowOption, simpleCompassOption)
+        return listOf(compassOption, manualMapOption)
     }
 }
