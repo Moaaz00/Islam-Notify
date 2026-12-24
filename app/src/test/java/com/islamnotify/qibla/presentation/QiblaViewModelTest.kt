@@ -50,16 +50,11 @@ class QiblaViewModelTest {
         val gameRotations: Flow<Double> = emptyFlow(),
     ) : QiblaSensorSource {
         var lastUpdatedPoint: GeoPoint? = null
-        var lastFopLocationAvailable: Boolean? = null
 
         override fun capabilities(): DeviceSensorCapabilities = caps
 
         override fun updateLocation(point: GeoPoint?) {
             lastUpdatedPoint = point
-        }
-
-        override fun setFopLocationAvailable(available: Boolean) {
-            lastFopLocationAvailable = available
         }
 
         override fun headingReadings(): Flow<HeadingReading> = headings
@@ -889,7 +884,6 @@ class QiblaViewModelTest {
         assertTrue(vm.uiState.value.locationState.isLocationManuallyPinned)
         assertEquals(alexandria, vm.uiState.value.locationState.selectedLocation)
         assertEquals(cairo, source.lastUpdatedPoint)
-        assertEquals(true, source.lastFopLocationAvailable)
         assertEquals(1, locationRepo.savedPins.size)
         assertEquals(alexandria, locationRepo.savedPins.first().first)
 
@@ -1047,13 +1041,12 @@ class QiblaViewModelTest {
     }
 
     @Test
-    fun `remote pin without GPS keeps isFopLocationAvailable false and separates WMM from bearing`() {
+    fun `GPS replaces the pin as the geomagnetic reference without changing the selected bearing`() {
         val london = GeoPoint(latitude = 51.5074, longitude = -0.1278)
         val source = FakeSensorSource()
         val vm = createVm(sensorSource = source)
 
         vm.setLocation(london, label = "London", isManuallyPinned = true)
-        assertEquals(false, source.lastFopLocationAvailable)
         assertEquals(london, source.lastUpdatedPoint)
 
         val londonBearing = (
@@ -1061,7 +1054,6 @@ class QiblaViewModelTest {
                 as QiblaBearingResult.Bearing
             ).degreesFromTrueNorth
         vm.onGpsFix(LocationFix(cairo, accuracyMeters = 10f), label = "Cairo")
-        assertEquals(true, source.lastFopLocationAvailable)
         assertEquals(cairo, source.lastUpdatedPoint)
         assertEquals(london, vm.uiState.value.locationState.selectedLocation)
         assertEquals("London", vm.uiState.value.locationLabel)
@@ -1085,7 +1077,6 @@ class QiblaViewModelTest {
         assertEquals(londonShadow, vm.uiState.value.shadowGuidance)
         assertEquals(cairo, vm.uiState.value.locationState.gpsFix?.point)
         assertEquals(cairo, source.lastUpdatedPoint)
-        assertEquals(true, source.lastFopLocationAvailable)
     }
 
     @Test

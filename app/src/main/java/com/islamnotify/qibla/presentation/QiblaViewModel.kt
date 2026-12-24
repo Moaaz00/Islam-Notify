@@ -1,5 +1,7 @@
 package com.islamnotify.qibla.presentation
 
+import android.os.SystemClock
+import android.view.Surface
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.islamnotify.qibla.data.location.QiblaAppLocationSource
@@ -21,6 +23,7 @@ import com.islamnotify.qibla.domain.model.QiblaMode
 import com.islamnotify.qibla.domain.model.QiblaModeInputs
 import com.islamnotify.qibla.domain.model.ShadowGuidance
 import com.islamnotify.qibla.domain.sensor.GyroTurnTracker
+import com.islamnotify.qibla.domain.sensor.HeadingAccuracy
 import com.islamnotify.qibla.domain.sensor.HeadingReading
 import com.islamnotify.qibla.domain.sensor.MagneticHealthReport
 import com.islamnotify.qibla.domain.sensor.TiltGuard
@@ -43,6 +46,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 
 /**
  * ViewModel for the unified Qibla screen shell (**Model A: "Suggest & Assist, Never Hijack"**):
@@ -62,6 +66,7 @@ class QiblaViewModel internal constructor(
     private val clockMillis: () -> Long = System::currentTimeMillis,
     private val connectivityObserver: QiblaConnectivityObserver? = null,
     private val appLocationSource: QiblaAppLocationSource? = null,
+    private val elapsedMillis: () -> Long = clockMillis,
 ) : ViewModel() {
 
     @Inject
@@ -79,6 +84,7 @@ class QiblaViewModel internal constructor(
         clockMillis = System::currentTimeMillis,
         connectivityObserver = connectivityObserver,
         appLocationSource = appLocationSource,
+        elapsedMillis = SystemClock::elapsedRealtime,
     )
 
     private val workScope: CoroutineScope = overrideScope ?: viewModelScope
@@ -95,7 +101,16 @@ class QiblaViewModel internal constructor(
     private var needsGyroAnchor: Boolean = false
     private var hasUserLocationMutation: Boolean = false
     private val persistedLocationLoaded = CompletableDeferred<Unit>()
+    private val appLocationRefresh = Mutex()
     private var internalSmoothedHeadingDeg: Double? = null
+    private var latestRawHeadingDeg: Double? = null
+    private var lastCompassHeadingMillis: Long? = null
+    private var lastCompassFieldMillis: Long? = null
+    private var lastBadCompassFieldMillis: Long? = null
+    private var lastJammedCompassFieldMillis: Long? = null
+    private var validCompassFieldSamples = 0
+    private var lastDisplayRotation = Surface.ROTATION_0
+    private var sensorLocation: GeoPoint? = null
 
     // Anti-thrash directional severity state machine for displayed magnetic health
     private var pendingDirection: Int = 0 // +1 escalating, -1 recovering, 0 none
@@ -143,6 +158,7 @@ class QiblaViewModel internal constructor(
             mode = initialMode,
             hasRealGyroscope = caps.hasRealGyroscope,
             hasMagnetometer = caps.hasMagnetometer,
+            isCompassLocationRefreshing = appLocationSource != null,
             debugTelemetry = QiblaDebugTelemetry(
                 hasRealGyroscope = caps.hasRealGyroscope,
             ),
@@ -206,11 +222,74 @@ class QiblaViewModel internal constructor(
      */
     suspend fun collectSensors() = coroutineScope {
         lastGameRotationAzimuthDeg = null
+        resetCompassReadings()
+        try {
+            launch { sensorSource.headingReadings().collect(::onHeadingReading) }
+            launch { sensorSource.magneticHealthReports().collect(::onMagneticHealthReport) }
+            if (_uiState.value.hasRealGyroscope) {
+                launch { sensorSource.gameRotationAzimuthDegrees().collect(::onGameRotationAzimuth) }
+            }
+            while (currentCoroutineContext().isActive) {
+                delay(COMPASS_FRESHNESS_CHECK_MS)
+                expireCompassReadings(elapsedMillis())
+            }
+        } finally {
+            resetCompassReadings()
+        }
+    }
+
+    private fun resetCompassReadings() {
+        lastCompassHeadingMillis = null
+        lastCompassFieldMillis = null
+        lastBadCompassFieldMillis = null
+        lastJammedCompassFieldMillis = null
+        validCompassFieldSamples = 0
+        latestRawHeadingDeg = null
+        internalSmoothedHeadingDeg = null
         resetHealthDwellState()
-        launch { sensorSource.headingReadings().collect(::onHeadingReading) }
-        launch { sensorSource.magneticHealthReports().collect(::onMagneticHealthReport) }
-        if (_uiState.value.hasRealGyroscope) {
-            launch { sensorSource.gameRotationAzimuthDegrees().collect(::onGameRotationAzimuth) }
+        _uiState.update { current ->
+            val next = current.copy(
+                compassHeadingLocation = null,
+                compassFieldLocation = null,
+                compassHeadingHealth = MagneticHealth.UNAVAILABLE,
+                compassFieldHealth = MagneticHealth.UNAVAILABLE,
+            )
+            if (next.mode == QiblaMode.HONEST_COMPASS) {
+                withUpdatedSuggestion(next.copy(isAligned = false))
+            } else {
+                next
+            }
+        }
+    }
+
+    private fun expireCompassReadings(now: Long) {
+        val headingExpired = lastCompassHeadingMillis?.let { now - it >= COMPASS_SAMPLE_TIMEOUT_MS } == true
+        val fieldExpired = lastCompassFieldMillis?.let { now - it >= COMPASS_SAMPLE_TIMEOUT_MS } == true
+        if (!headingExpired && !fieldExpired) return
+        if (headingExpired) {
+            lastCompassHeadingMillis = null
+            latestRawHeadingDeg = null
+            internalSmoothedHeadingDeg = null
+        }
+        if (fieldExpired) {
+            lastCompassFieldMillis = null
+            lastBadCompassFieldMillis = null
+            lastJammedCompassFieldMillis = null
+            validCompassFieldSamples = 0
+            if (_uiState.value.mode == QiblaMode.HONEST_COMPASS) resetHealthDwellState()
+        }
+        _uiState.update { current ->
+            val next = current.copy(
+                compassHeadingLocation = current.compassHeadingLocation.takeUnless { headingExpired },
+                compassFieldLocation = current.compassFieldLocation.takeUnless { fieldExpired },
+                compassHeadingHealth = if (headingExpired) MagneticHealth.UNAVAILABLE else current.compassHeadingHealth,
+                compassFieldHealth = if (fieldExpired) MagneticHealth.UNAVAILABLE else current.compassFieldHealth,
+            )
+            if (next.mode == QiblaMode.HONEST_COMPASS) {
+                withUpdatedSuggestion(next.copy(isAligned = false))
+            } else {
+                next
+            }
         }
     }
 
@@ -255,16 +334,43 @@ class QiblaViewModel internal constructor(
     suspend fun loadAppLocationIfPermitted() {
         persistedLocationLoaded.await()
         val source = appLocationSource ?: return
-        val appFix = source.getLastKnownFixIfPermitted() ?: return
-        onGpsFix(
-            fix = appFix.fix,
-            label = appFix.label,
-            hasFineLocationPermission = appFix.hasFineLocationPermission,
-        )
+        if (!appLocationRefresh.tryLock()) return
+        _uiState.update { current ->
+            withUpdatedSuggestion(
+                current.copy(
+                    isCompassLocationRefreshing = true,
+                    isAligned = current.isAligned && current.mode != QiblaMode.HONEST_COMPASS,
+                ),
+            )
+        }
+        try {
+            val appFix = source.getLastKnownFixIfPermitted()
+            if (appFix != null) {
+                onGpsFix(appFix.fix, appFix.label, appFix.hasFineLocationPermission)
+            } else {
+                _uiState.update { current ->
+                    withUpdatedSuggestion(
+                        current.copy(
+                            locationState = current.locationState.copy(gpsFix = null),
+                            hasFineLocationPermission = false,
+                            isAligned = current.isAligned && current.mode != QiblaMode.HONEST_COMPASS,
+                            debugTelemetry = current.debugTelemetry.copy(gpsAccuracyMeters = null, hasFineLocation = false),
+                        ),
+                    )
+                }
+                syncSensorLocation(_uiState.value.locationState)
+            }
+        } finally {
+            _uiState.update { withUpdatedSuggestion(it.copy(isCompassLocationRefreshing = false)) }
+            appLocationRefresh.unlock()
+        }
     }
 
     /** Updates the current display rotation (`Surface.ROTATION_*`) on the sensor engine. */
     fun updateDisplayRotation(surfaceRotation: Int) {
+        if (lastDisplayRotation == surfaceRotation) return
+        resetCompassReadings()
+        lastDisplayRotation = surfaceRotation
         sensorSource.updateDisplayRotation(surfaceRotation)
     }
 
@@ -349,7 +455,11 @@ class QiblaViewModel internal constructor(
             val nextShadow = newShadow ?: computeShadowGuidanceFor(fix.point, clockMillis())
             val candidate = current.copy(
                 locationState = updatedLocation,
-                locationLabel = label ?: current.locationLabel,
+                locationLabel = label ?: current.locationLabel?.takeIf {
+                    current.locationState.selectedLocation?.let { previous ->
+                        AngleMath.haversineDistanceKm(previous, fix.point) < 5.0
+                    } == true
+                },
                 bearingResult = nextBearing,
                 shadowGuidance = nextShadow,
                 hasFineLocationPermission = resolvedHasFine,
@@ -407,6 +517,8 @@ class QiblaViewModel internal constructor(
         hasReceivedGyroHeading = false
 
         _uiState.update { state ->
+            val needsBasicHeading = targetMode == QiblaMode.HONEST_COMPASS &&
+                state.mode != QiblaMode.HONEST_COMPASS
             val nextManualAngle = if (targetMode == QiblaMode.MANUAL_MAP) {
                 if (state.mode == QiblaMode.MANUAL_MAP) state.manualMapAngleDeg
                 else AngleMath.normalizeDegrees(state.headingDeg)
@@ -415,6 +527,7 @@ class QiblaViewModel internal constructor(
             }
             val updated = state.copy(
                 mode = targetMode,
+                compassHeadingLocation = state.compassHeadingLocation.takeUnless { needsBasicHeading },
                 isMethodPickerOpen = false,
                 manualStep = 1,
                 manualMapAngleDeg = nextManualAngle,
@@ -930,18 +1043,32 @@ class QiblaViewModel internal constructor(
      * Internal so unit tests can drive exact sensor sequences deterministically.
      */
     internal fun onHeadingReading(reading: HeadingReading) {
+        if (reading.displayRotation != null && reading.displayRotation != lastDisplayRotation) return
+        if (reading.geomagneticLocation != null && reading.geomagneticLocation != sensorLocation) return
         if (!reading.trueNorthHeadingDeg.isFinite()) return
+        val now = elapsedMillis()
+        expireCompassReadings(now)
+        lastCompassHeadingMillis = now
         val normalized = AngleMath.normalizeDegrees(reading.trueNorthHeadingDeg)
+        val error = reading.conservativeErrorDeg?.takeIf { it.isFinite() && it in 0.0..180.0 }
 
         _uiState.update { current ->
-            val effectiveTilted = if (reading.pitchDeg != 0.0 || reading.rollDeg != 0.0) {
-                TiltGuard.isTooTilted(
-                    pitchDeg = reading.pitchDeg,
-                    rollDeg = reading.rollDeg,
-                    wasTilted = current.isTooTilted,
-                )
-            } else {
-                reading.isTooTilted
+            val isBasic = current.mode == QiblaMode.HONEST_COMPASS
+            val effectiveTilted = reading.isTooTilted || (!isBasic &&
+                (reading.pitchDeg != 0.0 || reading.rollDeg != 0.0) &&
+                TiltGuard.isTooTilted(reading.pitchDeg, reading.rollDeg, current.isTooTilted))
+            val headingLocation = current.compassReferenceLocation.takeIf { reading.isTrueNorthCorrected }
+            val headingHealth = when {
+                headingLocation == null -> MagneticHealth.UNAVAILABLE
+                reading.accuracy == HeadingAccuracy.UNRELIABLE ||
+                    (error != null && error >= 45.0) ||
+                    (current.compassHeadingHealth == MagneticHealth.JAMMED && error != null && error >= 35.0) ->
+                    MagneticHealth.JAMMED
+                reading.accuracy == HeadingAccuracy.LOW ||
+                    (error != null && error > ALIGN_ENTER_TOLERANCE_DEG) ||
+                    (current.compassHeadingHealth == MagneticHealth.CAUTION && error != null && error > 6.0) ->
+                    MagneticHealth.CAUTION
+                else -> MagneticHealth.CLEAN
             }
             val updatedTelemetry = if (current.debugTelemetry.provider != reading.provider) {
                 current.debugTelemetry.copy(provider = reading.provider)
@@ -949,28 +1076,23 @@ class QiblaViewModel internal constructor(
                 current.debugTelemetry
             }
 
-            val isLiveHeadingMode = current.mode == QiblaMode.AUTO_ROTATE_MAP ||
-                (current.mode == QiblaMode.HONEST_COMPASS &&
-                    current.hasMagnetometer &&
-                    current.magneticHealth != MagneticHealth.UNAVAILABLE)
-            if (!isLiveHeadingMode) {
-                val clearedAligned = if (effectiveTilted) false else current.isAligned
-                if (current.isTooTilted == effectiveTilted &&
-                    current.conservativeErrorDeg == reading.conservativeErrorDeg &&
-                    current.isAligned == clearedAligned &&
-                    current.debugTelemetry == updatedTelemetry
-                ) {
-                    return@update current
-                }
+            val hasMagneticHeading = current.mode == QiblaMode.AUTO_ROTATE_MAP || isBasic
+            if (!hasMagneticHeading) {
+                latestRawHeadingDeg = null
                 return@update current.copy(
+                    compassHeadingLocation = null,
                     isTooTilted = effectiveTilted,
-                    conservativeErrorDeg = reading.conservativeErrorDeg,
-                    isAligned = clearedAligned,
+                    conservativeErrorDeg = error,
+                    isAligned = current.isAligned && !effectiveTilted,
                     debugTelemetry = updatedTelemetry,
                 )
             }
 
-            val smoothedHeading = if (!hasReceivedAutoHeading || internalSmoothedHeadingDeg == null) {
+            latestRawHeadingDeg = normalized.takeIf { headingLocation != null && !effectiveTilted }
+            val smoothedHeading = if (!hasReceivedAutoHeading || internalSmoothedHeadingDeg == null ||
+                (isBasic && (!current.hasCurrentCompassHeading ||
+                    current.debugTelemetry.provider != reading.provider || current.isTooTilted))
+            ) {
                 hasReceivedAutoHeading = true
                 normalized
             } else {
@@ -980,19 +1102,30 @@ class QiblaViewModel internal constructor(
                     alpha = HEADING_SMOOTHING_ALPHA,
                 )
             }
-            internalSmoothedHeadingDeg = smoothedHeading
+            internalSmoothedHeadingDeg = smoothedHeading.takeUnless {
+                isBasic && (effectiveTilted || !reading.isTrueNorthCorrected)
+            }
 
             val withMeta = current.copy(
                 isTooTilted = effectiveTilted,
-                conservativeErrorDeg = reading.conservativeErrorDeg,
+                conservativeErrorDeg = error,
+                compassHeadingLocation = headingLocation,
+                compassHeadingHealth = headingHealth,
                 headingDeg = smoothedHeading,
                 debugTelemetry = updatedTelemetry,
             )
-            val evaluated = applyAlignmentHysteresis(withMeta, previousAligned = current.isAligned)
+            if (isBasic) rearmBasicCompassSuggestion(current, withMeta)
+            val evaluated = applyAlignmentHysteresis(
+                if (isBasic) withUpdatedSuggestion(withMeta) else withMeta,
+                previousAligned = current.isAligned,
+            )
             val headingDelta = abs(AngleMath.shortestAngleDelta(current.headingDeg, smoothedHeading))
             val metaChanged = current.isTooTilted != evaluated.isTooTilted ||
                 current.conservativeErrorDeg != evaluated.conservativeErrorDeg ||
                 current.isAligned != evaluated.isAligned ||
+                current.compassHeadingLocation != evaluated.compassHeadingLocation ||
+                current.compassHeadingHealth != evaluated.compassHeadingHealth ||
+                current.suggestion != evaluated.suggestion ||
                 current.debugTelemetry != evaluated.debugTelemetry
             if (!metaChanged && headingDelta < HEADING_DEADBAND_DEG) {
                 return@update current
@@ -1002,28 +1135,13 @@ class QiblaViewModel internal constructor(
     }
 
     /**
-     * Ingests a magnetometer health report under Model A (**zero mode hijacks, zero cone strobing,
-     * zero stuck states**):
-     * - Cold-start confirmation adopts the initial environment's health after
-     *   [INITIAL_HEALTH_CONFIRM_SAMPLES] (`3`) non-`CLEAN` samples (~120 ms at 25 Hz), preventing
-     *   a false 1.5s green flash indoors without glitching on a single startup spike.
-     * - Transient [MagneticHealth.UNAVAILABLE] (`NaN`) frames are ignored whenever
-     *   [QiblaUiState.hasMagnetometer] is `true`, keeping displayed health and pending dwell intact.
-     * - Directional severity state machine on displayed [QiblaUiState.magneticHealth]:
-     *   - Escalations require [HEALTH_ESCALATION_HOLD_MS] (`1_500 ms`) or
-     *     [HEALTH_ESCALATION_SAMPLE_COUNT] (`12`) samples and transition to the conservative
-     *     minimum severity seen during the hold (never stuck on `CLEAN` under noisy metal).
-     *   - Recoveries require [HEALTH_RECOVERY_HOLD_MS] (`2_500 ms`) or
-     *     [HEALTH_RECOVERY_SAMPLE_COUNT] (`20`) samples and transition to the conservative
-     *     maximum severity seen during the hold (never stuck on `JAMMED` after stepping away).
-     *   - Minimum dwell cooldown ([HEALTH_MIN_DWELL_COOLDOWN_MS]) blocks ping-ponging without
-     *     resetting ongoing pending hold timers.
-     * - [QiblaSuggestion.SWITCH_TO_MANUAL_MAP] derives directly from displayed
-     *   `magneticHealth == CAUTION || magneticHealth == JAMMED`, keeping the amber/red cone and
-     *   suggestion card 100% synchronized.
+     * Maintains displayed amber/red dwell while applying current evidence to Basic Compass
+     * guidance immediately. Invalid readings cannot renew sensor freshness.
      */
     internal fun onMagneticHealthReport(report: MagneticHealthReport) {
-        val now = clockMillis()
+        if (report.geomagneticLocation != null && report.geomagneticLocation != sensorLocation) return
+        val now = elapsedMillis()
+        expireCompassReadings(now)
 
         _uiState.update { current ->
             val updatedTelemetry = current.debugTelemetry.copy(
@@ -1034,11 +1152,37 @@ class QiblaViewModel internal constructor(
                 healthReasons = report.reasons,
             )
 
-            // Ignore transient UNAVAILABLE (e.g. single NaN frame) while hardware magnetometer exists.
+            // Ignore dropouts for display dwell, but revoke Basic Compass confirmation immediately.
             if (report.health == MagneticHealth.UNAVAILABLE && current.hasMagnetometer) {
-                return@update current.copy(debugTelemetry = updatedTelemetry)
+                lastBadCompassFieldMillis = now
+                val next = current.copy(
+                    compassFieldHealth = when (current.compassFieldHealth) {
+                        MagneticHealth.CLEAN -> MagneticHealth.CAUTION
+                        else -> current.compassFieldHealth
+                    },
+                    debugTelemetry = updatedTelemetry,
+                )
+                return@update if (next.mode == QiblaMode.HONEST_COMPASS) {
+                    withUpdatedSuggestion(next.copy(isAligned = false))
+                } else {
+                    next
+                }
             }
 
+            lastCompassFieldMillis = now
+            if (validCompassFieldSamples < INITIAL_HEALTH_CONFIRM_SAMPLES) validCompassFieldSamples++
+            if (report.health != MagneticHealth.CLEAN) lastBadCompassFieldMillis = now
+            if (report.health == MagneticHealth.JAMMED) lastJammedCompassFieldMillis = now
+            val fieldHealth = when {
+                report.health == MagneticHealth.UNAVAILABLE -> MagneticHealth.UNAVAILABLE
+                lastJammedCompassFieldMillis?.let { now - it < COMPASS_RECHECK_MS } == true ->
+                    MagneticHealth.JAMMED
+                report.health == MagneticHealth.CAUTION ||
+                    lastBadCompassFieldMillis?.let { now - it < COMPASS_RECHECK_MS } == true ->
+                    MagneticHealth.CAUTION
+                validCompassFieldSamples < INITIAL_HEALTH_CONFIRM_SAMPLES -> MagneticHealth.UNAVAILABLE
+                else -> MagneticHealth.CLEAN
+            }
             val displayedHealth = smoothDisplayedMagneticHealth(
                 currentDisplayed = current.magneticHealth,
                 incoming = report.health,
@@ -1048,9 +1192,10 @@ class QiblaViewModel internal constructor(
 
             if (dismissedSuggestion == QiblaSuggestion.SWITCH_TO_MANUAL_MAP &&
                 (
-                    displayedHealth == MagneticHealth.CLEAN ||
-                        displayedHealth == MagneticHealth.UNAVAILABLE ||
-                        (current.magneticHealth == MagneticHealth.CAUTION && displayedHealth == MagneticHealth.JAMMED)
+                    current.mode != QiblaMode.HONEST_COMPASS &&
+                        (displayedHealth == MagneticHealth.CLEAN ||
+                            displayedHealth == MagneticHealth.UNAVAILABLE ||
+                            (current.magneticHealth == MagneticHealth.CAUTION && displayedHealth == MagneticHealth.JAMMED))
                     )
             ) {
                 dismissedSuggestion = null
@@ -1058,6 +1203,8 @@ class QiblaViewModel internal constructor(
 
             val updated = current.copy(
                 magneticHealth = displayedHealth,
+                compassFieldLocation = current.compassReferenceLocation,
+                compassFieldHealth = fieldHealth,
                 conservativeErrorDeg = if (displayedHealth == MagneticHealth.UNAVAILABLE) {
                     null
                 } else {
@@ -1070,9 +1217,14 @@ class QiblaViewModel internal constructor(
             }
             val recoveredToClean = current.magneticHealth != MagneticHealth.CLEAN &&
                 displayedHealth == MagneticHealth.CLEAN
-            val withSuggestion = withUpdatedSuggestion(updated)
+            if (updated.mode == QiblaMode.HONEST_COMPASS) {
+                rearmBasicCompassSuggestion(current, updated)
+                return@update withUpdatedSuggestion(
+                    updated.copy(isAligned = current.isAligned && updated.isLiveHeadingTrustworthy),
+                )
+            }
             applyAlignmentHysteresis(
-                state = withSuggestion,
+                state = withUpdatedSuggestion(updated),
                 previousAligned = current.isAligned,
                 emitHaptic = recoveredToClean,
             )
@@ -1209,11 +1361,22 @@ class QiblaViewModel internal constructor(
         return if (state.suggestion == visible) state else state.copy(suggestion = visible)
     }
 
+    private fun rearmBasicCompassSuggestion(previous: QiblaUiState, next: QiblaUiState) {
+        if (dismissedSuggestion == QiblaSuggestion.SWITCH_TO_MANUAL_MAP &&
+            (next.basicCompassHealth == MagneticHealth.CLEAN ||
+                (previous.basicCompassHealth != MagneticHealth.JAMMED &&
+                    next.basicCompassHealth == MagneticHealth.JAMMED))
+        ) {
+            dismissedSuggestion = null
+        }
+    }
+
     private fun computeRawSuggestion(state: QiblaUiState): QiblaSuggestion? {
         if (state.isPanPinOpen || !state.hasSelectedLocation) return null
-        if (state.mode == QiblaMode.AUTO_ROTATE_MAP &&
-            (state.magneticHealth == MagneticHealth.CAUTION || state.magneticHealth == MagneticHealth.JAMMED) &&
-            !state.debugBypassCone
+        val health = if (state.mode == QiblaMode.HONEST_COMPASS) state.basicCompassHealth else state.magneticHealth
+        if (((state.mode == QiblaMode.HONEST_COMPASS && state.hasMapTilesOrInternet) ||
+                (state.mode == QiblaMode.AUTO_ROTATE_MAP && !state.debugBypassCone)) &&
+            (health == MagneticHealth.CAUTION || health == MagneticHealth.JAMMED)
         ) {
             return QiblaSuggestion.SWITCH_TO_MANUAL_MAP
         }
@@ -1275,9 +1438,13 @@ class QiblaViewModel internal constructor(
 
     private fun syncSensorLocation(locationState: QiblaLocationState) {
         val gpsPoint = locationState.gpsFix?.point?.takeIf { it.isValid() }
-        val wmmPoint = gpsPoint ?: locationState.selectedLocation?.takeIf { it.isValid() }
+        val wmmPoint = gpsPoint ?: locationState.selectedLocation?.takeIf {
+            locationState.isLocationManuallyPinned && it.isValid()
+        }
+        if (wmmPoint == sensorLocation) return
+        sensorLocation = wmmPoint
+        resetCompassReadings()
         sensorSource.updateLocation(wmmPoint)
-        sensorSource.setFopLocationAvailable(gpsPoint != null)
     }
 
     private fun computeShadowGuidanceFor(
@@ -1362,11 +1529,15 @@ class QiblaViewModel internal constructor(
             return state.copy(isAligned = false)
         }
 
+        val tolerance = if (previousAligned) ALIGN_EXIT_TOLERANCE_DEG else ALIGN_ENTER_TOLERANCE_DEG
         val absDelta = abs(AngleMath.shortestAngleDelta(state.activeHeadingDeg, bearingDeg))
-        val nowAligned = if (previousAligned) {
-            absDelta <= ALIGN_EXIT_TOLERANCE_DEG
+        val nowAligned = if (state.mode == QiblaMode.HONEST_COMPASS) {
+            val raw = latestRawHeadingDeg ?: return state.copy(isAligned = false)
+            val rawDelta = abs(AngleMath.shortestAngleDelta(raw, bearingDeg))
+            val uncertainty = (state.conservativeErrorDeg ?: 0.0) + state.compassLocationErrorDeg
+            maxOf(absDelta, rawDelta) + uncertainty <= tolerance
         } else {
-            absDelta <= ALIGN_ENTER_TOLERANCE_DEG
+            absDelta <= tolerance
         }
 
         if (emitHaptic && !previousAligned && nowAligned) {
@@ -1380,6 +1551,9 @@ class QiblaViewModel internal constructor(
         const val ALIGN_EXIT_TOLERANCE_DEG: Double = 12.0
         const val HEADING_SMOOTHING_ALPHA: Double = 0.22
         const val HEADING_DEADBAND_DEG: Double = 0.2
+        private const val COMPASS_SAMPLE_TIMEOUT_MS = 1_500L
+        private const val COMPASS_FRESHNESS_CHECK_MS = 250L
+        private const val COMPASS_RECHECK_MS = 400L
         const val SHADOW_REFRESH_INTERVAL_MS: Long = 60_000L
         const val INITIAL_HEALTH_CONFIRM_SAMPLES: Int = 3
         const val SUSTAINED_JAMMED_MS: Long = 1_500L

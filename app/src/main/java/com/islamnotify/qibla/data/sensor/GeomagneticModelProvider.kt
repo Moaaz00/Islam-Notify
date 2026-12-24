@@ -28,9 +28,11 @@ open class GeomagneticModelProvider {
         )
         // GeomagneticField.fieldStrength is in nanotesla (nT); divide by 1000 for microtesla (µT).
         val expectedMicroTesla = field.fieldStrength.toDouble() / 1000.0
+        val horizontalMicroTesla = field.horizontalStrength.toDouble() / 1000.0
         val expectedInclinationDeg = field.inclination.toDouble()
         val declinationDeg = field.declination.toDouble()
-        if (!expectedMicroTesla.isFinite() ||
+        if (!expectedMicroTesla.isFinite() || expectedMicroTesla <= 0.0 ||
+            !horizontalMicroTesla.isFinite() || horizontalMicroTesla < 0.0 ||
             !expectedInclinationDeg.isFinite() ||
             !declinationDeg.isFinite()
         ) {
@@ -40,6 +42,8 @@ open class GeomagneticModelProvider {
             expectedMicroTesla = expectedMicroTesla,
             expectedInclinationDeg = expectedInclinationDeg,
             declinationDeg = declinationDeg,
+            horizontalMicroTesla = horizontalMicroTesla,
+            location = point,
         )
     }
 }

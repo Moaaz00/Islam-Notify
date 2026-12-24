@@ -1,5 +1,6 @@
 package com.islamnotify.qibla.data.map
 
+import android.annotation.SuppressLint
 import android.content.ComponentCallbacks
 import android.content.res.Configuration
 import android.os.SystemClock
@@ -367,23 +368,26 @@ fun QiblaMapLens(
     Box(modifier = modifier.clip(shape)) {
         AndroidView(
             factory = { mapView },
-            update = { view ->
-                if (enableScroll) {
-                    view.setOnTouchListener { v, event ->
-                        when (event.actionMasked) {
-                            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE ->
-                                v.parent?.requestDisallowInterceptTouchEvent(true)
-                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
-                                v.parent?.requestDisallowInterceptTouchEvent(false)
-                        }
-                        false
-                    }
-                } else {
-                    view.setOnTouchListener(null)
-                }
-            },
+            update = { view -> configureScrollInterception(view, enableScroll) },
             modifier = Modifier.matchParentSize(),
         )
+    }
+}
+
+@SuppressLint("ClickableViewAccessibility")
+private fun configureScrollInterception(view: MapView, enableScroll: Boolean) {
+    if (enableScroll) {
+        view.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE ->
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                    v.parent?.requestDisallowInterceptTouchEvent(false)
+            }
+            false
+        }
+    } else {
+        view.setOnTouchListener(null)
     }
 }
 

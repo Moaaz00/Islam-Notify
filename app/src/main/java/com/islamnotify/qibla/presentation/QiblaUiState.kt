@@ -10,6 +10,8 @@ import com.islamnotify.qibla.domain.model.QiblaLocationState
 import com.islamnotify.qibla.domain.model.QiblaMode
 import com.islamnotify.qibla.domain.model.ShadowGuidance
 import com.islamnotify.qibla.domain.sensor.HeadingProviderType
+import kotlin.math.asin
+import kotlin.math.sin
 
 /**
  * Calm, non-blocking, dismissible one-tap suggestions surfaced under Model A
@@ -84,6 +86,11 @@ data class QiblaUiState(
     val isAligned: Boolean = false,
     val isTooTilted: Boolean = false,
     val magneticHealth: MagneticHealth = MagneticHealth.CLEAN,
+    val isCompassLocationRefreshing: Boolean = false,
+    val compassHeadingLocation: GeoPoint? = null,
+    val compassFieldLocation: GeoPoint? = null,
+    val compassHeadingHealth: MagneticHealth = MagneticHealth.UNAVAILABLE,
+    val compassFieldHealth: MagneticHealth = MagneticHealth.UNAVAILABLE,
     val hasRealGyroscope: Boolean = false,
     val hasMagnetometer: Boolean = true,
     val manualStep: Int = 1,
@@ -124,9 +131,72 @@ data class QiblaUiState(
     val isSunTooHigh: Boolean
         get() = shadowGuidance is ShadowGuidance.SunTooHighOverhead
 
-    /** `true` when magnetic readings are healthy enough for green glow / alignment haptic. */
+    /** The field model is anchored to the device, or the user's pin when GPS is absent. */
+    val compassReferenceLocation: GeoPoint?
+        get() = locationState.gpsFix?.point
+            ?: locationState.selectedLocation?.takeIf { locationState.isLocationManuallyPinned }
+
+    val hasCompassLocation: Boolean
+        get() = !isCompassLocationRefreshing && hasSelectedLocation && compassReferenceLocation != null
+
+    val isCompassPinTooFar: Boolean
+        get() {
+            if (!locationState.isLocationManuallyPinned) return false
+            val fix = locationState.gpsFix ?: return false
+            val pin = locationState.selectedLocation ?: return false
+            val accuracyMeters = fix.accuracyMeters?.takeIf { it.isFinite() && it >= 0f } ?: 0f
+            val bearing = bearingResult as? QiblaBearingResult.Bearing
+            val toleranceKm = maxOf(if (bearing?.isNearKaaba == true) 0.05 else 25.0, accuracyMeters / 1000.0)
+            return AngleMath.haversineDistanceKm(fix.point, pin) > toleranceKm
+        }
+
+    private val hasCurrentCompassField: Boolean
+        get() = compassReferenceLocation != null && compassFieldLocation == compassReferenceLocation
+
+    val hasCurrentCompassHeading: Boolean
+        get() = compassReferenceLocation != null && compassHeadingLocation == compassReferenceLocation
+
+    /** Approximate bearing uncertainty from the reported horizontal position accuracy. */
+    val compassLocationErrorDeg: Double
+        get() {
+            if (locationState.isLocationManuallyPinned) return 0.0
+            val accuracy = locationState.gpsFix?.accuracyMeters?.takeIf { it.isFinite() && it >= 0f }
+            if (bearingResult == QiblaBearingResult.AtKaaba || bearingResult == QiblaBearingResult.Antipodal) {
+                return if (accuracy != null && accuracy <= 1f) 0.0 else 180.0
+            }
+            val bearing = bearingResult as? QiblaBearingResult.Bearing ?: return 0.0
+            if (accuracy == null) return if (bearing.isNearKaaba) 180.0 else 0.0
+            val distanceRadians = bearing.distanceKm / 6371.0088
+            val crossTrackMeters = sin(distanceRadians) * 6_371_008.8
+            if (accuracy >= crossTrackMeters) return 180.0
+            return Math.toDegrees(asin(accuracy / crossTrackMeters))
+        }
+
+    val basicCompassHealth: MagneticHealth
+        get() = when {
+            !hasMagnetometer || !hasCompassLocation || isCompassPinTooFar || !hasCurrentCompassField ||
+                compassFieldHealth == MagneticHealth.UNAVAILABLE -> MagneticHealth.UNAVAILABLE
+            magneticHealth == MagneticHealth.JAMMED -> MagneticHealth.JAMMED
+            !hasCurrentCompassHeading -> MagneticHealth.UNAVAILABLE
+            compassHeadingHealth == MagneticHealth.JAMMED -> MagneticHealth.JAMMED
+            magneticHealth == MagneticHealth.CAUTION || compassFieldHealth != MagneticHealth.CLEAN ||
+                compassHeadingHealth == MagneticHealth.CAUTION ||
+                compassLocationErrorDeg > QiblaViewModel.ALIGN_ENTER_TOLERANCE_DEG -> MagneticHealth.CAUTION
+            else -> MagneticHealth.CLEAN
+        }
+
+    val canShowBasicCompassDirection: Boolean
+        get() = (basicCompassHealth == MagneticHealth.CLEAN || basicCompassHealth == MagneticHealth.CAUTION) &&
+            compassFieldHealth != MagneticHealth.JAMMED && !isTooTilted &&
+            compassLocationErrorDeg < 45.0
+
+    /** Whether a magnetic compass can confirm alignment. */
     val isLiveHeadingTrustworthy: Boolean
-        get() = hasMagnetometer && (debugBypassCone || magneticHealth == MagneticHealth.CLEAN)
+        get() = if (mode == QiblaMode.HONEST_COMPASS) {
+            basicCompassHealth == MagneticHealth.CLEAN && !isTooTilted
+        } else {
+            hasMagnetometer && (debugBypassCone || magneticHealth == MagneticHealth.CLEAN)
+        }
 
     /** `true` when Live Compass should render its honest amber/terracotta confidence cone. */
     val showLiveConfidenceCone: Boolean
@@ -163,8 +233,14 @@ data class QiblaUiState(
             0f
         } else {
             QiblaFallbackMath.computeConfidenceConeHalfAngleDeg(
-                health = if (hasMagnetometer) magneticHealth else MagneticHealth.UNAVAILABLE,
-                conservativeErrorDeg = conservativeErrorDeg,
+                health = when {
+                    mode == QiblaMode.HONEST_COMPASS && !canShowBasicCompassDirection -> MagneticHealth.UNAVAILABLE
+                    mode == QiblaMode.HONEST_COMPASS -> basicCompassHealth
+                    hasMagnetometer -> magneticHealth
+                    else -> MagneticHealth.UNAVAILABLE
+                },
+                conservativeErrorDeg = maxOf(conservativeErrorDeg ?: 0.0, compassLocationErrorDeg)
+                    .takeIf { mode == QiblaMode.HONEST_COMPASS } ?: conservativeErrorDeg,
             )
         }
 
@@ -179,7 +255,7 @@ data class QiblaUiState(
             mode == QiblaMode.PAN_PIN -> 0.0
             mode == QiblaMode.MANUAL_MAP && !isManualGuideActive -> manualMapAngleDeg
             mode == QiblaMode.SHADOW_MATCH -> qiblaBearingDeg ?: 0.0
-            mode == QiblaMode.HONEST_COMPASS && !hasMagnetometer -> 0.0
+            mode == QiblaMode.HONEST_COMPASS && !canShowBasicCompassDirection -> 0.0
             else -> headingDeg
         }
 
@@ -190,8 +266,7 @@ data class QiblaUiState(
      */
     val relativeArrowDeg: Double?
         get() = when {
-            mode == QiblaMode.HONEST_COMPASS &&
-                (!hasMagnetometer || magneticHealth == MagneticHealth.UNAVAILABLE) -> null
+            mode == QiblaMode.HONEST_COMPASS && !canShowBasicCompassDirection -> null
             else -> qiblaBearingDeg?.let { AngleMath.shortestAngleDelta(activeHeadingDeg, it) }
         }
 
@@ -246,9 +321,12 @@ data class QiblaUiState(
             },
             isCurrent = mode == QiblaMode.AUTO_ROTATE_MAP,
         )
-        val recommendManual = !hasMagnetometer ||
-            magneticHealth == MagneticHealth.CAUTION ||
-            magneticHealth == MagneticHealth.JAMMED
+        val isBasicCompassInterfered = if (mode == QiblaMode.HONEST_COMPASS) {
+            basicCompassHealth == MagneticHealth.CAUTION || basicCompassHealth == MagneticHealth.JAMMED
+        } else {
+            isInterfered
+        }
+        val recommendManual = !hasMagnetometer || isBasicCompassInterfered
         val manualMapOption = QiblaMethodOptionState(
             mode = QiblaMode.MANUAL_MAP,
             enabled = true,
@@ -272,7 +350,7 @@ data class QiblaUiState(
             enabled = hasMagnetometer,
             badge = when {
                 !hasMagnetometer -> QiblaMethodBadge.NO_COMPASS_SENSOR
-                isInterfered && !debugBypassCone -> QiblaMethodBadge.METAL_NEARBY
+                isBasicCompassInterfered -> QiblaMethodBadge.METAL_NEARBY
                 else -> QiblaMethodBadge.WORKS_OFFLINE
             },
             isCurrent = mode == QiblaMode.HONEST_COMPASS,

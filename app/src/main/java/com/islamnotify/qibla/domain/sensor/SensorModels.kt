@@ -1,5 +1,6 @@
 package com.islamnotify.qibla.domain.sensor
 
+import com.islamnotify.qibla.domain.model.GeoPoint
 import com.islamnotify.qibla.domain.model.MagneticHealth
 
 /**
@@ -12,6 +13,8 @@ enum class HeadingProviderType {
     ACCEL_MAG_RAW,
     NONE,
 }
+
+enum class HeadingAccuracy { UNKNOWN, NORMAL, LOW, UNRELIABLE }
 
 /**
  * Hardware/virtual sensor availability relevant to Qibla heading and interference detection.
@@ -38,6 +41,8 @@ data class MagneticExpectation(
     val expectedMicroTesla: Double,
     val expectedInclinationDeg: Double,
     val declinationDeg: Double,
+    val horizontalMicroTesla: Double? = null,
+    val location: GeoPoint? = null,
 )
 
 /**
@@ -68,6 +73,7 @@ data class MagneticHealthReport(
     val fieldVarianceMicroTesla: Double?,
     val gyroMagMismatchDeg: Double?,
     val reasons: List<String>,
+    val geomagneticLocation: GeoPoint? = null,
 )
 
 /**
@@ -76,10 +82,9 @@ data class MagneticHealthReport(
  * @property trueNorthHeadingDeg Clockwise heading from True North normalized to `[0.0, 360.0)`
  *   (or Magnetic North when [isTrueNorthCorrected] is `false`).
  * @property conservativeErrorDeg Optional conservative heading error estimate in degrees
- *   (available from `FusedOrientationProviderClient`).
+ *   from the device's heading provider.
  * @property provider Heading sensor source that generated this reading.
- * @property isTrueNorthCorrected `true` when magnetic declination is already accounted for
- *   (either internally by FOP with device location or explicitly by [DeclinationHelper]).
+ * @property isTrueNorthCorrected `true` when the local magnetic declination was applied.
  * @property pitchDeg Device pitch angle in degrees.
  * @property rollDeg Device roll angle in degrees.
  * @property isTooTilted `true` when pitch or roll exceeds [TiltGuard]'s threshold.
@@ -94,4 +99,7 @@ data class HeadingReading(
     val rollDeg: Double,
     val isTooTilted: Boolean,
     val timestampNanos: Long,
+    val accuracy: HeadingAccuracy = HeadingAccuracy.UNKNOWN,
+    val geomagneticLocation: GeoPoint? = null,
+    val displayRotation: Int? = null,
 )

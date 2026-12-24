@@ -8,18 +8,21 @@ import com.islamnotify.qibla.domain.math.AngleMath
 import com.islamnotify.qibla.domain.math.QiblaCalculator
 import com.islamnotify.qibla.domain.math.SolarCalculator
 import com.islamnotify.qibla.domain.model.GeoPoint
+import com.islamnotify.qibla.domain.model.LocationFix
 import com.islamnotify.qibla.domain.model.MagneticHealth
 import com.islamnotify.qibla.domain.model.QiblaBearingResult
 import com.islamnotify.qibla.domain.model.QiblaLocationState
 import com.islamnotify.qibla.domain.model.QiblaMode
 import com.islamnotify.qibla.domain.model.ShadowGuidance
 import com.islamnotify.qibla.domain.sensor.DeviceSensorCapabilities
+import com.islamnotify.qibla.domain.sensor.HeadingAccuracy
 import com.islamnotify.qibla.domain.sensor.HeadingProviderType
 import com.islamnotify.qibla.domain.sensor.HeadingReading
 import com.islamnotify.qibla.domain.sensor.MagneticHealthReport
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,6 +73,7 @@ class QiblaFallbackTest {
     private fun createVm(
         nowMillis: Long,
         hasMagnetometer: Boolean = true,
+        elapsedMillis: () -> Long = { nowMillis },
     ): QiblaViewModel = QiblaViewModel(
         sensorSource = FakeSensorSource(
             DeviceSensorCapabilities(
@@ -85,6 +89,7 @@ class QiblaFallbackTest {
         searchRepository = FakeSearchRepository(),
         overrideScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
         clockMillis = { nowMillis },
+        elapsedMillis = elapsedMillis,
     )
 
     private fun heading(
@@ -261,7 +266,7 @@ class QiblaFallbackTest {
         assertEquals(0, haptics.size)
         assertEquals(QiblaFallbackMath.CAUTION_CONE_HALF_ANGLE_DEG, vm.uiState.value.confidenceConeHalfAngleDeg, 1e-4f)
 
-        // Sustained JAMMED: even pointing dead-on at Qibla -> NEVER aligned, NO haptic, wider cone
+        // A severe disturbance withdraws the arrow and prevents alignment.
         repeat(QiblaViewModel.HEALTH_ESCALATION_SAMPLE_COUNT) {
             vm.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
         }
@@ -269,7 +274,9 @@ class QiblaFallbackTest {
         yield()
         assertFalse(vm.uiState.value.isAligned)
         assertEquals(0, haptics.size)
-        assertEquals(QiblaFallbackMath.JAMMED_CONE_HALF_ANGLE_DEG, vm.uiState.value.confidenceConeHalfAngleDeg, 1e-4f)
+        assertEquals(TurnCueKind.COMPASS_JAMMED, resolveTurnCue(vm.uiState.value))
+        assertNull(vm.uiState.value.relativeArrowDeg)
+        assertEquals(0f, vm.uiState.value.confidenceConeHalfAngleDeg, 1e-4f)
 
         job.cancel()
     }
@@ -288,23 +295,25 @@ class QiblaFallbackTest {
 
         val qibla = vm.uiState.value.qiblaBearingDeg!!
 
-        // Far away first
+        repeat(QiblaViewModel.INITIAL_HEALTH_CONFIRM_SAMPLES) {
+            vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+        }
         driveHeadingUntilSettled(vm, qibla + 40.0)
         assertFalse(vm.uiState.value.isAligned)
         assertEquals(0, haptics.size)
 
         // Within ±8° while CLEAN -> enters aligned and emits one haptic
-        driveHeadingUntilSettled(vm, qibla + 6.0, conservativeErrorDeg = 18.0)
+        driveHeadingUntilSettled(vm, qibla + 6.0, conservativeErrorDeg = 1.0)
         yield()
         assertTrue(vm.uiState.value.isAligned)
         assertEquals(1, haptics.size)
-        // Cone honestly widens to FOP conservativeErrorDeg when larger than CLEAN baseline (12°)
-        assertEquals(18f, vm.uiState.value.confidenceConeHalfAngleDeg, 1e-4f)
+        assertEquals(QiblaFallbackMath.CLEAN_CONE_HALF_ANGLE_DEG, vm.uiState.value.confidenceConeHalfAngleDeg, 1e-4f)
 
-        // Single transient CAUTION sample must NOT strobe cone or drop alignment immediately
+        // A suspect reading immediately revokes confirmation without a new haptic.
         vm.onMagneticHealthReport(healthReport(MagneticHealth.CAUTION))
         yield()
-        assertTrue(vm.uiState.value.isAligned)
+        assertFalse(vm.uiState.value.isAligned)
+        assertEquals(TurnCueKind.COMPASS_CAUTION, resolveTurnCue(vm.uiState.value))
 
         // Sustained degradation to CAUTION clears alignment cleanly with no haptic
         repeat(QiblaViewModel.HEALTH_ESCALATION_SAMPLE_COUNT) {
@@ -315,6 +324,206 @@ class QiblaFallbackTest {
         assertEquals(1, haptics.size)
 
         job.cancel()
+    }
+
+    @Test
+    fun `north bearing cannot align before corrected heading and magnetic samples arrive`() {
+        val vm = createVm(nowMillis = utc("2026-06-21T22:00:00Z"))
+        vm.setLocation(QiblaCalculator.KAABA.copy(latitude = 20.0), isManuallyPinned = true)
+        vm.selectMethod(QiblaMode.HONEST_COMPASS)
+        assertEquals(0.0, vm.uiState.value.qiblaBearingDeg!!, 1e-9)
+        repeat(QiblaViewModel.INITIAL_HEALTH_CONFIRM_SAMPLES) {
+            vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+        }
+        assertNull(vm.uiState.value.relativeArrowDeg)
+        assertFalse(vm.uiState.value.isAligned)
+
+        vm.onHeadingReading(heading(0.0).copy(isTrueNorthCorrected = false))
+        assertNull(vm.uiState.value.relativeArrowDeg)
+        assertFalse(vm.uiState.value.isAligned)
+
+        vm.onHeadingReading(heading(359.8))
+        assertEquals(0.2, vm.uiState.value.relativeArrowDeg!!, 1e-9)
+        assertTrue(vm.uiState.value.isAligned)
+
+        vm.onHeadingReading(heading(18.0))
+        assertFalse("Raw heading already left the alignment window", vm.uiState.value.isAligned)
+    }
+
+    @Test
+    fun `stale rotation frames cannot restore an arrow after the display turns`() {
+        val vm = createVm(nowMillis = utc("2026-06-21T22:00:00Z"))
+        vm.setLocation(cairo)
+        vm.selectMethod(QiblaMode.HONEST_COMPASS)
+        val bearing = vm.uiState.value.qiblaBearingDeg!!
+        val portraitReading = heading(bearing).copy(displayRotation = 0)
+        repeat(QiblaViewModel.INITIAL_HEALTH_CONFIRM_SAMPLES) {
+            vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+        }
+        vm.onHeadingReading(portraitReading)
+        assertTrue(vm.uiState.value.isAligned)
+
+        vm.updateDisplayRotation(2)
+        repeat(QiblaViewModel.INITIAL_HEALTH_CONFIRM_SAMPLES) {
+            vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+        }
+        vm.onHeadingReading(portraitReading)
+        assertNull(vm.uiState.value.relativeArrowDeg)
+        assertFalse(vm.uiState.value.isAligned)
+        vm.onHeadingReading(heading(bearing + 180.0).copy(displayRotation = 2))
+        assertEquals(180.0, vm.uiState.value.relativeArrowDeg!!, 1e-9)
+        assertFalse(vm.uiState.value.isAligned)
+    }
+
+    @Test
+    fun `returning from map alignment waits for a current Basic Compass heading`() {
+        val vm = createVm(nowMillis = utc("2026-06-21T22:00:00Z"))
+        vm.setLocation(cairo)
+        vm.selectMethod(QiblaMode.HONEST_COMPASS)
+        val bearing = vm.uiState.value.qiblaBearingDeg!!
+        repeat(QiblaViewModel.INITIAL_HEALTH_CONFIRM_SAMPLES) {
+            vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+        }
+        vm.onHeadingReading(heading(bearing))
+        assertTrue(vm.uiState.value.isAligned)
+
+        vm.selectMethod(QiblaMode.MANUAL_MAP)
+        vm.selectMethod(QiblaMode.HONEST_COMPASS)
+        assertNull(vm.uiState.value.relativeArrowDeg)
+        assertFalse(vm.uiState.value.isAligned)
+
+        vm.onHeadingReading(heading(bearing + 90.0))
+        assertEquals(-90.0, vm.uiState.value.relativeArrowDeg!!, 1e-9)
+        assertFalse(vm.uiState.value.isAligned)
+    }
+
+    @Test
+    fun `heading uncertainty overrides clean field without showing a red arrow`() {
+        val vm = createVm(nowMillis = utc("2026-06-21T22:00:00Z"))
+        vm.setLocation(cairo)
+        vm.selectMethod(QiblaMode.HONEST_COMPASS)
+        val bearing = vm.uiState.value.qiblaBearingDeg!!
+        repeat(QiblaViewModel.INITIAL_HEALTH_CONFIRM_SAMPLES) {
+            vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+        }
+
+        vm.onHeadingReading(heading(bearing, conservativeErrorDeg = 18.0))
+        assertEquals(TurnCueKind.COMPASS_CAUTION, resolveTurnCue(vm.uiState.value))
+        assertFalse(vm.uiState.value.isAligned)
+        assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, vm.uiState.value.suggestion)
+
+        vm.dismissSuggestion()
+        vm.onHeadingReading(heading(bearing).copy(accuracy = HeadingAccuracy.UNRELIABLE))
+        assertEquals(TurnCueKind.COMPASS_JAMMED, resolveTurnCue(vm.uiState.value))
+        assertNull(vm.uiState.value.relativeArrowDeg)
+        assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, vm.uiState.value.suggestion)
+    }
+
+    @Test
+    fun `single bad field sample suppresses direction and nearby good samples do not flash green`() {
+        var elapsed = 0L
+        val vm = createVm(nowMillis = utc("2026-06-21T22:00:00Z"), elapsedMillis = { elapsed })
+        vm.setLocation(cairo)
+        vm.selectMethod(QiblaMode.HONEST_COMPASS)
+        val bearing = vm.uiState.value.qiblaBearingDeg!!
+        repeat(QiblaViewModel.INITIAL_HEALTH_CONFIRM_SAMPLES) {
+            vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+        }
+        vm.onHeadingReading(heading(bearing))
+        assertTrue(vm.uiState.value.isAligned)
+
+        elapsed += 20
+        vm.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
+        assertFalse(vm.uiState.value.isAligned)
+        assertNull(vm.uiState.value.relativeArrowDeg)
+        elapsed += 100
+        vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+        vm.onHeadingReading(heading(bearing))
+        assertFalse(vm.uiState.value.isAligned)
+        assertNull(vm.uiState.value.relativeArrowDeg)
+
+        elapsed += 400
+        vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+        vm.onHeadingReading(heading(bearing))
+        assertTrue(vm.uiState.value.isAligned)
+
+        vm.onMagneticHealthReport(healthReport(MagneticHealth.UNAVAILABLE))
+        assertFalse(vm.uiState.value.isAligned)
+    }
+
+    @Test
+    fun `a stopped magnetometer cannot leave a green arrow while heading samples continue`() {
+        var elapsed = 0L
+        val vm = createVm(nowMillis = utc("2026-06-21T22:00:00Z"), elapsedMillis = { elapsed })
+        vm.setLocation(cairo)
+        vm.selectMethod(QiblaMode.HONEST_COMPASS)
+        val bearing = vm.uiState.value.qiblaBearingDeg!!
+        repeat(QiblaViewModel.INITIAL_HEALTH_CONFIRM_SAMPLES) {
+            vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+        }
+        vm.onHeadingReading(heading(bearing))
+        assertTrue(vm.uiState.value.isAligned)
+
+        elapsed += 1_501
+        vm.onHeadingReading(heading(bearing))
+        assertNull(vm.uiState.value.relativeArrowDeg)
+        assertFalse(vm.uiState.value.isAligned)
+        assertEquals(TurnCueKind.COMPASS_WAITING, resolveTurnCue(vm.uiState.value))
+    }
+
+    @Test
+    fun `leaving and re-entering sensor collection clears any old alignment`() = runBlocking {
+        val vm = createVm(nowMillis = utc("2026-06-21T22:00:00Z"))
+        vm.setLocation(cairo)
+        vm.selectMethod(QiblaMode.HONEST_COMPASS)
+        val bearing = vm.uiState.value.qiblaBearingDeg!!
+        val session = launch { vm.collectSensors() }
+        yield()
+        repeat(QiblaViewModel.INITIAL_HEALTH_CONFIRM_SAMPLES) {
+            vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+        }
+        vm.onHeadingReading(heading(bearing))
+        assertTrue(vm.uiState.value.isAligned)
+
+        session.cancelAndJoin()
+        assertNull(vm.uiState.value.relativeArrowDeg)
+        assertFalse(vm.uiState.value.isAligned)
+
+        val resumed = launch { vm.collectSensors() }
+        yield()
+        vm.onHeadingReading(heading(bearing))
+        assertNull(vm.uiState.value.relativeArrowDeg)
+        resumed.cancelAndJoin()
+    }
+
+    @Test
+    fun `near Kaaba a GPS uncertainty larger than target distance hides the arrow`() {
+        val vm = createVm(nowMillis = utc("2026-06-21T22:00:00Z"))
+        val position = QiblaCalculator.KAABA.copy(latitude = QiblaCalculator.KAABA.latitude - 0.0001)
+        vm.onGpsFix(LocationFix(position, accuracyMeters = 50f))
+        vm.selectMethod(QiblaMode.HONEST_COMPASS)
+        repeat(QiblaViewModel.INITIAL_HEALTH_CONFIRM_SAMPLES) {
+            vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+        }
+        vm.onHeadingReading(heading(0.0))
+        assertEquals(TurnCueKind.COMPASS_CAUTION, resolveTurnCue(vm.uiState.value))
+        assertNull(vm.uiState.value.relativeArrowDeg)
+        assertFalse(vm.uiState.value.isAligned)
+    }
+
+    @Test
+    fun `a distant pin cannot confirm alignment over the phone's current GPS position`() {
+        val vm = createVm(nowMillis = utc("2026-06-21T22:00:00Z"))
+        val london = GeoPoint(51.5074, -0.1278)
+        vm.setLocation(london, isManuallyPinned = true)
+        vm.onGpsFix(LocationFix(cairo, accuracyMeters = 20f))
+        vm.selectMethod(QiblaMode.HONEST_COMPASS)
+        repeat(QiblaViewModel.INITIAL_HEALTH_CONFIRM_SAMPLES) {
+            vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+        }
+        vm.onHeadingReading(heading(vm.uiState.value.qiblaBearingDeg!!))
+        assertEquals(TurnCueKind.COMPASS_LOCATION_NEEDED, resolveTurnCue(vm.uiState.value))
+        assertNull(vm.uiState.value.relativeArrowDeg)
     }
 
     @Test

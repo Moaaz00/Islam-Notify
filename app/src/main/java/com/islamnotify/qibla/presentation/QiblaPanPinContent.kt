@@ -72,6 +72,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.islamnotify.R
@@ -551,7 +552,7 @@ private fun CenterTeardropPin(
         Canvas(
             modifier = Modifier
                 .size(width = 36.dp, height = 46.dp)
-                .offset(y = (-23).dp - liftDp),
+                .offset { IntOffset(0, ((-23).dp - liftDp).roundToPx()) },
         ) {
             val w = size.width
             val h = size.height

@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.FusedLocationProviderClient
@@ -12,6 +13,8 @@ import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import com.islamnotify.location.domain.LocationRepository
 import com.islamnotify.location.domain.model.LocationMode
+import com.islamnotify.qibla.domain.math.AngleMath
+import com.islamnotify.qibla.domain.math.QiblaCalculator
 import com.islamnotify.qibla.domain.model.GeoPoint
 import com.islamnotify.qibla.domain.model.LocationFix
 import kotlinx.coroutines.CancellationException
@@ -70,7 +73,7 @@ class AndroidQiblaAppLocationSource(
             null
         }
 
-        val lastLocation = try {
+        val cachedLocation = try {
             withTimeoutOrNull(LAST_KNOWN_TIMEOUT_MS) {
                 fusedClient.lastLocation.await()
             }
@@ -80,14 +83,10 @@ class AndroidQiblaAppLocationSource(
             null
         }
 
-        // When Fine location is granted and the cached fix is missing or coarser than 25m,
-        // request a quick high-accuracy fix before falling back to lastLocation.
-        val needsFreshFineFix = hasFine && (
-            lastLocation == null ||
-                !lastLocation.hasAccuracy() ||
-                lastLocation.accuracy > FINE_ACCURACY_THRESHOLD_METERS
-            )
-        val freshLocation = if (needsFreshFineFix) requestFreshHighAccuracyLocation() else null
+        val lastLocation = cachedLocation?.takeIf(::isRecentFix)
+        val needsFreshFix = lastLocation == null || (hasFine &&
+            (!lastLocation.hasAccuracy() || lastLocation.accuracy > FINE_ACCURACY_THRESHOLD_METERS))
+        val freshLocation = if (needsFreshFix) requestFreshLocation(hasFine)?.takeIf(::isRecentFix) else null
         val fusedLocation = chooseBestLocation(lastLocation, freshLocation)
 
         if (fusedLocation != null) {
@@ -114,7 +113,8 @@ class AndroidQiblaAppLocationSource(
 
         if (savedAutomatic != null) {
             val point = GeoPoint(savedAutomatic.latitude, savedAutomatic.longitude)
-            if (point.isValid()) {
+            val age = System.currentTimeMillis() - savedAutomatic.updatedAt
+            if (point.isValid() && age in 0..maxAgeMillis(point)) {
                 return QiblaAppLocationFix(
                     fix = LocationFix(
                         point = point,
@@ -131,12 +131,12 @@ class AndroidQiblaAppLocationSource(
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun requestFreshHighAccuracyLocation(): Location? {
+    private suspend fun requestFreshLocation(hasFine: Boolean): Location? {
         val cancellation = CancellationTokenSource()
         return try {
             val request = CurrentLocationRequest.Builder()
-                .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
-                .setMaxUpdateAgeMillis(FRESH_MAX_AGE_MS)
+                .setPriority(if (hasFine) Priority.PRIORITY_HIGH_ACCURACY else Priority.PRIORITY_BALANCED_POWER_ACCURACY)
+                .setMaxUpdateAgeMillis(0L)
                 .setDurationMillis(FRESH_DURATION_MS)
                 .build()
             withTimeoutOrNull(FRESH_DURATION_MS + 500L) {
@@ -150,6 +150,20 @@ class AndroidQiblaAppLocationSource(
             cancellation.cancel()
         }
     }
+
+    private fun isRecentFix(location: Location): Boolean {
+        val point = GeoPoint(location.latitude, location.longitude)
+        val ageNanos = SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos
+        return point.isValid() && location.elapsedRealtimeNanos > 0L &&
+            ageNanos in 0..(maxAgeMillis(point) * 1_000_000L)
+    }
+
+    private fun maxAgeMillis(point: GeoPoint): Long =
+        if (AngleMath.haversineDistanceKm(point, QiblaCalculator.KAABA) < 10.0) {
+            NEAR_KAABA_MAX_AGE_MS
+        } else {
+            LAST_LOCATION_MAX_AGE_MS
+        }
 
     private fun chooseBestLocation(last: Location?, fresh: Location?): Location? = when {
         fresh == null -> last
@@ -190,7 +204,8 @@ class AndroidQiblaAppLocationSource(
     private companion object {
         const val LAST_KNOWN_TIMEOUT_MS = 2_000L
         const val FRESH_DURATION_MS = 3_500L
-        const val FRESH_MAX_AGE_MS = 60_000L
+        const val LAST_LOCATION_MAX_AGE_MS = 120_000L
+        const val NEAR_KAABA_MAX_AGE_MS = 10_000L
         const val FINE_ACCURACY_THRESHOLD_METERS = 25f
         const val LABEL_MATCH_RADIUS_METERS = 25_000f
     }

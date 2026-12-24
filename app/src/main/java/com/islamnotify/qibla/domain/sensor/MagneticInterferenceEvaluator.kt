@@ -9,7 +9,7 @@ import kotlin.math.sqrt
 /**
  * Stateful per-session magnetic interference smoke-alarm evaluator (pure Kotlin, zero Android deps).
  *
- * Combines up to five checks:
+ * Combines the available checks:
  * 1. Bias-corrected field magnitude `|B|` vs WMM expectation (±15% clean / ±30% caution / >±30% jammed),
  *    or fallback sanity range `20..70 µT` when no location expectation is available.
  * 2. Magnetic dip (inclination) error against expected inclination when gravity is provided.
@@ -24,6 +24,7 @@ import kotlin.math.sqrt
  * 3. Sliding-window magnitude swing (`max - min`) while rotating to detect soft-iron distortion.
  * 4. Hard-iron bias jump relative to the session's initial uncalibrated bias estimate.
  * 5. Optional gyro-vs-magnetometer turn cross-check via [recordTurnComparison].
+ * 6. Agreement between the platform's fused azimuth and a contemporaneous direct magnetic reading.
  */
 class MagneticInterferenceEvaluator(
     private val windowSize: Int = DEFAULT_WINDOW_SIZE,
@@ -51,6 +52,7 @@ class MagneticInterferenceEvaluator(
         sample: MagneticSample,
         expectation: MagneticExpectation? = null,
         gravityVector: FloatArray? = null,
+        vectorHeadingDeltaDeg: Double? = null,
     ): MagneticHealthReport {
         val bx: Double
         val by: Double
@@ -85,6 +87,14 @@ class MagneticInterferenceEvaluator(
             reasons.add(reason)
             if (severityOf(candidate) > severityOf(health)) {
                 health = candidate
+            }
+        }
+
+        // The horizontal field establishes north. Total intensity can be normal near a magnetic pole.
+        expectation?.horizontalMicroTesla?.let { horizontal ->
+            when {
+                horizontal < MIN_HORIZONTAL_FIELD_UT -> escalate(MagneticHealth.JAMMED, "Magnetic blackout zone")
+                horizontal < CAUTION_HORIZONTAL_FIELD_UT -> escalate(MagneticHealth.CAUTION, "Weak horizontal magnetic field")
             }
         }
 
@@ -140,6 +150,13 @@ class MagneticInterferenceEvaluator(
                 // Earth's field points DOWN in Northern Hemisphere (+inclination), so dot(B, gravityUnit) < 0.
                 val dotBG = bx * (gx / gMag) + by * (gy / gMag) + bz * (gz / gMag)
                 val sinInclination = (-dotBG / magnitude).coerceIn(-1.0, 1.0)
+                val horizontal = magnitude * sqrt((1.0 - sinInclination * sinInclination).coerceAtLeast(0.0))
+                when {
+                    horizontal < MIN_HORIZONTAL_FIELD_UT ->
+                        escalate(MagneticHealth.JAMMED, "Measured horizontal field is too weak for a heading")
+                    horizontal < CAUTION_HORIZONTAL_FIELD_UT ->
+                        escalate(MagneticHealth.CAUTION, "Measured horizontal field is weak")
+                }
                 val measuredInclinationDeg = Math.toDegrees(asin(sinInclination))
                 val error = abs(measuredInclinationDeg - expectedInclination)
                 inclinationErrorDeg = error
@@ -273,6 +290,16 @@ class MagneticInterferenceEvaluator(
             }
         }
 
+        val azimuthDisagreement = vectorHeadingDeltaDeg?.takeIf { it.isFinite() }?.let(::abs)
+        if (azimuthDisagreement != null) {
+            when {
+                azimuthDisagreement >= 45.0 ->
+                    escalate(MagneticHealth.JAMMED, "Heading sources differ by ${fmt(azimuthDisagreement)}°")
+                azimuthDisagreement >= 25.0 ->
+                    escalate(MagneticHealth.CAUTION, "Heading sources differ by ${fmt(azimuthDisagreement)}°")
+            }
+        }
+
         return MagneticHealthReport(
             health = health,
             measuredMicroTesla = magnitude,
@@ -281,6 +308,7 @@ class MagneticInterferenceEvaluator(
             fieldVarianceMicroTesla = fieldVariance,
             gyroMagMismatchDeg = mismatch,
             reasons = reasons,
+            geomagneticLocation = expectation?.location,
         )
     }
 
@@ -406,6 +434,7 @@ class MagneticInterferenceEvaluator(
         fieldVarianceMicroTesla = null,
         gyroMagMismatchDeg = lastGyroMagMismatchDeg,
         reasons = listOf(reason),
+        geomagneticLocation = expectation?.location,
     )
 
     private fun severityOf(health: MagneticHealth): Int = when (health) {
@@ -445,6 +474,8 @@ class MagneticInterferenceEvaluator(
         const val GYRO_MAG_JAMMED_MISMATCH_DEG = 35.0
         const val GYRO_MAG_MISMATCH_TTL_NANOS = 6_000_000_000L
         const val GYRO_MAG_MISMATCH_TTL_SAMPLES = 90
+        private const val MIN_HORIZONTAL_FIELD_UT = 2.0
+        private const val CAUTION_HORIZONTAL_FIELD_UT = 6.0
         private const val MIN_VECTOR_NORM = 1e-3
     }
 }

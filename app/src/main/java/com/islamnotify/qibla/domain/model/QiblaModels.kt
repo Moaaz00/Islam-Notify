@@ -41,10 +41,10 @@ sealed interface QiblaBearingResult {
         val isNearKaaba: Boolean,
     ) : QiblaBearingResult
 
-    /** At the exact Kaaba coordinates, closer than 1 meter, or when bearing math yields NaN/Infinity. */
+    /** At or within one meter of the Kaaba coordinates. */
     data object AtKaaba : QiblaBearingResult
 
-    /** Near the antipode of the Kaaba where every great-circle direction is valid. */
+    /** Within the numerical tolerance of the Kaaba’s exact antipode. */
     data object Antipodal : QiblaBearingResult
 }
 

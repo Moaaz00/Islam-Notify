@@ -58,14 +58,13 @@ object QiblaModule {
         @ApplicationContext context: Context,
     ): QiblaLocationSearchRepository = AndroidQiblaLocationSearchRepository(context)
 
+    // Each Qibla ViewModel owns its display rotation and local magnetic model.
     @Provides
-    @Singleton
     fun provideHeadingSensorEngine(
         @ApplicationContext context: Context,
     ): HeadingSensorEngine = HeadingSensorEngine(context)
 
     @Provides
-    @Singleton
     fun provideQiblaSensorSource(
         engine: HeadingSensorEngine,
     ): QiblaSensorSource = HeadingSensorEngineSource(engine)

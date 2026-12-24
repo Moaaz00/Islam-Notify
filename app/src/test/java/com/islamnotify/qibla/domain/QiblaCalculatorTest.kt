@@ -57,11 +57,38 @@ class QiblaCalculatorTest {
     }
 
     @Test
-    fun `antipodal point and nearby points within 10 km return Antipodal`() {
+    fun `only the exact antipode lacks a unique bearing`() {
         assertEquals(QiblaBearingResult.Antipodal, QiblaCalculator.calculate(QiblaCalculator.KAABA_ANTIPODE))
-        // ~5 km north of the antipode.
-        val nearAntipode = GeoPoint(-21.422487 + 0.045, -140.173794)
-        assertEquals(QiblaBearingResult.Antipodal, QiblaCalculator.calculate(nearAntipode))
+        val nearAntipode = QiblaCalculator.KAABA_ANTIPODE.copy(
+            latitude = QiblaCalculator.KAABA_ANTIPODE.latitude + 0.045,
+        )
+        val bearing = QiblaCalculator.calculate(nearAntipode) as QiblaBearingResult.Bearing
+        assertEquals(0.0, bearing.degreesFromTrueNorth, 1e-8)
+    }
+
+    @Test
+    fun `bearing and distance use the same Kaaba target within a few meters`() {
+        val kaaba = QiblaCalculator.KAABA
+        val north = QiblaCalculator.calculate(kaaba.copy(latitude = kaaba.latitude + 0.000018))
+            as QiblaBearingResult.Bearing
+        val south = QiblaCalculator.calculate(kaaba.copy(latitude = kaaba.latitude - 0.000018))
+            as QiblaBearingResult.Bearing
+        assertEquals(180.0, north.degreesFromTrueNorth, 1e-8)
+        assertEquals(0.0, south.degreesFromTrueNorth, 1e-8)
+        assertEquals(north.distanceKm, south.distanceKm, 1e-9)
+    }
+
+    @Test
+    fun `bearings are periodic across the antimeridian and undefined at the poles`() {
+        val east = QiblaCalculator.calculate(GeoPoint(-15.0, 180.0))
+        val west = QiblaCalculator.calculate(GeoPoint(-15.0, -180.0))
+        assertEquals(
+            (east as QiblaBearingResult.Bearing).degreesFromTrueNorth,
+            (west as QiblaBearingResult.Bearing).degreesFromTrueNorth,
+            1e-8,
+        )
+        assertNull(QiblaCalculator.calculate(GeoPoint(90.0, 0.0)))
+        assertNull(QiblaCalculator.calculate(GeoPoint(-90.0, 0.0)))
     }
 
     @Test

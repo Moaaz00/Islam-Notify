@@ -1,6 +1,5 @@
 package com.islamnotify.qibla.presentation
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -76,8 +75,8 @@ object QiblaFallbackMath {
 
     /**
      * Half-angle (in degrees) of the translucent confidence fan drawn around the Qibla arrow in
-     * Honest Compass mode. Scales honestly with [health] and optional FOP [conservativeErrorDeg].
-     * Returns `0f` when magnetometer readings are unavailable.
+     * the compass dial. Its baseline is a visual indicator, augmented by the provider's error estimate
+     * when available.
      */
     fun computeConfidenceConeHalfAngleDeg(
         health: MagneticHealth,
@@ -89,11 +88,11 @@ object QiblaFallbackMath {
             MagneticHealth.JAMMED -> JAMMED_CONE_HALF_ANGLE_DEG
             MagneticHealth.UNAVAILABLE -> return 0f
         }
-        val fopError = conservativeErrorDeg
+        val estimatedError = conservativeErrorDeg
             ?.takeIf { it.isFinite() && it > 0.0 }
             ?.toFloat()
             ?: 0f
-        return maxOf(baseline, fopError).coerceAtMost(MAX_CONE_HALF_ANGLE_DEG)
+        return maxOf(baseline, estimatedError).coerceAtMost(MAX_CONE_HALF_ANGLE_DEG)
     }
 }
 
@@ -347,41 +346,18 @@ fun HonestCompassDialContent(
     val ringColor = if (isDark) Color(0xFF474E47) else Color(0xFFCCCAB9)
     val tickColor = if (isDark) Color(0xFF7B857B).copy(alpha = 0.45f) else Color(0xFF7D7B6E).copy(alpha = 0.35f)
 
-    val hasSensor = uiState.hasMagnetometer && uiState.magneticHealth != MagneticHealth.UNAVAILABLE
-    val isClean = hasSensor && uiState.magneticHealth == MagneticHealth.CLEAN
-    val effectiveAligned = isClean && uiState.isAligned && !uiState.isTooTilted
-
-    val targetConeColor = when {
-        !hasSensor -> Color.Transparent
-        uiState.magneticHealth == MagneticHealth.CLEAN -> palette.goodGlow
-        uiState.magneticHealth == MagneticHealth.CAUTION -> palette.caution
-        else -> palette.terra
+    val health = uiState.basicCompassHealth
+    val effectiveAligned = uiState.isAligned && uiState.isLiveHeadingTrustworthy
+    val coneColor = if (health == MagneticHealth.CAUTION) palette.caution else palette.goodGlow
+    val arrowAccent = when {
+        health == MagneticHealth.CAUTION -> palette.caution
+        effectiveAligned -> palette.goodGlow
+        else -> palette.good
     }
-    val targetArrowAccent = when {
-        !hasSensor -> palette.good
-        uiState.magneticHealth == MagneticHealth.CLEAN -> if (effectiveAligned) palette.goodGlow else palette.good
-        uiState.magneticHealth == MagneticHealth.CAUTION -> palette.caution
-        else -> palette.terra
-    }
-    val coneColor by animateColorAsState(
-        targetValue = targetConeColor,
-        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
-        label = "honestConeColor",
-    )
-    val arrowAccent by animateColorAsState(
-        targetValue = targetArrowAccent,
-        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
-        label = "honestArrowColor",
-    )
     val coneHalfAngle by animateFloatAsState(
         targetValue = uiState.confidenceConeHalfAngleDeg,
         animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
         label = "honestConeHalfAngle",
-    )
-    val coneAlpha by animateFloatAsState(
-        targetValue = if (hasSensor && uiState.confidenceConeHalfAngleDeg > 0f) 1f else 0f,
-        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
-        label = "honestConeAlpha",
     )
     val arrowRotation = uiState.relativeArrowDeg
 
@@ -429,48 +405,29 @@ fun HonestCompassDialContent(
             )
 
             // Translucent confidence fan/cone centered around the Qibla arrow
-            if (hasSensor && arrowRotation != null && coneHalfAngle > 0.5f && coneAlpha > 0.01f) {
+            if (arrowRotation != null && coneHalfAngle > 0.5f) {
                 drawConfidenceCone(
                     arrowRotationDeg = arrowRotation.toFloat(),
-                    coneHalfAngleDeg = coneHalfAngle,
+                    coneHalfAngleDeg = if (health == MagneticHealth.CAUTION) {
+                        maxOf(coneHalfAngle, uiState.confidenceConeHalfAngleDeg)
+                    } else {
+                        coneHalfAngle
+                    },
                     coneColor = coneColor,
                     isDark = isDark,
-                    alphaMultiplier = coneAlpha,
                 )
             }
         }
 
-        if (!hasSensor) {
-            // Honest plain-language unavailable sensor notice (never a fake arrow or green glow)
-            Column(
-                modifier = Modifier.padding(horizontal = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                NoCompassBadge(
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    bg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                )
-                Text(
-                    text = stringResource(R.string.qibla_compass_unavailable_notice),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontFamily = MainFont,
-                    fontSize = 12.5.sp,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 17.sp,
-                )
-            }
-        } else {
-            if (arrowRotation != null) {
-                QiblaArrowOverlay(
-                    arrowRotationDeg = arrowRotation.toFloat(),
-                    lensSize = lensSize,
-                    isAligned = effectiveAligned,
-                    accentColor = arrowAccent,
-                )
-            }
-            UserCenterDot(isAligned = effectiveAligned)
+        if (arrowRotation != null) {
+            QiblaArrowOverlay(
+                arrowRotationDeg = arrowRotation.toFloat(),
+                lensSize = lensSize,
+                isAligned = effectiveAligned,
+                accentColor = arrowAccent,
+            )
         }
+        UserCenterDot(isAligned = effectiveAligned)
     }
 }
 
@@ -530,8 +487,8 @@ internal fun LiveConfidenceConeOverlay(
     arrowRotationDeg: Float,
     coneHalfAngleDeg: Float,
     coneColor: Color,
-    alphaMultiplier: Float = 1f,
     modifier: Modifier = Modifier,
+    alphaMultiplier: Float = 1f,
 ) {
     val isDark = MaterialTheme.colorScheme.isDark
     Canvas(modifier = modifier.fillMaxSize()) {
@@ -575,33 +532,6 @@ private fun OverheadSunBadge(
                     cap = StrokeCap.Round,
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun NoCompassBadge(
-    color: Color,
-    bg: Color,
-) {
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .background(bg, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(modifier = Modifier.size(24.dp)) {
-            val c = Offset(size.width / 2f, size.height / 2f)
-            val r = size.minDimension * 0.42f
-            drawCircle(color = color, radius = r, center = c, style = Stroke(1.8.dp.toPx()))
-            // Crossed-out slash indicating no compass sensor
-            drawLine(
-                color = color,
-                start = Offset(c.x - r * 0.72f, c.y + r * 0.72f),
-                end = Offset(c.x + r * 0.72f, c.y - r * 0.72f),
-                strokeWidth = 1.8.dp.toPx(),
-                cap = StrokeCap.Round,
-            )
         }
     }
 }

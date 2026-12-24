@@ -1,6 +1,7 @@
 package com.islamnotify.location.data
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
@@ -51,14 +52,21 @@ class FusedDeviceLocationSource @Inject constructor(
         return null
     }
 
-    override suspend fun lastKnown(): DeviceFix? = try {
-        withTimeoutOrNull(LAST_KNOWN_TIMEOUT_MS) { fusedClient.lastLocation.await() }?.toFix()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        // SecurityException if the permission was revoked just now, ApiException without Play services.
-        Log.w(TAG, "lastKnown failed: ${e.javaClass.simpleName}")
-        null
+    @SuppressLint("MissingPermission")
+    override suspend fun lastKnown(): DeviceFix? {
+        if (!hasFinePermission() && !hasCoarsePermission()) return null
+        return try {
+            withTimeoutOrNull(LAST_KNOWN_TIMEOUT_MS) { fusedClient.lastLocation.await() }?.toFix()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SecurityException) {
+            Log.w(TAG, "lastKnown denied: ${e.javaClass.simpleName}")
+            null
+        } catch (e: Exception) {
+            // ApiException without Play services.
+            Log.w(TAG, "lastKnown failed: ${e.javaClass.simpleName}")
+            null
+        }
     }
 
     override suspend fun current(): DeviceFix? {
@@ -69,8 +77,10 @@ class FusedDeviceLocationSource @Inject constructor(
         return request.await()
     }
 
+    @SuppressLint("MissingPermission")
     private suspend fun requestCurrent(): DeviceFix? {
         val hasFine = hasFinePermission()
+        if (!hasFine && !hasCoarsePermission()) return null
         val cachedFresh = freshLastKnown()
         // Fast path: reuse a fresh last-known fix if we only have approximate permission or if
         // the cached fix already has fine accuracy (<= 25 m).
@@ -112,16 +122,23 @@ class FusedDeviceLocationSource @Inject constructor(
             location.hasAccuracy() && location.accuracy.isFinite() && location.accuracy <= FINE_ACCURACY_THRESHOLD_METERS
     }
 
-    private suspend fun freshLastKnown(): FreshLocation? = try {
-        val loc = withTimeoutOrNull(FRESH_LAST_KNOWN_TIMEOUT_MS) { fusedClient.lastLocation.await() }
-            ?: return null
-        val ageMs = (SystemClock.elapsedRealtimeNanos() - loc.elapsedRealtimeNanos) / 1_000_000L
-        if (ageMs in 0..FRESH_LAST_KNOWN_MS) FreshLocation(loc) else null
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Log.w(TAG, "freshLastKnown failed: ${e.javaClass.simpleName}")
-        null
+    @SuppressLint("MissingPermission")
+    private suspend fun freshLastKnown(): FreshLocation? {
+        if (!hasFinePermission() && !hasCoarsePermission()) return null
+        return try {
+            val loc = withTimeoutOrNull(FRESH_LAST_KNOWN_TIMEOUT_MS) { fusedClient.lastLocation.await() }
+                ?: return null
+            val ageMs = (SystemClock.elapsedRealtimeNanos() - loc.elapsedRealtimeNanos) / 1_000_000L
+            if (ageMs in 0..FRESH_LAST_KNOWN_MS) FreshLocation(loc) else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SecurityException) {
+            Log.w(TAG, "freshLastKnown denied: ${e.javaClass.simpleName}")
+            null
+        } catch (e: Exception) {
+            Log.w(TAG, "freshLastKnown failed: ${e.javaClass.simpleName}")
+            null
+        }
     }
 
     private fun hasFinePermission(): Boolean =

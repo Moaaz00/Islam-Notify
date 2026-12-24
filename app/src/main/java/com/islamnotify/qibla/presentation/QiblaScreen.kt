@@ -5,7 +5,10 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
+import android.hardware.display.DisplayManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -89,7 +92,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -114,7 +116,6 @@ import com.islamnotify.R
 import com.islamnotify.main.presentation.MainFont
 import com.islamnotify.main.presentation.tightTextStyle
 import com.islamnotify.qibla.data.location.QiblaSearchResult
-import com.islamnotify.qibla.data.map.MapLibreInitializer
 import com.islamnotify.qibla.data.map.QiblaMapConfig
 import com.islamnotify.qibla.data.map.QiblaMapLens
 import com.islamnotify.qibla.domain.model.GeoPoint
@@ -150,14 +151,6 @@ fun QiblaRoute(
         (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     }
 
-    // Guarantee MapLibre singleton, User-Agent, and ambient cache cap before any MapView is created.
-    remember(context, isActiveTab) {
-        if (isActiveTab) {
-            MapLibreInitializer.ensureInitialized(context)
-        }
-        true
-    }
-
     // Lock screen to portrait only while Qibla is the active screen, restoring prior orientation
     // when switching tabs or leaving (never during configuration changes).
     DisposableEffect(context, isActiveTab) {
@@ -176,38 +169,46 @@ fun QiblaRoute(
         }
     }
 
-    // Keep sensor engine synced with live display rotation (Android 16/17 large-screen/foldable overrides).
-    val configuration = LocalConfiguration.current
-    LaunchedEffect(context, configuration, viewModel, isActiveTab) {
-        if (!isActiveTab) return@LaunchedEffect
-        val activity = context.findActivity() ?: return@LaunchedEffect
-        val rotation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            activity.display?.rotation
-        } else {
-            @Suppress("DEPRECATION")
-            activity.windowManager?.defaultDisplay?.rotation
-        } ?: return@LaunchedEffect
-        viewModel.updateDisplayRotation(rotation)
+    // A 180-degree display rotation can leave Configuration unchanged.
+    DisposableEffect(context, viewModel, isActiveTab) {
+        val activity = context.findActivity()
+        val displayManager = context.getSystemService(DisplayManager::class.java)
+        if (!isActiveTab || activity == null || displayManager == null) {
+            return@DisposableEffect onDispose {}
+        }
+        fun updateRotation() {
+            val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                activity.display
+            } else {
+                @Suppress("DEPRECATION")
+                activity.windowManager.defaultDisplay
+            }
+            display?.let { viewModel.updateDisplayRotation(it.rotation) }
+        }
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+            override fun onDisplayRemoved(displayId: Int) = Unit
+            override fun onDisplayChanged(displayId: Int) = updateRotation()
+        }
+        displayManager.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
+        updateRotation()
+        onDispose { displayManager.unregisterDisplayListener(listener) }
     }
 
-    // Lifecycle-safe sensor, connectivity, existing GPS hook, and 60s shadow refresh while active & STARTED.
     LaunchedEffect(lifecycleOwner, viewModel, isActiveTab) {
         if (!isActiveTab) return@LaunchedEffect
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             launch { viewModel.collectSensors() }
             launch { viewModel.collectConnectivity() }
             launch { viewModel.loadAppLocationIfPermitted() }
             launch { viewModel.refreshShadowGuidancePeriodically() }
-        }
-    }
-
-    // Single subtle haptic tick + ripple pulse on false -> true alignment transitions only
-    LaunchedEffect(viewModel, isActiveTab) {
-        if (!isActiveTab) return@LaunchedEffect
-        viewModel.hapticEvents.collect {
-            alignmentPulseKey++
-            performSubtleAlignmentTick(context) {
-                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+            launch {
+                viewModel.hapticEvents.collect {
+                    alignmentPulseKey++
+                    performSubtleAlignmentTick(context) {
+                        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                }
             }
         }
     }
@@ -500,7 +501,11 @@ fun QiblaScreen(
                                                         Spacer(Modifier.height(10.dp))
                                                         QiblaSuggestionCard(
                                                             suggestion = activeSuggestion,
-                                                            magneticHealth = uiState.magneticHealth,
+                                                            magneticHealth = if (uiState.mode == QiblaMode.HONEST_COMPASS) {
+                                                                uiState.basicCompassHealth
+                                                            } else {
+                                                                uiState.magneticHealth
+                                                            },
                                                             onSelectMethod = onSelectMethod,
                                                             onDismiss = onDismissSuggestion,
                                                         )
@@ -770,6 +775,8 @@ internal enum class TurnCueKind {
     COMPASS_CAUTION,
     COMPASS_JAMMED,
     COMPASS_UNAVAILABLE,
+    COMPASS_WAITING,
+    COMPASS_LOCATION_NEEDED,
 }
 
 @Composable
@@ -800,7 +807,10 @@ private fun QiblaStatusPill(uiState: QiblaUiState) {
             palette.goodSoft,
             palette.good.copy(alpha = 0.28f),
             palette.good,
-            stringResource(R.string.qibla_facing),
+            stringResource(
+                if (uiState.mode == QiblaMode.HONEST_COMPASS) R.string.qibla_compass_estimated_alignment
+                else R.string.qibla_facing,
+            ),
         )
         TurnCueKind.TURN_LEFT -> Quad(
             MaterialTheme.colorScheme.surface,
@@ -855,6 +865,15 @@ private fun QiblaStatusPill(uiState: QiblaUiState) {
             MaterialTheme.colorScheme.outlineVariant,
             MaterialTheme.colorScheme.onSurfaceVariant,
             stringResource(R.string.qibla_compass_unavailable_pill),
+        )
+        TurnCueKind.COMPASS_WAITING, TurnCueKind.COMPASS_LOCATION_NEEDED -> Quad(
+            MaterialTheme.colorScheme.surfaceVariant,
+            MaterialTheme.colorScheme.outlineVariant,
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            stringResource(
+                if (cue == TurnCueKind.COMPASS_WAITING) R.string.qibla_compass_waiting
+                else R.string.qibla_compass_location_needed,
+            ),
         )
     }
 
@@ -947,18 +966,25 @@ private fun SmallDirectionArrow(
 internal fun resolveTurnCue(uiState: QiblaUiState): TurnCueKind {
     val arrowDeg = uiState.relativeArrowDeg
     val isLiveMagMode = uiState.mode == QiblaMode.AUTO_ROTATE_MAP || uiState.mode == QiblaMode.HONEST_COMPASS
+    val isBasic = uiState.mode == QiblaMode.HONEST_COMPASS
+    val health = if (isBasic) uiState.basicCompassHealth else uiState.magneticHealth
     return when {
+        isBasic && uiState.isCompassLocationRefreshing -> TurnCueKind.COMPASS_WAITING
+        isBasic && (!uiState.hasCompassLocation || uiState.isCompassPinTooFar) ->
+            TurnCueKind.COMPASS_LOCATION_NEEDED
+        isBasic && (uiState.bearingResult == QiblaBearingResult.AtKaaba ||
+            uiState.bearingResult == QiblaBearingResult.Antipodal) &&
+            uiState.compassLocationErrorDeg > QiblaViewModel.ALIGN_ENTER_TOLERANCE_DEG -> TurnCueKind.COMPASS_CAUTION
         uiState.bearingResult is QiblaBearingResult.AtKaaba -> TurnCueKind.AT_KAABA
         uiState.bearingResult is QiblaBearingResult.Antipodal -> TurnCueKind.ANTIPODAL
         uiState.mode == QiblaMode.SHADOW_MATCH && uiState.isSunTooHigh -> TurnCueKind.SHADOW_TOO_HIGH
         uiState.mode == QiblaMode.SHADOW_MATCH -> TurnCueKind.SHADOW_READY
-        isLiveMagMode &&
-            (!uiState.hasMagnetometer ||
-                (!uiState.debugBypassCone && uiState.magneticHealth == MagneticHealth.UNAVAILABLE)) ->
-            TurnCueKind.COMPASS_UNAVAILABLE
-        isLiveMagMode && !uiState.debugBypassCone && uiState.magneticHealth == MagneticHealth.JAMMED ->
+        isLiveMagMode && !uiState.hasMagnetometer -> TurnCueKind.COMPASS_UNAVAILABLE
+        isBasic && uiState.isTooTilted && uiState.hasCurrentCompassHeading -> TurnCueKind.TILTED
+        isBasic && health == MagneticHealth.UNAVAILABLE -> TurnCueKind.COMPASS_WAITING
+        isLiveMagMode && (isBasic || !uiState.debugBypassCone) && health == MagneticHealth.JAMMED ->
             TurnCueKind.COMPASS_JAMMED
-        isLiveMagMode && !uiState.debugBypassCone && uiState.magneticHealth == MagneticHealth.CAUTION ->
+        isLiveMagMode && (isBasic || !uiState.debugBypassCone) && health == MagneticHealth.CAUTION ->
             TurnCueKind.COMPASS_CAUTION
         uiState.isTooTilted &&
             (
@@ -1131,12 +1157,17 @@ private fun QiblaLensStage(
         animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
         label = "liveArrowAccent",
     )
+    val compassHealth = if (uiState.mode == QiblaMode.HONEST_COMPASS) {
+        uiState.basicCompassHealth
+    } else {
+        uiState.magneticHealth
+    }
     val targetBorderColor = when {
         isEffectiveAligned -> palette.goodGlow
         isLiveMagMode && !uiState.debugBypassCone && uiState.hasMagnetometer &&
-            uiState.magneticHealth == MagneticHealth.JAMMED -> palette.terra.copy(alpha = 0.55f)
+            compassHealth == MagneticHealth.JAMMED -> palette.terra.copy(alpha = 0.55f)
         isLiveMagMode && !uiState.debugBypassCone && uiState.hasMagnetometer &&
-            uiState.magneticHealth == MagneticHealth.CAUTION -> palette.caution.copy(alpha = 0.55f)
+            compassHealth == MagneticHealth.CAUTION -> palette.caution.copy(alpha = 0.55f)
         else -> MaterialTheme.colorScheme.outlineVariant
     }
     val borderColor by animateColorAsState(
@@ -1167,10 +1198,12 @@ private fun QiblaLensStage(
             contentAlignment = Alignment.Center,
         ) {
             // Subtle rotating True North cardinal ring outside bezel
-            TrueNorthCardinalRing(
-                activeHeadingDeg = uiState.activeHeadingDeg.toFloat(),
-                lensSize = lensSize,
-            )
+            if (uiState.mode != QiblaMode.HONEST_COMPASS || uiState.canShowBasicCompassDirection) {
+                TrueNorthCardinalRing(
+                    activeHeadingDeg = uiState.activeHeadingDeg.toFloat(),
+                    lensSize = lensSize,
+                )
+            }
 
             // Calm expanding pulse ring on alignment transition (only when genuinely aligned)
             AlignmentRippleRing(
@@ -1315,7 +1348,9 @@ private fun QiblaLensStage(
                             (
                                 uiState.mode == QiblaMode.HONEST_COMPASS &&
                                     uiState.hasMagnetometer &&
-                                    uiState.magneticHealth != MagneticHealth.UNAVAILABLE
+                                    uiState.hasCurrentCompassHeading &&
+                                    uiState.hasCompassLocation &&
+                                    !uiState.isCompassPinTooFar
                                 ) ||
                             uiState.isManualGuideActive
                         )
@@ -1620,27 +1655,37 @@ private fun QiblaDebugCard(
 @Composable
 private fun QiblaPromptCard(uiState: QiblaUiState) {
     val city = uiState.locationLabel?.takeIf { it.isNotBlank() }
-    val bearingDegInt = uiState.qiblaBearingDeg?.roundToInt()
+    val bearingDegInt = uiState.qiblaBearingDeg?.roundToInt()?.rem(360)
     val arrowDeg = uiState.relativeArrowDeg
+    val isBasic = uiState.mode == QiblaMode.HONEST_COMPASS
+    val cue = resolveTurnCue(uiState)
 
     val title = when {
-        uiState.bearingResult is QiblaBearingResult.AtKaaba -> stringResource(R.string.qibla_meta_at_kaaba)
-        uiState.bearingResult is QiblaBearingResult.Antipodal -> stringResource(R.string.qibla_meta_antipodal)
+        cue == TurnCueKind.AT_KAABA -> stringResource(R.string.qibla_meta_at_kaaba)
+        cue == TurnCueKind.ANTIPODAL -> stringResource(R.string.qibla_meta_antipodal)
         uiState.mode == QiblaMode.SHADOW_MATCH && uiState.isSunTooHigh ->
             stringResource(R.string.qibla_shadow_too_high_note)
         uiState.mode == QiblaMode.SHADOW_MATCH ->
             stringResource(R.string.qibla_shadow_title)
-        uiState.mode == QiblaMode.HONEST_COMPASS &&
-            (!uiState.hasMagnetometer || uiState.magneticHealth == MagneticHealth.UNAVAILABLE) ->
+        isBasic && cue == TurnCueKind.COMPASS_LOCATION_NEEDED ->
+            stringResource(R.string.qibla_compass_location_guidance)
+        isBasic && cue == TurnCueKind.COMPASS_WAITING ->
+            stringResource(R.string.qibla_compass_checking_guidance)
+        isBasic && cue == TurnCueKind.COMPASS_UNAVAILABLE ->
             stringResource(R.string.qibla_compass_unavailable_notice)
-        uiState.mode == QiblaMode.HONEST_COMPASS &&
-            (uiState.magneticHealth == MagneticHealth.CAUTION || uiState.magneticHealth == MagneticHealth.JAMMED) ->
+        isBasic && cue == TurnCueKind.TILTED -> stringResource(R.string.qibla_hold_flat)
+        isBasic && cue == TurnCueKind.COMPASS_JAMMED ->
+            stringResource(R.string.qibla_compass_jammed_meta)
+        isBasic && cue == TurnCueKind.COMPASS_CAUTION && uiState.compassLocationErrorDeg > QiblaViewModel.ALIGN_ENTER_TOLERANCE_DEG ->
+            stringResource(R.string.qibla_compass_location_accuracy)
+        isBasic && cue == TurnCueKind.COMPASS_CAUTION ->
             stringResource(R.string.qibla_compass_interference_guidance)
         uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 1 ->
             stringResource(R.string.qibla_manual_step_1_title)
         uiState.mode == QiblaMode.MANUAL_MAP && !uiState.isManualGuideActive ->
             if (uiState.hasRealGyroscope) stringResource(R.string.qibla_manual_step_2_locked_title)
             else stringResource(R.string.qibla_manual_step_2_no_gyro_title)
+        isBasic && cue == TurnCueKind.ALIGNED -> stringResource(R.string.qibla_compass_estimated_alignment)
         uiState.isAligned -> stringResource(R.string.qibla_auto_aligned_title)
         arrowDeg == null -> stringResource(R.string.qibla_compass_unavailable_notice)
         arrowDeg >= 0.0 -> stringResource(R.string.qibla_auto_turn_right_title)
@@ -1648,33 +1693,6 @@ private fun QiblaPromptCard(uiState: QiblaUiState) {
     }
 
     val meta = when {
-        uiState.mode == QiblaMode.HONEST_COMPASS &&
-            uiState.hasMagnetometer &&
-            uiState.magneticHealth == MagneticHealth.CLEAN -> {
-            if (city != null && bearingDegInt != null) {
-                stringResource(R.string.qibla_compass_clean_meta_city, city, bearingDegInt)
-            } else {
-                stringResource(R.string.qibla_compass_clean_meta)
-            }
-        }
-        uiState.mode == QiblaMode.HONEST_COMPASS &&
-            uiState.hasMagnetometer &&
-            uiState.magneticHealth == MagneticHealth.CAUTION -> {
-            if (city != null && bearingDegInt != null) {
-                stringResource(R.string.qibla_compass_caution_meta_city, city, bearingDegInt)
-            } else {
-                stringResource(R.string.qibla_compass_caution_meta)
-            }
-        }
-        uiState.mode == QiblaMode.HONEST_COMPASS &&
-            uiState.hasMagnetometer &&
-            uiState.magneticHealth == MagneticHealth.JAMMED -> {
-            if (city != null && bearingDegInt != null) {
-                stringResource(R.string.qibla_compass_jammed_meta_city, city, bearingDegInt)
-            } else {
-                stringResource(R.string.qibla_compass_jammed_meta)
-            }
-        }
         uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 1 && bearingDegInt != null -> {
             if (city != null) stringResource(R.string.qibla_manual_step_1_meta_city, city, bearingDegInt)
             else stringResource(R.string.qibla_manual_step_1_meta, bearingDegInt)

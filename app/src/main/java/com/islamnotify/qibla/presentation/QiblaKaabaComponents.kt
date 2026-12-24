@@ -1,6 +1,7 @@
 package com.islamnotify.qibla.presentation
 
 import android.animation.ValueAnimator
+import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -96,11 +97,8 @@ internal fun rememberQiblaPalette(): QiblaPalette {
     }
 }
 
-internal fun areSystemAnimationsEnabled(): Boolean = try {
-    ValueAnimator.areAnimatorsEnabled()
-} catch (_: Throwable) {
-    true
-}
+internal fun areSystemAnimationsEnabled(): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.O || ValueAnimator.areAnimatorsEnabled()
 
 /**
  * Crisp 3D isometric Kaaba medallion drawn on [Canvas] inside a high-contrast ivory badge.

@@ -1,12 +1,13 @@
 package com.islamnotify.qibla.domain.math
 
-import com.batoulapps.adhan2.Coordinates
-import com.batoulapps.adhan2.Qibla
 import com.islamnotify.qibla.domain.model.GeoPoint
 import com.islamnotify.qibla.domain.model.QiblaBearingResult
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
- * Pure Qibla bearing calculator wrapping `batoulapps.adhan2` with guards for invalid coordinates,
+ * Spherical initial bearing to the same Kaaba coordinates used for distance with guards for invalid coordinates,
  * the Kaaba itself, near-Kaaba distances, the Kaaba's antipode, and non-finite outputs.
  */
 object QiblaCalculator {
@@ -19,8 +20,8 @@ object QiblaCalculator {
     /** Distance below which bearing sensitivity warrants a near-Kaaba flag (1 km). */
     const val NEAR_KAABA_DISTANCE_KM: Double = 1.0
 
-    /** Radius around the Kaaba's antipode where any great-circle direction is valid (10 km). */
-    const val ANTIPODAL_DISTANCE_KM: Double = 10.0
+    /** Numerical tolerance for the non-unique bearing at the exact antipode. */
+    private const val ANTIPODAL_DISTANCE_KM: Double = 0.001
 
     /**
      * Computes the Qibla bearing from [point].
@@ -28,10 +29,10 @@ object QiblaCalculator {
      * @return [QiblaBearingResult], or `null` if [point] has invalid/non-finite coordinates.
      */
     fun calculate(point: GeoPoint): QiblaBearingResult? {
-        if (!point.isValid()) return null
+        if (!point.isValid() || point.latitude == -90.0 || point.latitude == 90.0) return null
 
         val distanceKm = AngleMath.haversineDistanceKm(point, KAABA)
-        if (!distanceKm.isFinite() || distanceKm < AT_KAABA_DISTANCE_KM) {
+        if (distanceKm < AT_KAABA_DISTANCE_KM) {
             return QiblaBearingResult.AtKaaba
         }
 
@@ -40,10 +41,13 @@ object QiblaCalculator {
             return QiblaBearingResult.Antipodal
         }
 
-        val rawDirection = Qibla(Coordinates(point.latitude, point.longitude)).direction
-        if (!rawDirection.isFinite()) {
-            return QiblaBearingResult.AtKaaba
-        }
+        val latitude = Math.toRadians(point.latitude)
+        val kaabaLatitude = Math.toRadians(KAABA.latitude)
+        val deltaLongitude = Math.toRadians(AngleMath.normalizeSignedDegrees(KAABA.longitude - point.longitude))
+        val east = sin(deltaLongitude) * cos(kaabaLatitude)
+        val north = cos(latitude) * sin(kaabaLatitude) -
+            sin(latitude) * cos(kaabaLatitude) * cos(deltaLongitude)
+        val rawDirection = Math.toDegrees(atan2(east, north))
 
         return QiblaBearingResult.Bearing(
             degreesFromTrueNorth = AngleMath.normalizeDegrees(rawDirection),

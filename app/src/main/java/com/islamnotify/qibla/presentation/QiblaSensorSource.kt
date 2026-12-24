@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.Flow
 interface QiblaSensorSource {
     fun capabilities(): DeviceSensorCapabilities
     fun updateLocation(point: GeoPoint?)
-    fun setFopLocationAvailable(available: Boolean) {}
     fun updateDisplayRotation(surfaceRotation: Int) {}
     fun headingReadings(): Flow<HeadingReading>
     fun magneticHealthReports(): Flow<MagneticHealthReport>
@@ -29,10 +28,6 @@ class HeadingSensorEngineSource(
 
     override fun updateLocation(point: GeoPoint?) {
         engine.updateLocation(point)
-    }
-
-    override fun setFopLocationAvailable(available: Boolean) {
-        engine.setFopLocationAvailable(available)
     }
 
     override fun updateDisplayRotation(surfaceRotation: Int) {
