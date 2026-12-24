@@ -10,13 +10,17 @@ import kotlin.math.sqrt
  * Stateful per-session magnetic interference smoke-alarm evaluator (pure Kotlin, zero Android deps).
  *
  * Combines up to five checks:
- * 1. Bias-corrected field magnitude `|B|` vs WMM expectation (±15% clean / ±20% caution / >±20% jammed),
+ * 1. Bias-corrected field magnitude `|B|` vs WMM expectation (±15% clean / ±30% caution / >±30% jammed),
  *    or fallback sanity range `20..70 µT` when no location expectation is available.
  * 2. Magnetic dip (inclination) error against expected inclination when gravity is provided.
  *    Convention: Earth's field points **downward** in the Northern Hemisphere (`+` inclination) and
  *    **upward** in the Southern Hemisphere (`-` inclination). Android's `TYPE_ACCELEROMETER` /
  *    `TYPE_GRAVITY` points **upward** `(0, 0, +9.81)` when flat face-up on a table, so
  *    `sin(inclination) = -dot(B, gravityUnit) / |B|`.
+ *    Inclination error alone is capped at `CAUTION` (amber) so budget sensors with large Z-axis
+ *    hard-iron offsets or concrete slabs do not trigger false `JAMMED` (red) alarms when `|B|` is
+ *    normal. Corroborated 3D distortion (BOTH `|B|` error `> 20%` AND dip error `> 25°`) escalates
+ *    to `JAMMED` (red).
  * 3. Sliding-window magnitude swing (`max - min`) while rotating to detect soft-iron distortion.
  * 4. Hard-iron bias jump relative to the session's initial uncalibrated bias estimate.
  * 5. Optional gyro-vs-magnetometer turn cross-check via [recordTurnComparison].
@@ -32,6 +36,7 @@ class MagneticInterferenceEvaluator(
     private val biasWindow = ArrayDeque<Triple<Float, Float, Float>>(windowSize)
     private var lastMagnitudeHealth: MagneticHealth = MagneticHealth.CLEAN
     private var lastInclinationHealth: MagneticHealth = MagneticHealth.CLEAN
+    private var lastCorroboratedJammed: Boolean = false
     private var lastVarianceHealth: MagneticHealth = MagneticHealth.CLEAN
     private var lastBiasHealth: MagneticHealth = MagneticHealth.CLEAN
     private var lastGyroMagMismatchDeg: Double? = null
@@ -85,15 +90,20 @@ class MagneticInterferenceEvaluator(
 
         // 1. Magnitude vs expectation (Schmitt-trigger hysteresis prevents boundary chatter).
         val expectedUt = expectation?.expectedMicroTesla
-        if (expectedUt != null && expectedUt.isFinite() && expectedUt > 0.0) {
-            val relativeError = abs(magnitude - expectedUt) / expectedUt
+        val hasValidExpectedUt = expectedUt != null && expectedUt.isFinite() && expectedUt > 0.0
+        val relativeError: Double? = if (hasValidExpectedUt) {
+            abs(magnitude - expectedUt!!) / expectedUt
+        } else {
+            null
+        }
+        if (relativeError != null && expectedUt != null) {
             val nextMagHealth = evaluateMagnitudeHealth(relativeError, lastMagnitudeHealth)
             lastMagnitudeHealth = nextMagHealth
             when (nextMagHealth) {
                 MagneticHealth.JAMMED ->
                     escalate(
                         MagneticHealth.JAMMED,
-                        "Field magnitude ${fmt(magnitude)} µT deviates ${fmt(relativeError * 100.0)}% from expected ${fmt(expectedUt)} µT (>20%)",
+                        "Field magnitude ${fmt(magnitude)} µT deviates ${fmt(relativeError * 100.0)}% from expected ${fmt(expectedUt)} µT (>30%)",
                     )
                 MagneticHealth.CAUTION ->
                     escalate(
@@ -112,7 +122,7 @@ class MagneticInterferenceEvaluator(
             lastMagnitudeHealth = MagneticHealth.CLEAN
         }
 
-        // 2. Dip / inclination error (Schmitt-trigger hysteresis prevents boundary chatter).
+        // 2. Dip / inclination error (capped at CAUTION alone; corroborated 3D check below escalates to JAMMED).
         var inclinationErrorDeg: Double? = null
         val expectedInclination = expectation?.expectedInclinationDeg
         if (gravityVector != null &&
@@ -135,20 +145,33 @@ class MagneticInterferenceEvaluator(
                 inclinationErrorDeg = error
                 val nextIncHealth = evaluateInclinationHealth(error, lastInclinationHealth)
                 lastInclinationHealth = nextIncHealth
-                when (nextIncHealth) {
-                    MagneticHealth.JAMMED ->
-                        escalate(
-                            MagneticHealth.JAMMED,
-                            "Inclination ${fmt(measuredInclinationDeg)}° differs by ${fmt(error)}° from expected ${fmt(expectedInclination)}°",
-                        )
-                    MagneticHealth.CAUTION ->
-                        escalate(
-                            MagneticHealth.CAUTION,
-                            "Inclination ${fmt(measuredInclinationDeg)}° differs by ${fmt(error)}° from expected ${fmt(expectedInclination)}°",
-                        )
-                    MagneticHealth.CLEAN, MagneticHealth.UNAVAILABLE -> Unit
+                if (nextIncHealth == MagneticHealth.CAUTION) {
+                    escalate(
+                        MagneticHealth.CAUTION,
+                        "Inclination ${fmt(measuredInclinationDeg)}° differs by ${fmt(error)}° from expected ${fmt(expectedInclination)}°",
+                    )
                 }
             }
+        }
+
+        // 2b. Corroborated 3D distortion: BOTH magnitude (>20%, exit <16%) AND inclination (>25°, exit <18°) degraded.
+        if (relativeError != null && inclinationErrorDeg != null) {
+            val isCorroborated = if (lastCorroboratedJammed) {
+                relativeError >= CORROBORATED_EXIT_RELATIVE_TOLERANCE &&
+                    inclinationErrorDeg >= INCLINATION_JAMMED_EXIT_ERROR_DEG
+            } else {
+                relativeError > CAUTION_RELATIVE_TOLERANCE &&
+                    inclinationErrorDeg > INCLINATION_JAMMED_ERROR_DEG
+            }
+            lastCorroboratedJammed = isCorroborated
+            if (isCorroborated) {
+                escalate(
+                    MagneticHealth.JAMMED,
+                    "3D field distortion: |B| deviates ${fmt(relativeError * 100.0)}% (>20%) and dip differs by ${fmt(inclinationErrorDeg)}° (>25°)",
+                )
+            }
+        } else {
+            lastCorroboratedJammed = false
         }
 
         // 3. Soft-iron variance swing across recent magnitude window.
@@ -221,16 +244,16 @@ class MagneticInterferenceEvaluator(
         // 5. Gyro-vs-magnetometer cross-check from latest significant turn (expires after TTL).
         val recordedTs = lastGyroMagMismatchTimestampNanos
         if (lastGyroMagMismatchDeg != null) {
-            val expiredByTime = recordedTs != null &&
-                sample.timestampNanos > recordedTs &&
-                (sample.timestampNanos - recordedTs) >= GYRO_MAG_MISMATCH_TTL_NANOS
-            val expiredBySamples = recordedTs == null &&
+            val clockValidForward = recordedTs != null && sample.timestampNanos > recordedTs
+            val expiredByTime = clockValidForward &&
+                (sample.timestampNanos - recordedTs!!) >= GYRO_MAG_MISMATCH_TTL_NANOS
+            val expiredBySamples = !clockValidForward &&
                 cleanSamplesSinceGyroMismatch >= GYRO_MAG_MISMATCH_TTL_SAMPLES
             if (expiredByTime || expiredBySamples) {
                 lastGyroMagMismatchDeg = null
                 lastGyroMagMismatchTimestampNanos = null
                 cleanSamplesSinceGyroMismatch = 0
-            } else if (recordedTs == null) {
+            } else if (!clockValidForward) {
                 cleanSamplesSinceGyroMismatch++
             }
         }
@@ -287,6 +310,7 @@ class MagneticInterferenceEvaluator(
         biasWindow.clear()
         lastMagnitudeHealth = MagneticHealth.CLEAN
         lastInclinationHealth = MagneticHealth.CLEAN
+        lastCorroboratedJammed = false
         lastVarianceHealth = MagneticHealth.CLEAN
         lastBiasHealth = MagneticHealth.CLEAN
         lastGyroMagMismatchDeg = null
@@ -300,16 +324,16 @@ class MagneticInterferenceEvaluator(
     ): MagneticHealth = when (previous) {
         MagneticHealth.JAMMED -> when {
             relativeError < CLEAN_EXIT_RELATIVE_TOLERANCE -> MagneticHealth.CLEAN
-            relativeError < CAUTION_EXIT_RELATIVE_TOLERANCE -> MagneticHealth.CAUTION
+            relativeError < JAMMED_EXIT_RELATIVE_TOLERANCE -> MagneticHealth.CAUTION
             else -> MagneticHealth.JAMMED
         }
         MagneticHealth.CAUTION -> when {
-            relativeError > CAUTION_RELATIVE_TOLERANCE -> MagneticHealth.JAMMED
+            relativeError > JAMMED_RELATIVE_TOLERANCE -> MagneticHealth.JAMMED
             relativeError < CLEAN_EXIT_RELATIVE_TOLERANCE -> MagneticHealth.CLEAN
             else -> MagneticHealth.CAUTION
         }
         else -> when {
-            relativeError > CAUTION_RELATIVE_TOLERANCE -> MagneticHealth.JAMMED
+            relativeError > JAMMED_RELATIVE_TOLERANCE -> MagneticHealth.JAMMED
             relativeError > CLEAN_RELATIVE_TOLERANCE -> MagneticHealth.CAUTION
             else -> MagneticHealth.CLEAN
         }
@@ -319,18 +343,11 @@ class MagneticInterferenceEvaluator(
         errorDeg: Double,
         previous: MagneticHealth,
     ): MagneticHealth = when (previous) {
-        MagneticHealth.JAMMED -> when {
-            errorDeg < INCLINATION_CAUTION_EXIT_ERROR_DEG -> MagneticHealth.CLEAN
-            errorDeg < INCLINATION_JAMMED_EXIT_ERROR_DEG -> MagneticHealth.CAUTION
-            else -> MagneticHealth.JAMMED
-        }
-        MagneticHealth.CAUTION -> when {
-            errorDeg > INCLINATION_JAMMED_ERROR_DEG -> MagneticHealth.JAMMED
+        MagneticHealth.CAUTION, MagneticHealth.JAMMED -> when {
             errorDeg < INCLINATION_CAUTION_EXIT_ERROR_DEG -> MagneticHealth.CLEAN
             else -> MagneticHealth.CAUTION
         }
         else -> when {
-            errorDeg > INCLINATION_JAMMED_ERROR_DEG -> MagneticHealth.JAMMED
             errorDeg > INCLINATION_CAUTION_ERROR_DEG -> MagneticHealth.CAUTION
             else -> MagneticHealth.CLEAN
         }
@@ -404,18 +421,21 @@ class MagneticInterferenceEvaluator(
         const val DEFAULT_WINDOW_SIZE = 20
         const val CLEAN_EXIT_RELATIVE_TOLERANCE = 0.12
         const val CLEAN_RELATIVE_TOLERANCE = 0.15
+        const val CORROBORATED_EXIT_RELATIVE_TOLERANCE = 0.16
         const val CAUTION_EXIT_RELATIVE_TOLERANCE = 0.17
         const val CAUTION_RELATIVE_TOLERANCE = 0.20
+        const val JAMMED_EXIT_RELATIVE_TOLERANCE = 0.24
+        const val JAMMED_RELATIVE_TOLERANCE = 0.30
         const val FALLBACK_MIN_MICRO_TESLA = 20.0
         const val FALLBACK_MAX_MICRO_TESLA = 70.0
-        const val INCLINATION_CAUTION_EXIT_ERROR_DEG = 11.0
-        const val INCLINATION_CAUTION_ERROR_DEG = 15.0
-        const val INCLINATION_JAMMED_EXIT_ERROR_DEG = 20.0
+        const val INCLINATION_CAUTION_EXIT_ERROR_DEG = 14.0
+        const val INCLINATION_CAUTION_ERROR_DEG = 20.0
+        const val INCLINATION_JAMMED_EXIT_ERROR_DEG = 18.0
         const val INCLINATION_JAMMED_ERROR_DEG = 25.0
         const val VARIANCE_CAUTION_EXIT_MICRO_TESLA = 3.5
         const val VARIANCE_CAUTION_MICRO_TESLA = 5.0
-        const val VARIANCE_JAMMED_EXIT_MICRO_TESLA = 7.5
-        const val VARIANCE_JAMMED_MICRO_TESLA = 10.0
+        const val VARIANCE_JAMMED_EXIT_MICRO_TESLA = 8.5
+        const val VARIANCE_JAMMED_MICRO_TESLA = 12.0
         const val BIAS_JUMP_CAUTION_EXIT_MICRO_TESLA = 10.0
         const val BIAS_JUMP_CAUTION_MICRO_TESLA = 15.0
         const val BIAS_JUMP_JAMMED_EXIT_MICRO_TESLA = 22.0

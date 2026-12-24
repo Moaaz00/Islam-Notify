@@ -65,7 +65,7 @@ class MagneticInterferenceEvaluatorTest {
     }
 
     @Test
-    fun `magnitude thresholds enforce 15 percent clean, 20 percent caution, above 20 percent jammed`() {
+    fun `magnitude thresholds enforce 15 percent clean, 30 percent caution, above 30 percent jammed`() {
         val cairo = MagneticExpectation(expectedMicroTesla = 40.0, expectedInclinationDeg = 44.0, declinationDeg = 4.5)
 
         // +14% -> CLEAN (45.6 µT)
@@ -83,20 +83,30 @@ class MagneticInterferenceEvaluatorTest {
         assertEquals(MagneticHealth.CAUTION, cautionReport.health)
         assertTrue(cautionReport.reasons.any { it.contains("15%") })
 
-        // +25% -> JAMMED (50.0 µT)
-        val jammedHigh = MagneticInterferenceEvaluator().evaluate(sampleFromMagnitude(50.0, 44.0), cairo)
+        // +25% (<= 30%, no inclination distortion) -> CAUTION (50.0 µT)
+        assertEquals(
+            MagneticHealth.CAUTION,
+            MagneticInterferenceEvaluator().evaluate(sampleFromMagnitude(50.0, 44.0), cairo).health,
+        )
+        // +32% (> 30%) -> JAMMED (52.8 µT)
+        val jammedHigh = MagneticInterferenceEvaluator().evaluate(sampleFromMagnitude(52.8, 44.0), cairo)
         assertEquals(MagneticHealth.JAMMED, jammedHigh.health)
-        assertTrue(jammedHigh.reasons.any { it.contains("20%") })
+        assertTrue(jammedHigh.reasons.any { it.contains("30%") })
 
         // -18% -> CAUTION (32.8 µT)
         assertEquals(
             MagneticHealth.CAUTION,
             MagneticInterferenceEvaluator().evaluate(sampleFromMagnitude(32.8, 44.0), cairo).health,
         )
-        // -25% -> JAMMED (30.0 µT)
+        // -25% (<= 30%, no inclination distortion) -> CAUTION (30.0 µT)
+        assertEquals(
+            MagneticHealth.CAUTION,
+            MagneticInterferenceEvaluator().evaluate(sampleFromMagnitude(30.0, 44.0), cairo).health,
+        )
+        // -32% (> 30%) -> JAMMED (27.2 µT)
         assertEquals(
             MagneticHealth.JAMMED,
-            MagneticInterferenceEvaluator().evaluate(sampleFromMagnitude(30.0, 44.0), cairo).health,
+            MagneticInterferenceEvaluator().evaluate(sampleFromMagnitude(27.2, 44.0), cairo).health,
         )
     }
 
@@ -183,7 +193,7 @@ class MagneticInterferenceEvaluatorTest {
     }
 
     @Test
-    fun `soft-iron sliding window swing detects caution above 5 and jammed above 10`() {
+    fun `soft-iron sliding window swing detects caution above 5 and jammed above 12`() {
         val cairo = MagneticExpectation(expectedMicroTesla = 43.0, expectedInclinationDeg = 44.0, declinationDeg = 4.5)
         val evaluator = MagneticInterferenceEvaluator(windowSize = 5)
 
@@ -199,13 +209,20 @@ class MagneticInterferenceEvaluatorTest {
         assertEquals(MagneticHealth.CAUTION, caution.health)
         assertEquals(6.0, caution.fieldVarianceMicroTesla!!, 0.2)
 
-        // Swing > 10 µT while each reading stays within ±15% of 43:
-        // 37..49 µT (swing = 12 µT) -> JAMMED
+        // Swing = 11 µT (<= 12 µT) -> still CAUTION
         evaluator.reset()
-        evaluator.evaluate(sampleFromMagnitude(37.0, 44.0), cairo)
-        val jammed = evaluator.evaluate(sampleFromMagnitude(49.0, 44.0), cairo)
+        evaluator.evaluate(sampleFromMagnitude(37.5, 44.0), cairo)
+        val stillCaution = evaluator.evaluate(sampleFromMagnitude(48.5, 44.0), cairo)
+        assertEquals(MagneticHealth.CAUTION, stillCaution.health)
+        assertEquals(11.0, stillCaution.fieldVarianceMicroTesla!!, 0.2)
+
+        // Swing > 12 µT while each reading stays within ±15% of 43:
+        // 36.6..49.2 µT (swing = 12.6 µT) -> JAMMED
+        evaluator.reset()
+        evaluator.evaluate(sampleFromMagnitude(36.6, 44.0), cairo)
+        val jammed = evaluator.evaluate(sampleFromMagnitude(49.2, 44.0), cairo)
         assertEquals(MagneticHealth.JAMMED, jammed.health)
-        assertEquals(12.0, jammed.fieldVarianceMicroTesla!!, 0.2)
+        assertEquals(12.6, jammed.fieldVarianceMicroTesla!!, 0.2)
     }
 
     @Test
@@ -226,10 +243,10 @@ class MagneticInterferenceEvaluatorTest {
         assertEquals(MagneticHealth.CLEAN, northClean.health)
         assertEquals(0.0, northClean.inclinationErrorDeg!!, 0.5)
 
-        // Flip Bz sign to upward (+Bz) -> error should be ~88° (JAMMED), catching any sign bug!
+        // Flip Bz sign to upward (+Bz) with exact normal |B| -> capped at CAUTION (dip error ~88°), never false JAMMED!
         val northernWrongSign = northernTrueSample.copy(rawZ = -northernTrueSample.rawZ)
         val northError = MagneticInterferenceEvaluator().evaluate(northernWrongSign, northernExp, flatGravity)
-        assertEquals(MagneticHealth.JAMMED, northError.health)
+        assertEquals(MagneticHealth.CAUTION, northError.health)
         assertEquals(88.0, northError.inclinationErrorDeg!!, 1.0)
 
         // Southern Hemisphere (Sydney): expected -64° (field points UP, Bz > 0).
@@ -245,11 +262,55 @@ class MagneticInterferenceEvaluatorTest {
         assertEquals(MagneticHealth.CLEAN, southClean.health)
         assertEquals(0.0, southClean.inclinationErrorDeg!!, 0.5)
 
-        // Flip Bz sign to downward (-Bz) -> error should be ~128° (JAMMED).
+        // Flip Bz sign to downward (-Bz) with exact normal |B| -> capped at CAUTION (dip error ~128°).
         val southernWrongSign = southernTrueSample.copy(rawZ = -southernTrueSample.rawZ)
         val southError = MagneticInterferenceEvaluator().evaluate(southernWrongSign, southernExp, flatGravity)
-        assertEquals(MagneticHealth.JAMMED, southError.health)
+        assertEquals(MagneticHealth.CAUTION, southError.health)
         assertEquals(128.0, southError.inclinationErrorDeg!!, 1.0)
+    }
+
+    @Test
+    fun `corroborated 3D distortion escalates to JAMMED only when both magnitude and inclination degrade`() {
+        val cairo = MagneticExpectation(expectedMicroTesla = 44.3, expectedInclinationDeg = 45.4, declinationDeg = 4.5)
+        val flatGravity = floatArrayOf(0f, 0f, 9.81f)
+
+        // Galaxy A13 bedroom: |B| = 39.1 µT (11.7% off <= 20%), dip = -1.2° (dip Δ = 46.6° > 25°) -> CAUTION (AMBER)
+        val bedroom = MagneticInterferenceEvaluator().evaluate(sampleFromMagnitude(39.1, -1.2), cairo, flatGravity)
+        assertEquals(MagneticHealth.CAUTION, bedroom.health)
+        assertEquals(46.6, bedroom.inclinationErrorDeg!!, 0.5)
+
+        // Mild magnitude error 18% + large dip Δ 40° -> still CAUTION (magnitude <= 20%)
+        val mildMagLargeDip = MagneticInterferenceEvaluator().evaluate(
+            sampleFromMagnitude(44.3 * 0.82, 5.4),
+            cairo,
+            flatGravity,
+        )
+        assertEquals(MagneticHealth.CAUTION, mildMagLargeDip.health)
+
+        // Moderate magnitude error 22% + moderate dip Δ 20° -> still CAUTION (dip <= 25°)
+        val modMagModDip = MagneticInterferenceEvaluator().evaluate(
+            sampleFromMagnitude(44.3 * 0.78, 25.4),
+            cairo,
+            flatGravity,
+        )
+        assertEquals(MagneticHealth.CAUTION, modMagModDip.health)
+
+        // Corroborated 3D distortion: magnitude 22% off (> 20%) AND dip Δ 30° (> 25°) -> JAMMED (RED)!
+        val evaluator = MagneticInterferenceEvaluator(windowSize = 2)
+        val corroborated = evaluator.evaluate(sampleFromMagnitude(44.3 * 0.78, 15.4), cairo, flatGravity)
+        assertEquals(MagneticHealth.JAMMED, corroborated.health)
+        assertTrue(corroborated.reasons.any { it.contains("3D field distortion") })
+
+        // Deadband hold: magnitude 18% (>= 16%) AND dip Δ 20° (>= 18°) -> holds JAMMED
+        assertEquals(
+            MagneticHealth.JAMMED,
+            evaluator.evaluate(sampleFromMagnitude(44.3 * 0.82, 25.4), cairo, flatGravity).health,
+        )
+        // Exit when dip drops below 18° (dip Δ = 16°): magnitude is 18% (> 15%) -> steps to CAUTION
+        assertEquals(
+            MagneticHealth.CAUTION,
+            evaluator.evaluate(sampleFromMagnitude(44.3 * 0.82, 29.4), cairo, flatGravity).health,
+        )
     }
 
     @Test
@@ -376,23 +437,23 @@ class MagneticInterferenceEvaluatorTest {
         assertEquals(MagneticHealth.CAUTION, evaluator.evaluate(sampleFromMagnitude(45.2, 44.0), cairo).health)
         assertEquals(MagneticHealth.CLEAN, evaluator.evaluate(sampleFromMagnitude(44.4, 44.0), cairo).health)
 
-        // Magnitude: enter JAMMED > 20% (48.4 µT = +21%), hold at +18% (47.2 µT), step to CAUTION at +16% (46.4 µT)
+        // Magnitude: enter JAMMED > 30% (52.4 µT = +31%), hold at +26% (50.4 µT), step to CAUTION at +22% (48.8 µT)
         evaluator.reset()
-        assertEquals(MagneticHealth.JAMMED, evaluator.evaluate(sampleFromMagnitude(48.4, 44.0), cairo).health)
-        assertEquals(MagneticHealth.JAMMED, evaluator.evaluate(sampleFromMagnitude(47.2, 44.0), cairo).health)
-        assertEquals(MagneticHealth.CAUTION, evaluator.evaluate(sampleFromMagnitude(46.4, 44.0), cairo).health)
+        assertEquals(MagneticHealth.JAMMED, evaluator.evaluate(sampleFromMagnitude(52.4, 44.0), cairo).health)
+        assertEquals(MagneticHealth.JAMMED, evaluator.evaluate(sampleFromMagnitude(50.4, 44.0), cairo).health)
+        assertEquals(MagneticHealth.CAUTION, evaluator.evaluate(sampleFromMagnitude(48.8, 44.0), cairo).health)
 
-        // Inclination: enter CAUTION > 15° (error 17°), hold at error 13°, exit < 11° (error 9°)
+        // Inclination alone: enter CAUTION > 20° (error 22°), hold at error 16°, exit < 14° (error 12°)
         evaluator.reset()
-        assertEquals(MagneticHealth.CAUTION, evaluator.evaluate(sampleFromMagnitude(40.0, 61.0), cairo, flatGravity).health)
-        assertEquals(MagneticHealth.CAUTION, evaluator.evaluate(sampleFromMagnitude(40.0, 57.0), cairo, flatGravity).health)
-        assertEquals(MagneticHealth.CLEAN, evaluator.evaluate(sampleFromMagnitude(40.0, 53.0), cairo, flatGravity).health)
+        assertEquals(MagneticHealth.CAUTION, evaluator.evaluate(sampleFromMagnitude(40.0, 66.0), cairo, flatGravity).health)
+        assertEquals(MagneticHealth.CAUTION, evaluator.evaluate(sampleFromMagnitude(40.0, 60.0), cairo, flatGravity).health)
+        assertEquals(MagneticHealth.CLEAN, evaluator.evaluate(sampleFromMagnitude(40.0, 56.0), cairo, flatGravity).health)
 
-        // Inclination: enter JAMMED > 25° (error 27°), hold at error 22°, step to CAUTION at error 18°
+        // Inclination alone > 25° (error 35°) stays capped at CAUTION when |B| is normal
         evaluator.reset()
-        assertEquals(MagneticHealth.JAMMED, evaluator.evaluate(sampleFromMagnitude(40.0, 71.0), cairo, flatGravity).health)
-        assertEquals(MagneticHealth.JAMMED, evaluator.evaluate(sampleFromMagnitude(40.0, 66.0), cairo, flatGravity).health)
+        assertEquals(MagneticHealth.CAUTION, evaluator.evaluate(sampleFromMagnitude(40.0, 79.0), cairo, flatGravity).health)
         assertEquals(MagneticHealth.CAUTION, evaluator.evaluate(sampleFromMagnitude(40.0, 62.0), cairo, flatGravity).health)
+        assertEquals(MagneticHealth.CLEAN, evaluator.evaluate(sampleFromMagnitude(40.0, 56.0), cairo, flatGravity).health)
     }
 
     @Test
@@ -406,12 +467,12 @@ class MagneticInterferenceEvaluatorTest {
         assertEquals(MagneticHealth.CAUTION, evaluator.evaluate(sampleFromMagnitude(42.0, 44.0), cairo).health)
         assertEquals(MagneticHealth.CLEAN, evaluator.evaluate(sampleFromMagnitude(45.0, 44.0), cairo).health)
 
-        // Variance: enter JAMMED > 10.0 µT (swing 11.0), hold at 8.0 µT (>= 7.5), step to CAUTION at 6.0 µT (< 7.5)
+        // Variance: enter JAMMED > 12.0 µT (swing 12.6), hold at 9.0 µT (>= 8.5), step to CAUTION at 7.0 µT (< 8.5)
         evaluator.reset()
-        evaluator.evaluate(sampleFromMagnitude(38.0, 44.0), cairo)
-        assertEquals(MagneticHealth.JAMMED, evaluator.evaluate(sampleFromMagnitude(49.0, 44.0), cairo).health)
-        assertEquals(MagneticHealth.JAMMED, evaluator.evaluate(sampleFromMagnitude(41.0, 44.0), cairo).health)
-        assertEquals(MagneticHealth.CAUTION, evaluator.evaluate(sampleFromMagnitude(47.0, 44.0), cairo).health)
+        evaluator.evaluate(sampleFromMagnitude(36.6, 44.0), cairo)
+        assertEquals(MagneticHealth.JAMMED, evaluator.evaluate(sampleFromMagnitude(49.2, 44.0), cairo).health)
+        assertEquals(MagneticHealth.JAMMED, evaluator.evaluate(sampleFromMagnitude(40.2, 44.0), cairo).health)
+        assertEquals(MagneticHealth.CAUTION, evaluator.evaluate(sampleFromMagnitude(47.2, 44.0), cairo).health)
 
         // Hard-iron bias: enter CAUTION > 15.0 µT (delta 18), hold at 12.0 µT (>= 10), exit < 10.0 µT (delta 4)
         evaluator.reset()

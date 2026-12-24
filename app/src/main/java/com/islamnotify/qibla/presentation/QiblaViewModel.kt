@@ -1063,11 +1063,13 @@ class QiblaViewModel internal constructor(
             if (current.isPanPinOpen) {
                 return@update updated
             }
+            val recoveredToClean = current.magneticHealth != MagneticHealth.CLEAN &&
+                displayedHealth == MagneticHealth.CLEAN
             val withSuggestion = withUpdatedSuggestion(updated)
             applyAlignmentHysteresis(
                 state = withSuggestion,
                 previousAligned = current.isAligned,
-                emitHaptic = false,
+                emitHaptic = recoveredToClean,
             )
         }
     }
@@ -1342,10 +1344,11 @@ class QiblaViewModel internal constructor(
         previousAligned: Boolean,
         emitHaptic: Boolean = true,
     ): QiblaUiState {
+        val isPendingInitialNonClean = !hasInitializedDisplayedHealth && initialHealthSampleCount > 0
         val isGuidanceActive = when (state.mode) {
-            QiblaMode.AUTO_ROTATE_MAP -> state.isLiveHeadingTrustworthy
+            QiblaMode.AUTO_ROTATE_MAP -> state.isLiveHeadingTrustworthy && (previousAligned || !isPendingInitialNonClean)
             QiblaMode.MANUAL_MAP -> state.manualStep == 2 && state.isManualGuideActive
-            QiblaMode.HONEST_COMPASS -> state.isLiveHeadingTrustworthy
+            QiblaMode.HONEST_COMPASS -> state.isLiveHeadingTrustworthy && (previousAligned || !isPendingInitialNonClean)
             QiblaMode.SHADOW_MATCH, QiblaMode.PAN_PIN -> false
         }
         val bearingDeg = (state.bearingResult as? QiblaBearingResult.Bearing)?.degreesFromTrueNorth

@@ -65,6 +65,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -1587,18 +1588,20 @@ private fun QiblaDebugCard(
                             onCheckedChange = onBypassConeChange,
                         )
                     }
-                    Text(
-                        text = buildString {
-                            appendLine("Provider: ${telemetry.provider.name}")
-                            appendLine("Field |B|: $fieldStr · Dip Δ: $dipStr")
-                            appendLine("Health: ${telemetry.magneticHealth.name} (reasons: $reasonsStr)")
-                            append("GPS: $gpsStr ($permStr) · Gyro: ${if (telemetry.hasRealGyroscope) "YES" else "NO"}")
-                        },
-                        fontFamily = MainFont,
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(
+                            text = buildString {
+                                appendLine("Provider: ${telemetry.provider.name}")
+                                appendLine("Field |B|: $fieldStr · Dip Δ: $dipStr")
+                                appendLine("Health: ${telemetry.magneticHealth.name} (reasons: $reasonsStr)")
+                                append("GPS: $gpsStr ($permStr) · Gyro: ${if (telemetry.hasRealGyroscope) "YES" else "NO"}")
+                            },
+                            fontFamily = MainFont,
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
