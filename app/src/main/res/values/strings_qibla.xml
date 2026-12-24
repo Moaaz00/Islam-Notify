@@ -34,7 +34,7 @@
     <string name="qibla_adjust_map">Adjust map</string>
     <string name="qibla_guide_me_to_turn">Guide me to turn</string>
     <string name="qibla_stop_guide">Stop guide</string>
-    <string name="qibla_back_to_auto">Back to auto-rotate</string>
+    <string name="qibla_other_ways">Other ways</string>
 
     <!-- Manual 2-step flow -->
     <string name="qibla_manual_step_1">Align map</string>
@@ -71,8 +71,8 @@
     <string name="qibla_tut_close">Close</string>
     <string name="qibla_tut_step_dot_cd">Step %1$d of %2$d</string>
 
-    <string name="qibla_tut_auto_title">Auto-Rotate Map</string>
-    <string name="qibla_tut_auto_tip">If the map doesn\'t match the real street in front of you, use Align manually.</string>
+    <string name="qibla_tut_auto_title">Live Compass</string>
+    <string name="qibla_tut_auto_tip">If the map doesn\'t match the real street in front of you, open Other ways and choose Align with Map.</string>
     <string name="qibla_tut_auto_s1_title">Hold your phone flat</string>
     <string name="qibla_tut_auto_s1_body">Keep it level like a tray, away from magnets.</string>
     <string name="qibla_tut_auto_s2_title">Turn slowly with your body</string>
@@ -80,7 +80,7 @@
     <string name="qibla_tut_auto_s3_title">Wait for the green glow</string>
     <string name="qibla_tut_auto_s3_body">A soft pulse tells you that you are facing Qibla.</string>
 
-    <string name="qibla_tut_manual_title">Align Manually</string>
+    <string name="qibla_tut_manual_title">Align with Map</string>
     <string name="qibla_tut_manual_s1_title">Face a street you can see</string>
     <string name="qibla_tut_manual_s1_body">Stand facing a road, mosque, or straight window outside.</string>
     <string name="qibla_tut_manual_s2_title">Align the map with one finger</string>
@@ -100,9 +100,8 @@
     <string name="qibla_gps_weak_hint">GPS is weak indoors — slide the map onto your building.</string>
     <string name="qibla_gps_weak_hint_meters">GPS is weak indoors (~%1$d m off) — slide the map onto your building.</string>
     <string name="qibla_gps_approx_hint">Using approximate location — slide the map onto your building.</string>
-    <string name="qibla_interference_still_nearby">Metal interference is still nearby — move away from walls/electronics, or align manually.</string>
-    <string name="qibla_auto_dropped_note">Metal interference detected — switched to manual alignment.</string>
-    <string name="qibla_auto_caution_hint">Mild interference nearby — keep away from metal, or align manually if the map drifts.</string>
+    <string name="qibla_gps_chip_weak">GPS ~%1$d m off · Change location</string>
+    <string name="qibla_gps_chip_approx">Approximate location · Change location</string>
     <string name="qibla_confirm_location">Confirm location</string>
     <string name="qibla_cancel">Cancel</string>
     <string name="qibla_recenter_gps">Recenter on GPS</string>
@@ -117,9 +116,34 @@
     <string name="qibla_shadow_too_high_note">Sun is too high right now — shadows are too short to match.</string>
     <string name="qibla_shadow_no_sun_note">No sunlight right now — using compass backup.</string>
     <string name="qibla_shadow_cd">Shadow matching Qibla dial</string>
-    <string name="qibla_use_compass">Use compass</string>
-    <string name="qibla_use_sunlight">Use sunlight</string>
     <string name="qibla_shadow_clock_tip">Make sure your clock is accurate — every 4 minutes of drift shifts the shadow by about 1°.</string>
+
+    <!-- Model A: Other ways method picker & calm suggestions -->
+    <string name="qibla_methods_title">Other ways</string>
+    <string name="qibla_methods_subtitle">Pick whichever feels easiest — we won\'t switch on you.</string>
+    <string name="qibla_method_live_title">Live Compass</string>
+    <string name="qibla_method_live_desc">Map turns smoothly as you move</string>
+    <string name="qibla_method_manual_title">Align with Map</string>
+    <string name="qibla_method_manual_desc">Line up a street you can see</string>
+    <string name="qibla_method_shadow_title">Sun Shadow</string>
+    <string name="qibla_method_shadow_desc">Match a pen\'s shadow outdoors</string>
+    <string name="qibla_method_simple_title">Simple Compass</string>
+    <string name="qibla_method_simple_desc">Clean dial with no map needed</string>
+    <string name="qibla_badge_ready">Ready</string>
+    <string name="qibla_badge_ready_sunny">Ready (sunny)</string>
+    <string name="qibla_badge_recommended">Recommended now</string>
+    <string name="qibla_badge_works_near_metal">Works near metal</string>
+    <string name="qibla_badge_works_offline">Works offline</string>
+    <string name="qibla_badge_metal_nearby">Metal nearby</string>
+    <string name="qibla_badge_no_sensor">No compass sensor</string>
+    <string name="qibla_badge_sun_too_high">Sun too high</string>
+    <string name="qibla_badge_daytime_only">Daytime only</string>
+    <string name="qibla_suggest_metal_title">Metal nearby — compass may be inaccurate</string>
+    <string name="qibla_suggest_align_map_cta">Align with Map</string>
+    <string name="qibla_suggest_offline_title">Offline — map details may be limited</string>
+    <string name="qibla_suggest_use_shadow_cta">Use Sun Shadow</string>
+    <string name="qibla_suggest_use_compass_cta">Use Simple Compass</string>
+    <string name="qibla_suggest_dismiss_cd">Dismiss suggestion</string>
 
     <!-- Stage 6: Honest Compass (Offline Night / Uncached Backup) -->
     <string name="qibla_compass_offline_cd">Offline Qibla compass with confidence cone</string>
@@ -144,7 +168,7 @@
     <string name="qibla_tut_shadow_s3_title">Match the shadow to the gray line</string>
     <string name="qibla_tut_shadow_s3_body">Spin the flat phone until the real shadow sits on the gray line, then face the green arrow.</string>
 
-    <string name="qibla_tut_compass_title">Honest Compass</string>
+    <string name="qibla_tut_compass_title">Simple Compass</string>
     <string name="qibla_tut_compass_s1_title">Remove magnetic cases</string>
     <string name="qibla_tut_compass_s1_body">Magnetic flaps, rings, and wallets pull the needle off course.</string>
     <string name="qibla_tut_compass_s2_title">Step away from metal</string>

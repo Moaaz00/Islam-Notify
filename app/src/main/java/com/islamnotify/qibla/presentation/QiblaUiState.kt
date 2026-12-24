@@ -12,12 +12,48 @@ import com.islamnotify.qibla.domain.model.ShadowGuidance
 import com.islamnotify.qibla.domain.sensor.HeadingProviderType
 
 /**
- * Calm inline feedback messages surfaced after explicit user actions (e.g. "Back to auto-rotate"
- * while magnetic interference is still present).
+ * Calm, non-blocking, dismissible one-tap suggestions surfaced under Model A
+ * ("Suggest & Assist, Never Hijack").
  */
-enum class QiblaFeedbackBanner {
-    INTERFERENCE_STILL_NEARBY,
+enum class QiblaSuggestion {
+    /** Sustained magnetic interference while in Live Compass (offers Align with Map). */
+    SWITCH_TO_MANUAL_MAP,
+
+    /** Offline while in a map mode during sunny daytime (offers Sun Shadow). */
+    OFFLINE_USE_SHADOW,
+
+    /** Offline while in a map mode at night with a magnetometer (offers Simple Compass). */
+    OFFLINE_USE_COMPASS,
+
+    /** Offline while in a map mode with no usable sun and no magnetometer. */
+    OFFLINE_LIMITED_MAP,
 }
+
+/**
+ * Live suitability badge shown inside the `Other ways` method picker bottom sheet.
+ */
+enum class QiblaMethodBadge {
+    READY,
+    READY_SUNNY,
+    RECOMMENDED_NOW,
+    WORKS_NEAR_METAL,
+    WORKS_OFFLINE,
+    METAL_NEARBY,
+    NO_COMPASS_SENSOR,
+    SUN_TOO_HIGH,
+    DAYTIME_ONLY,
+}
+
+/**
+ * Resolved display state for one card inside the `Other ways` method picker sheet.
+ */
+data class QiblaMethodOptionState(
+    val mode: QiblaMode,
+    val enabled: Boolean,
+    val badge: QiblaMethodBadge,
+    val isHighlighted: Boolean = false,
+    val isCurrent: Boolean = false,
+)
 
 /**
  * Live sensor/location telemetry rendered strictly in debuggable builds inside the collapsible
@@ -36,7 +72,7 @@ data class QiblaDebugTelemetry(
 )
 
 /**
- * Immutable UI state for the unified Qibla screen shell (Stages 4–6).
+ * Immutable UI state for the unified Qibla screen shell (Model A: Suggest & Assist, Never Hijack).
  */
 data class QiblaUiState(
     val mode: QiblaMode = QiblaMode.AUTO_ROTATE_MAP,
@@ -54,8 +90,8 @@ data class QiblaUiState(
     val manualMapAngleDeg: Double = 0.0,
     val isManualGuideActive: Boolean = false,
     val isHelpSheetOpen: Boolean = false,
-    val wasAutoDroppedForInterference: Boolean = false,
-    val feedbackBanner: QiblaFeedbackBanner? = null,
+    val isMethodPickerOpen: Boolean = false,
+    val suggestion: QiblaSuggestion? = null,
     // Stage 5: Pan/Pin mode + Search-on-Submit state
     val isPanPinOpen: Boolean = false,
     val pendingPinLocation: GeoPoint? = null,
@@ -73,7 +109,7 @@ data class QiblaUiState(
     val shadowGuidance: ShadowGuidance? = null,
     val hasMapTilesOrInternet: Boolean = true,
     // Debug-only controls & live telemetry (never displayed in release builds)
-    val debugForceAutoRotate: Boolean = false,
+    val debugBypassCone: Boolean = false,
     val debugTelemetry: QiblaDebugTelemetry = QiblaDebugTelemetry(),
 ) {
     /** True North Qibla bearing in `[0.0, 360.0)` when a valid directional bearing exists. */
@@ -87,6 +123,17 @@ data class QiblaUiState(
     /** `true` when the sun is nearly overhead (`elevation > 80°`), making shadows too short. */
     val isSunTooHigh: Boolean
         get() = shadowGuidance is ShadowGuidance.SunTooHighOverhead
+
+    /** `true` when magnetic readings are healthy enough for green glow / alignment haptic. */
+    val isLiveHeadingTrustworthy: Boolean
+        get() = hasMagnetometer && (debugBypassCone || magneticHealth == MagneticHealth.CLEAN)
+
+    /** `true` when Live Compass should render its honest amber/terracotta confidence cone. */
+    val showLiveConfidenceCone: Boolean
+        get() = mode == QiblaMode.AUTO_ROTATE_MAP &&
+            hasMagnetometer &&
+            !debugBypassCone &&
+            magneticHealth != MagneticHealth.CLEAN
 
     /**
      * Angle (relative to screen top = Qibla `0°`) where the gray shadow guide line sits in
@@ -110,12 +157,16 @@ data class QiblaUiState(
             return QiblaFallbackMath.sunIconAngleDeg(bearing, usable.sunAzimuthDegrees)
         }
 
-    /** Translucent confidence cone half-angle in degrees for [QiblaMode.HONEST_COMPASS]. */
+    /** Translucent confidence cone half-angle in degrees for Honest Compass / interfered Live Compass. */
     val confidenceConeHalfAngleDeg: Float
-        get() = QiblaFallbackMath.computeConfidenceConeHalfAngleDeg(
-            health = if (hasMagnetometer) magneticHealth else MagneticHealth.UNAVAILABLE,
-            conservativeErrorDeg = conservativeErrorDeg,
-        )
+        get() = if (mode == QiblaMode.AUTO_ROTATE_MAP && debugBypassCone) {
+            0f
+        } else {
+            QiblaFallbackMath.computeConfidenceConeHalfAngleDeg(
+                health = if (hasMagnetometer) magneticHealth else MagneticHealth.UNAVAILABLE,
+                conservativeErrorDeg = conservativeErrorDeg,
+            )
+        }
 
     /**
      * Heading currently displayed by the map camera and True North cardinal ring.
@@ -152,6 +203,23 @@ data class QiblaUiState(
     val canRecenterOnGps: Boolean
         get() = locationState.gpsFix != null && locationState.isLocationManuallyPinned
 
+    /** `true` when the main lens should show a quiet weak-GPS chip (fine permission granted). */
+    val showWeakGpsChip: Boolean
+        get() = !isPanPinOpen &&
+            hasSelectedLocation &&
+            !locationState.isLocationManuallyPinned &&
+            hasFineLocationPermission &&
+            locationState.gpsFix != null &&
+            locationState.isGpsWeak(25f)
+
+    /** `true` when the main lens should show a quiet approximate-location chip (coarse only). */
+    val showApproximateLocationChip: Boolean
+        get() = !isPanPinOpen &&
+            hasSelectedLocation &&
+            !locationState.isLocationManuallyPinned &&
+            !hasFineLocationPermission &&
+            locationState.gpsFix != null
+
     /** `true` when Pan/Pin should show the calm indoor weak-GPS hint (fine permission granted). */
     val showWeakGpsHintInPanPin: Boolean
         get() = isPanPinOpen &&
@@ -162,4 +230,51 @@ data class QiblaUiState(
     /** `true` when Pan/Pin should clarify that only Approximate location permission is granted. */
     val showApproximateLocationHintInPanPin: Boolean
         get() = isPanPinOpen && !hasFineLocationPermission && locationState.gpsFix != null
+
+    /** Live availability & badge states for all 4 methods inside the `Other ways` sheet. */
+    fun methodOptions(): List<QiblaMethodOptionState> {
+        val isInterfered = magneticHealth == MagneticHealth.CAUTION ||
+            magneticHealth == MagneticHealth.JAMMED ||
+            magneticHealth == MagneticHealth.UNAVAILABLE
+        val liveCompassOption = QiblaMethodOptionState(
+            mode = QiblaMode.AUTO_ROTATE_MAP,
+            enabled = hasMagnetometer,
+            badge = when {
+                !hasMagnetometer -> QiblaMethodBadge.NO_COMPASS_SENSOR
+                isInterfered && !debugBypassCone -> QiblaMethodBadge.METAL_NEARBY
+                else -> QiblaMethodBadge.READY
+            },
+            isCurrent = mode == QiblaMode.AUTO_ROTATE_MAP,
+        )
+        val recommendManual = !hasMagnetometer || magneticHealth == MagneticHealth.JAMMED
+        val manualMapOption = QiblaMethodOptionState(
+            mode = QiblaMode.MANUAL_MAP,
+            enabled = true,
+            badge = if (recommendManual) QiblaMethodBadge.RECOMMENDED_NOW else QiblaMethodBadge.WORKS_NEAR_METAL,
+            isHighlighted = recommendManual,
+            isCurrent = mode == QiblaMode.MANUAL_MAP,
+        )
+        val shadowEnabled = hasSelectedLocation && isSunUsable
+        val shadowOption = QiblaMethodOptionState(
+            mode = QiblaMode.SHADOW_MATCH,
+            enabled = shadowEnabled,
+            badge = when {
+                shadowEnabled -> QiblaMethodBadge.READY_SUNNY
+                isSunTooHigh -> QiblaMethodBadge.SUN_TOO_HIGH
+                else -> QiblaMethodBadge.DAYTIME_ONLY
+            },
+            isCurrent = mode == QiblaMode.SHADOW_MATCH,
+        )
+        val simpleCompassOption = QiblaMethodOptionState(
+            mode = QiblaMode.HONEST_COMPASS,
+            enabled = hasMagnetometer,
+            badge = when {
+                !hasMagnetometer -> QiblaMethodBadge.NO_COMPASS_SENSOR
+                isInterfered && !debugBypassCone -> QiblaMethodBadge.METAL_NEARBY
+                else -> QiblaMethodBadge.WORKS_OFFLINE
+            },
+            isCurrent = mode == QiblaMode.HONEST_COMPASS,
+        )
+        return listOf(liveCompassOption, manualMapOption, shadowOption, simpleCompassOption)
+    }
 }

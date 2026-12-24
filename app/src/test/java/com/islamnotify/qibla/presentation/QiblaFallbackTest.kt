@@ -185,22 +185,29 @@ class QiblaFallbackTest {
     }
 
     @Test
-    fun `SunBelowHorizon cleanly switches offline mode to HONEST_COMPASS never SHADOW_MATCH`() {
+    fun `SunBelowHorizon prevents SHADOW_MATCH on initial offline start and never hijacks mid-session`() {
         val morningMillis = utc("2026-06-21T05:00:00Z")
         val nightMillis = utc("2026-06-21T22:00:00Z")
-        val vm = createVm(nowMillis = morningMillis)
-        vm.setLocation(cairo, "Cairo")
-        vm.setHasMapTilesOrInternet(false)
-        assertEquals(QiblaMode.SHADOW_MATCH, vm.uiState.value.mode)
 
-        // Sun drops below horizon -> cleanly fall back to HONEST_COMPASS
-        vm.refreshShadowGuidance(nightMillis)
-        val nightState = vm.uiState.value
-        assertEquals(ShadowGuidance.SunBelowHorizon, nightState.shadowGuidance)
-        assertFalse(nightState.isSunUsable)
-        assertFalse(nightState.isSunTooHigh)
-        assertEquals(QiblaMode.HONEST_COMPASS, nightState.mode)
-        assertNull(nightState.shadowGuideAngleDeg)
+        // Starting offline at night selects HONEST_COMPASS
+        val vmNight = createVm(nowMillis = nightMillis)
+        vmNight.setLocation(cairo, "Cairo")
+        vmNight.setHasMapTilesOrInternet(false)
+        assertEquals(ShadowGuidance.SunBelowHorizon, vmNight.uiState.value.shadowGuidance)
+        assertFalse(vmNight.uiState.value.isSunUsable)
+        assertEquals(QiblaMode.HONEST_COMPASS, vmNight.uiState.value.mode)
+        assertNull(vmNight.uiState.value.shadowGuideAngleDeg)
+
+        // Mid-session sunset while already on SHADOW_MATCH keeps mode stable (never hijacks)
+        val vmDay = createVm(nowMillis = morningMillis)
+        vmDay.setLocation(cairo, "Cairo")
+        vmDay.setHasMapTilesOrInternet(false)
+        assertEquals(QiblaMode.SHADOW_MATCH, vmDay.uiState.value.mode)
+        vmDay.refreshShadowGuidance(nightMillis)
+        assertEquals(ShadowGuidance.SunBelowHorizon, vmDay.uiState.value.shadowGuidance)
+        assertFalse(vmDay.uiState.value.isSunUsable)
+        assertEquals(QiblaMode.SHADOW_MATCH, vmDay.uiState.value.mode)
+        assertNull(vmDay.uiState.value.shadowGuideAngleDeg)
     }
 
     @Test
@@ -244,16 +251,20 @@ class QiblaFallbackTest {
 
         val qibla = vm.uiState.value.qiblaBearingDeg!!
 
-        // CAUTION: even pointing dead-on at Qibla -> NEVER aligned, NO haptic
-        vm.onMagneticHealthReport(healthReport(MagneticHealth.CAUTION))
+        // Sustained CAUTION: even pointing dead-on at Qibla -> NEVER aligned, NO haptic
+        repeat(QiblaViewModel.HEALTH_ESCALATION_SAMPLE_COUNT) {
+            vm.onMagneticHealthReport(healthReport(MagneticHealth.CAUTION))
+        }
         driveHeadingUntilSettled(vm, qibla, conservativeErrorDeg = 20.0)
         yield()
         assertFalse(vm.uiState.value.isAligned)
         assertEquals(0, haptics.size)
         assertEquals(QiblaFallbackMath.CAUTION_CONE_HALF_ANGLE_DEG, vm.uiState.value.confidenceConeHalfAngleDeg, 1e-4f)
 
-        // JAMMED: even pointing dead-on at Qibla -> NEVER aligned, NO haptic, wider cone
-        vm.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
+        // Sustained JAMMED: even pointing dead-on at Qibla -> NEVER aligned, NO haptic, wider cone
+        repeat(QiblaViewModel.HEALTH_ESCALATION_SAMPLE_COUNT) {
+            vm.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
+        }
         driveHeadingUntilSettled(vm, qibla, conservativeErrorDeg = 45.0)
         yield()
         assertFalse(vm.uiState.value.isAligned)
@@ -290,8 +301,15 @@ class QiblaFallbackTest {
         // Cone honestly widens to FOP conservativeErrorDeg when larger than CLEAN baseline (12°)
         assertEquals(18f, vm.uiState.value.confidenceConeHalfAngleDeg, 1e-4f)
 
-        // Sudden degradation to CAUTION clears alignment immediately with no haptic
+        // Single transient CAUTION sample must NOT strobe cone or drop alignment immediately
         vm.onMagneticHealthReport(healthReport(MagneticHealth.CAUTION))
+        yield()
+        assertTrue(vm.uiState.value.isAligned)
+
+        // Sustained degradation to CAUTION clears alignment cleanly with no haptic
+        repeat(QiblaViewModel.HEALTH_ESCALATION_SAMPLE_COUNT) {
+            vm.onMagneticHealthReport(healthReport(MagneticHealth.CAUTION))
+        }
         yield()
         assertFalse(vm.uiState.value.isAligned)
         assertEquals(1, haptics.size)
@@ -300,57 +318,61 @@ class QiblaFallbackTest {
     }
 
     @Test
-    fun `missing magnetometer never shows a falsely green compass or directional arrow`() {
-        val nightMillis = utc("2026-06-21T22:00:00Z")
-        val vm = createVm(nowMillis = nightMillis, hasMagnetometer = false)
+    fun `missing magnetometer starts on MANUAL_MAP online and SHADOW_MATCH offline sunny`() {
+        val daytimeMillis = utc("2026-06-21T05:00:00Z")
+        val vm = createVm(nowMillis = daytimeMillis, hasMagnetometer = false)
+        assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
         vm.setLocation(cairo, "Cairo")
         vm.setHasMapTilesOrInternet(false)
 
-        val state = vm.uiState.value
-        assertEquals(QiblaMode.HONEST_COMPASS, state.mode)
-        assertFalse(state.hasMagnetometer)
-        assertFalse(state.isAligned)
-        assertNull(state.relativeArrowDeg)
-        assertEquals(0f, state.confidenceConeHalfAngleDeg, 1e-4f)
-
-        // Even if a synthetic heading arrives, alignment must remain false
-        driveHeadingUntilSettled(vm, state.qiblaBearingDeg!!)
+        assertEquals(QiblaMode.SHADOW_MATCH, vm.uiState.value.mode)
+        assertFalse(vm.uiState.value.hasMagnetometer)
         assertFalse(vm.uiState.value.isAligned)
+        // Simple Compass and Live Compass are strictly blocked without hardware sensor
+        vm.selectMethod(QiblaMode.HONEST_COMPASS)
+        assertEquals(QiblaMode.SHADOW_MATCH, vm.uiState.value.mode)
+        vm.selectMethod(QiblaMode.AUTO_ROTATE_MAP)
+        assertEquals(QiblaMode.SHADOW_MATCH, vm.uiState.value.mode)
     }
 
     @Test
-    fun `offline with cached tiles keeps MANUAL_MAP while offline without tiles switches cleanly`() {
+    fun `mid-session offline suggests SHADOW_MATCH or HONEST_COMPASS without hijacking`() {
         val daytimeMillis = utc("2026-06-21T05:00:00Z")
         val nightMillis = utc("2026-06-21T22:00:00Z")
 
-        // Cached map tiles available + sustained jammed compass -> stays MANUAL_MAP
+        // Online daytime session going offline suggests SHADOW_MATCH without hijacking
         val vmDay = createVm(nowMillis = daytimeMillis)
         vmDay.setLocation(cairo, "Cairo")
-        repeat(QiblaViewModel.SUSTAINED_JAMMED_SAMPLE_COUNT) {
-            vmDay.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
-        }
         vmDay.setHasMapTilesOrInternet(true)
-        assertEquals(QiblaMode.MANUAL_MAP, vmDay.uiState.value.mode)
+        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vmDay.uiState.value.mode)
 
-        // No tiles/internet in daytime -> switches to SHADOW_MATCH
         vmDay.setHasMapTilesOrInternet(false)
+        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vmDay.uiState.value.mode)
+        assertEquals(QiblaSuggestion.OFFLINE_USE_SHADOW, vmDay.uiState.value.suggestion)
+
+        // User taps the suggestion CTA to switch voluntarily
+        vmDay.selectMethod(QiblaMode.SHADOW_MATCH)
+        assertEquals(QiblaMode.SHADOW_MATCH, vmDay.uiState.value.mode)
+        assertNull(vmDay.uiState.value.suggestion)
+
+        // Coming back online does NOT hijack the user out of SHADOW_MATCH
+        vmDay.setHasMapTilesOrInternet(true)
         assertEquals(QiblaMode.SHADOW_MATCH, vmDay.uiState.value.mode)
 
-        // Voluntary switch to compass indoors -> HONEST_COMPASS, then back to sunlight -> SHADOW_MATCH
-        vmDay.useHonestCompassOffline()
-        assertEquals(QiblaMode.HONEST_COMPASS, vmDay.uiState.value.mode)
-        vmDay.useShadowMatchOffline()
-        assertEquals(QiblaMode.SHADOW_MATCH, vmDay.uiState.value.mode)
-
-        // No tiles/internet at night -> switches to HONEST_COMPASS
+        // Online night session going offline suggests HONEST_COMPASS without hijacking
         val vmNight = createVm(nowMillis = nightMillis)
         vmNight.setLocation(cairo, "Cairo")
-        vmNight.setHasMapTilesOrInternet(false)
-        assertEquals(QiblaMode.HONEST_COMPASS, vmNight.uiState.value.mode)
-
-        // Tiles come back online -> restores AUTO_ROTATE_MAP
         vmNight.setHasMapTilesOrInternet(true)
         assertEquals(QiblaMode.AUTO_ROTATE_MAP, vmNight.uiState.value.mode)
+
+        vmNight.setHasMapTilesOrInternet(false)
+        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vmNight.uiState.value.mode)
+        assertEquals(QiblaSuggestion.OFFLINE_USE_COMPASS, vmNight.uiState.value.suggestion)
+
+        // Coming back online clears the offline suggestion quietly
+        vmNight.setHasMapTilesOrInternet(true)
+        assertEquals(QiblaMode.AUTO_ROTATE_MAP, vmNight.uiState.value.mode)
+        assertNull(vmNight.uiState.value.suggestion)
     }
 
     @Test

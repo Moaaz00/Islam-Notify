@@ -14,6 +14,9 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -49,6 +52,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -216,13 +221,15 @@ fun QiblaRoute(
             viewModel.openPanPin()
             onChangeLocationClick()
         },
-        onEnterManualAlign = viewModel::enterManualAlign,
         onReturnToManualStep1 = viewModel::returnToManualStep1,
         onManualMapDrag = viewModel::onManualMapDrag,
         onConfirmManualStep1 = viewModel::confirmManualStep1,
         onToggleManualGyroGuide = viewModel::toggleManualGyroGuide,
-        onBackToAutoRotate = viewModel::onBackToAutoRotate,
-        onDebugForceAutoRotateChange = viewModel::setDebugForceAutoRotate,
+        onOpenMethodPicker = viewModel::openMethodPicker,
+        onCloseMethodPicker = viewModel::closeMethodPicker,
+        onSelectMethod = viewModel::selectMethod,
+        onDismissSuggestion = viewModel::dismissSuggestion,
+        onDebugBypassConeChange = viewModel::setDebugBypassCone,
         onOpenHelp = viewModel::openHelp,
         onCloseHelp = viewModel::closeHelp,
         onSearchQueryChanged = viewModel::onSearchQueryChanged,
@@ -234,14 +241,12 @@ fun QiblaRoute(
         onConfirmPinnedLocation = { viewModel.confirmPinnedLocation() },
         onCancelPanPin = viewModel::cancelPanPin,
         onRecenterOnGps = viewModel::recenterOnGps,
-        onUseHonestCompass = viewModel::useHonestCompassOffline,
-        onUseShadowMatch = viewModel::useShadowMatchOffline,
     )
 }
 
 /**
  * Stateless, responsive Qibla screen matching IslamNotify2's native gradient + rounded
- * parchment sheet architecture (Stages 4–6).
+ * parchment sheet architecture (Model A: Suggest & Assist, Never Hijack).
  */
 @Composable
 fun QiblaScreen(
@@ -251,13 +256,15 @@ fun QiblaScreen(
     isDebugBuild: Boolean = false,
     onBack: (() -> Unit)? = null,
     onChangeLocationClick: () -> Unit = {},
-    onEnterManualAlign: () -> Unit = {},
     onReturnToManualStep1: () -> Unit = {},
     onManualMapDrag: (Double) -> Unit = {},
     onConfirmManualStep1: () -> Unit = {},
     onToggleManualGyroGuide: () -> Unit = {},
-    onBackToAutoRotate: () -> Unit = {},
-    onDebugForceAutoRotateChange: (Boolean) -> Unit = {},
+    onOpenMethodPicker: () -> Unit = {},
+    onCloseMethodPicker: () -> Unit = {},
+    onSelectMethod: (QiblaMode) -> Unit = {},
+    onDismissSuggestion: () -> Unit = {},
+    onDebugBypassConeChange: (Boolean) -> Unit = {},
     onOpenHelp: () -> Unit = {},
     onCloseHelp: () -> Unit = {},
     onSearchQueryChanged: (String) -> Unit = {},
@@ -269,8 +276,6 @@ fun QiblaScreen(
     onConfirmPinnedLocation: () -> Unit = {},
     onCancelPanPin: () -> Unit = {},
     onRecenterOnGps: () -> Unit = {},
-    onUseHonestCompass: () -> Unit = {},
-    onUseShadowMatch: () -> Unit = {},
     mapContent: @Composable (
         target: GeoPoint,
         bearingDeg: Double,
@@ -464,6 +469,15 @@ fun QiblaScreen(
                                             // Single calm prompt + True North metadata line
                                             QiblaPromptCard(uiState = uiState)
 
+                                            // Quiet weak-GPS / approximate-location chip (never yanks into PAN_PIN)
+                                            if (uiState.showWeakGpsChip || uiState.showApproximateLocationChip) {
+                                                Spacer(Modifier.height(8.dp))
+                                                QuietGpsChip(
+                                                    uiState = uiState,
+                                                    onClick = onChangeLocationClick,
+                                                )
+                                            }
+
                                             // Calm amber note when offline and sun is directly overhead (> 80°)
                                             if (uiState.mode == QiblaMode.HONEST_COMPASS &&
                                                 !uiState.hasMapTilesOrInternet &&
@@ -473,33 +487,22 @@ fun QiblaScreen(
                                                 CalmSunOverheadNote()
                                             }
 
-                                            // Calm amber hint when AUTO_ROTATE_MAP sees mild CAUTION interference
-                                            if (uiState.mode == QiblaMode.AUTO_ROTATE_MAP &&
-                                                uiState.magneticHealth == MagneticHealth.CAUTION &&
-                                                !uiState.debugForceAutoRotate
-                                            ) {
-                                                Spacer(Modifier.height(8.dp))
-                                                CalmAmberBanner(stringResource(R.string.qibla_auto_caution_hint))
-                                            }
-
-                                            // Calm note when sustained interference auto-dropped to MANUAL_MAP
-                                            if (uiState.mode == QiblaMode.MANUAL_MAP &&
-                                                uiState.wasAutoDroppedForInterference &&
-                                                uiState.feedbackBanner == null
-                                            ) {
-                                                Spacer(Modifier.height(8.dp))
-                                                CalmAmberBanner(stringResource(R.string.qibla_auto_dropped_note))
-                                            }
-
-                                            // Feedback banner (e.g. "Back to auto-rotate" tapped while still jammed)
+                                            // Calm, dismissible Model A 1-tap suggestion card
                                             AnimatedVisibility(
-                                                visible = uiState.feedbackBanner == QiblaFeedbackBanner.INTERFERENCE_STILL_NEARBY,
-                                                enter = fadeIn() + expandVertically(),
-                                                exit = fadeOut() + shrinkVertically(),
+                                                visible = uiState.suggestion != null,
+                                                enter = fadeIn(tween(200)) + expandVertically(),
+                                                exit = fadeOut(tween(180)) + shrinkVertically(),
                                             ) {
-                                                Column {
-                                                    Spacer(Modifier.height(8.dp))
-                                                    CalmAmberBanner(stringResource(R.string.qibla_interference_still_nearby))
+                                                val activeSuggestion = uiState.suggestion
+                                                if (activeSuggestion != null) {
+                                                    Column {
+                                                        Spacer(Modifier.height(10.dp))
+                                                        QiblaSuggestionCard(
+                                                            suggestion = activeSuggestion,
+                                                            onSelectMethod = onSelectMethod,
+                                                            onDismiss = onDismissSuggestion,
+                                                        )
+                                                    }
                                                 }
                                             }
 
@@ -510,12 +513,10 @@ fun QiblaScreen(
                                                 uiState = uiState,
                                                 stackVertically = stackButtons,
                                                 onChangeLocationClick = onChangeLocationClick,
-                                                onEnterManualAlign = onEnterManualAlign,
+                                                onOpenMethodPicker = onOpenMethodPicker,
                                                 onReturnToManualStep1 = onReturnToManualStep1,
                                                 onConfirmManualStep1 = onConfirmManualStep1,
                                                 onToggleManualGyroGuide = onToggleManualGyroGuide,
-                                                onUseHonestCompass = onUseHonestCompass,
-                                                onUseShadowMatch = onUseShadowMatch,
                                             )
 
                                             // Clean one-tap Recenter on GPS action when a manual pin overrides a live GPS fix
@@ -542,18 +543,18 @@ fun QiblaScreen(
                                                 }
                                             }
 
-                                            // Escape link in manual mode only when magnetometer exists
-                                            if (uiState.mode == QiblaMode.MANUAL_MAP && uiState.hasMagnetometer) {
+                                            // In Manual Map mode, keep the single consistent "Other ways" link right underneath
+                                            if (uiState.mode == QiblaMode.MANUAL_MAP) {
                                                 Spacer(Modifier.height(2.dp))
                                                 TextButton(
-                                                    onClick = onBackToAutoRotate,
-                                                    modifier = Modifier.heightIn(min = 40.dp),
+                                                    onClick = onOpenMethodPicker,
+                                                    modifier = Modifier.heightIn(min = 44.dp),
                                                 ) {
                                                     Text(
-                                                        text = stringResource(R.string.qibla_back_to_auto),
+                                                        text = stringResource(R.string.qibla_other_ways),
                                                         color = MaterialTheme.colorScheme.primary,
                                                         fontFamily = MainFont,
-                                                        fontSize = 13.sp,
+                                                        fontSize = 13.5.sp,
                                                         fontWeight = FontWeight.Medium,
                                                     )
                                                 }
@@ -573,7 +574,7 @@ fun QiblaScreen(
                                 if (isDebugBuild) {
                                     QiblaDebugCard(
                                         uiState = uiState,
-                                        onForceAutoRotateChange = onDebugForceAutoRotateChange,
+                                        onBypassConeChange = onDebugBypassConeChange,
                                     )
                                     Spacer(Modifier.height(8.dp))
                                 }
@@ -613,6 +614,14 @@ fun QiblaScreen(
                 }
             }
         }
+    }
+
+    if (uiState.isMethodPickerOpen) {
+        QiblaMethodPickerSheet(
+            options = uiState.methodOptions(),
+            onSelectMethod = onSelectMethod,
+            onDismiss = onCloseMethodPicker,
+        )
     }
 
     if (uiState.isHelpSheetOpen) {
@@ -935,17 +944,19 @@ private fun SmallDirectionArrow(
 
 internal fun resolveTurnCue(uiState: QiblaUiState): TurnCueKind {
     val arrowDeg = uiState.relativeArrowDeg
+    val isLiveMagMode = uiState.mode == QiblaMode.AUTO_ROTATE_MAP || uiState.mode == QiblaMode.HONEST_COMPASS
     return when {
         uiState.bearingResult is QiblaBearingResult.AtKaaba -> TurnCueKind.AT_KAABA
         uiState.bearingResult is QiblaBearingResult.Antipodal -> TurnCueKind.ANTIPODAL
         uiState.mode == QiblaMode.SHADOW_MATCH && uiState.isSunTooHigh -> TurnCueKind.SHADOW_TOO_HIGH
         uiState.mode == QiblaMode.SHADOW_MATCH -> TurnCueKind.SHADOW_READY
-        uiState.mode == QiblaMode.HONEST_COMPASS &&
-            (!uiState.hasMagnetometer || uiState.magneticHealth == MagneticHealth.UNAVAILABLE) ->
+        isLiveMagMode &&
+            (!uiState.hasMagnetometer ||
+                (!uiState.debugBypassCone && uiState.magneticHealth == MagneticHealth.UNAVAILABLE)) ->
             TurnCueKind.COMPASS_UNAVAILABLE
-        uiState.mode == QiblaMode.HONEST_COMPASS && uiState.magneticHealth == MagneticHealth.JAMMED ->
+        isLiveMagMode && !uiState.debugBypassCone && uiState.magneticHealth == MagneticHealth.JAMMED ->
             TurnCueKind.COMPASS_JAMMED
-        uiState.mode == QiblaMode.HONEST_COMPASS && uiState.magneticHealth == MagneticHealth.CAUTION ->
+        isLiveMagMode && !uiState.debugBypassCone && uiState.magneticHealth == MagneticHealth.CAUTION ->
             TurnCueKind.COMPASS_CAUTION
         uiState.isTooTilted &&
             (
@@ -956,10 +967,7 @@ internal fun resolveTurnCue(uiState: QiblaUiState): TurnCueKind {
         uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 1 -> TurnCueKind.MANUAL_STEP_1
         uiState.mode == QiblaMode.MANUAL_MAP && !uiState.isManualGuideActive -> TurnCueKind.MANUAL_LOCKED
         uiState.isAligned &&
-            (
-                uiState.mode != QiblaMode.HONEST_COMPASS ||
-                    (uiState.hasMagnetometer && uiState.magneticHealth == MagneticHealth.CLEAN)
-                ) -> TurnCueKind.ALIGNED
+            (!isLiveMagMode || uiState.isLiveHeadingTrustworthy) -> TurnCueKind.ALIGNED
         arrowDeg == null -> TurnCueKind.COMPASS_UNAVAILABLE
         arrowDeg >= 0.0 -> TurnCueKind.TURN_RIGHT
         else -> TurnCueKind.TURN_LEFT
@@ -1085,22 +1093,55 @@ private fun QiblaLensStage(
     val stageSize = QiblaLayoutMath.computeStageHeightDp(lensSize.value).dp
     val isManualStep1 = uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 1
     val isFallbackMode = uiState.mode == QiblaMode.SHADOW_MATCH || uiState.mode == QiblaMode.HONEST_COMPASS
-    val isHonestClean = uiState.mode != QiblaMode.HONEST_COMPASS ||
-        (uiState.hasMagnetometer && uiState.magneticHealth == MagneticHealth.CLEAN)
+    val isLiveMagMode = uiState.mode == QiblaMode.AUTO_ROTATE_MAP || uiState.mode == QiblaMode.HONEST_COMPASS
+    val isLiveTrustworthy = !isLiveMagMode || uiState.isLiveHeadingTrustworthy
     val isEffectiveAligned = uiState.isAligned &&
         !uiState.isTooTilted &&
         uiState.mode != QiblaMode.SHADOW_MATCH &&
-        isHonestClean
-    val borderColor = when {
+        isLiveTrustworthy
+    val targetConeColor = when (uiState.magneticHealth) {
+        MagneticHealth.CAUTION -> palette.caution
+        MagneticHealth.JAMMED, MagneticHealth.UNAVAILABLE -> palette.terra
+        MagneticHealth.CLEAN -> palette.goodGlow
+    }
+    val liveConeColor by animateColorAsState(
+        targetValue = targetConeColor,
+        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+        label = "liveConeColor",
+    )
+    val animatedLiveConeHalfAngle by animateFloatAsState(
+        targetValue = if (uiState.showLiveConfidenceCone) uiState.confidenceConeHalfAngleDeg else 0f,
+        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+        label = "liveConeHalfAngle",
+    )
+    val animatedLiveConeAlpha by animateFloatAsState(
+        targetValue = if (uiState.showLiveConfidenceCone) 1f else 0f,
+        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+        label = "liveConeAlpha",
+    )
+    val targetLiveArrowAccent = when {
+        uiState.mode == QiblaMode.AUTO_ROTATE_MAP && !uiState.isLiveHeadingTrustworthy -> targetConeColor
         isEffectiveAligned -> palette.goodGlow
-        uiState.mode == QiblaMode.HONEST_COMPASS &&
-            uiState.hasMagnetometer &&
+        else -> palette.good
+    }
+    val liveArrowAccent by animateColorAsState(
+        targetValue = targetLiveArrowAccent,
+        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+        label = "liveArrowAccent",
+    )
+    val targetBorderColor = when {
+        isEffectiveAligned -> palette.goodGlow
+        isLiveMagMode && !uiState.debugBypassCone && uiState.hasMagnetometer &&
             uiState.magneticHealth == MagneticHealth.JAMMED -> palette.terra.copy(alpha = 0.55f)
-        uiState.mode == QiblaMode.HONEST_COMPASS &&
-            uiState.hasMagnetometer &&
+        isLiveMagMode && !uiState.debugBypassCone && uiState.hasMagnetometer &&
             uiState.magneticHealth == MagneticHealth.CAUTION -> palette.caution.copy(alpha = 0.55f)
         else -> MaterialTheme.colorScheme.outlineVariant
     }
+    val borderColor by animateColorAsState(
+        targetValue = targetBorderColor,
+        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+        label = "lensBorderColor",
+    )
     val borderWidth = if (isEffectiveAligned) 3.dp else 1.5.dp
     val target = uiState.locationState.selectedLocation
     if (!isFallbackMode && target == null) return
@@ -1217,13 +1258,25 @@ private fun QiblaLensStage(
                             )
                         }
 
-                        // Rotating Qibla green arrow + crisp 3D isometric Kaaba medallion
+                        // Rotating Qibla arrow + honest confidence cone when interference is present in Live Compass
                         val arrowRotation = uiState.relativeArrowDeg
                         if (arrowRotation != null) {
+                            if (uiState.mode == QiblaMode.AUTO_ROTATE_MAP &&
+                                animatedLiveConeHalfAngle > 0.5f &&
+                                animatedLiveConeAlpha > 0.01f
+                            ) {
+                                LiveConfidenceConeOverlay(
+                                    arrowRotationDeg = arrowRotation.toFloat(),
+                                    coneHalfAngleDeg = animatedLiveConeHalfAngle,
+                                    coneColor = liveConeColor,
+                                    alphaMultiplier = animatedLiveConeAlpha,
+                                )
+                            }
                             QiblaArrowOverlay(
                                 arrowRotationDeg = arrowRotation.toFloat(),
                                 lensSize = lensSize,
                                 isAligned = isEffectiveAligned,
+                                accentColor = if (uiState.mode == QiblaMode.AUTO_ROTATE_MAP) liveArrowAccent else null,
                             )
                         }
 
@@ -1307,6 +1360,138 @@ private fun CalmSunOverheadNote() {
 }
 
 @Composable
+private fun QuietGpsChip(
+    uiState: QiblaUiState,
+    onClick: () -> Unit,
+) {
+    val text = if (uiState.showWeakGpsChip) {
+        val meters = uiState.locationState.gpsFix?.accuracyMeters?.roundToInt() ?: 0
+        stringResource(R.string.qibla_gps_chip_weak, meters)
+    } else {
+        stringResource(R.string.qibla_gps_chip_approx)
+    }
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_my_location),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(13.dp),
+            )
+            Text(
+                text = text,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontFamily = MainFont,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun QiblaSuggestionCard(
+    suggestion: QiblaSuggestion,
+    onSelectMethod: (QiblaMode) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val palette = rememberQiblaPalette()
+    val isMetal = suggestion == QiblaSuggestion.SWITCH_TO_MANUAL_MAP
+    val bgColor = if (isMetal) palette.terraSoft else palette.cautionSoft
+    val accentColor = if (isMetal) palette.terra else palette.caution
+
+    val messageRes = when (suggestion) {
+        QiblaSuggestion.SWITCH_TO_MANUAL_MAP -> R.string.qibla_suggest_metal_title
+        QiblaSuggestion.OFFLINE_USE_SHADOW,
+        QiblaSuggestion.OFFLINE_USE_COMPASS,
+        QiblaSuggestion.OFFLINE_LIMITED_MAP,
+        -> R.string.qibla_suggest_offline_title
+    }
+    val ctaConfig: Pair<Int, QiblaMode>? = when (suggestion) {
+        QiblaSuggestion.SWITCH_TO_MANUAL_MAP -> R.string.qibla_suggest_align_map_cta to QiblaMode.MANUAL_MAP
+        QiblaSuggestion.OFFLINE_USE_SHADOW -> R.string.qibla_suggest_use_shadow_cta to QiblaMode.SHADOW_MATCH
+        QiblaSuggestion.OFFLINE_USE_COMPASS -> R.string.qibla_suggest_use_compass_cta to QiblaMode.HONEST_COMPASS
+        QiblaSuggestion.OFFLINE_LIMITED_MAP -> null
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = bgColor,
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.30f)),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = if (ctaConfig != null) 12.dp else 8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(messageRes),
+                    color = accentColor,
+                    fontFamily = MainFont,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.qibla_suggest_dismiss_cd),
+                        tint = accentColor.copy(alpha = 0.85f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            if (ctaConfig != null) {
+                Spacer(Modifier.height(4.dp))
+                Button(
+                    onClick = { onSelectMethod(ctaConfig.second) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = 8.dp)
+                        .heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+                ) {
+                    Text(
+                        text = stringResource(ctaConfig.first),
+                        fontFamily = MainFont,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun CalmAmberBanner(text: String) {
     val palette = rememberQiblaPalette()
     Surface(
@@ -1332,7 +1517,7 @@ private fun CalmAmberBanner(text: String) {
 @Composable
 private fun QiblaDebugCard(
     uiState: QiblaUiState,
-    onForceAutoRotateChange: (Boolean) -> Unit,
+    onBypassConeChange: (Boolean) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val telemetry = uiState.debugTelemetry
@@ -1362,14 +1547,14 @@ private fun QiblaDebugCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = if (expanded) "Debug · Hide telemetry" else "Debug · Force Auto / Telemetry",
+                    text = if (expanded) "Debug · Hide telemetry" else "Debug · Telemetry",
                     fontFamily = MainFont,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = "${telemetry.magneticHealth.name} · ${if (uiState.debugForceAutoRotate) "FORCED" else uiState.mode.name}",
+                    text = "${telemetry.magneticHealth.name} · ${if (uiState.debugBypassCone) "CONE BYPASS" else uiState.mode.name}",
                     fontFamily = MainFont,
                     fontSize = 10.5.sp,
                     color = MaterialTheme.colorScheme.primary,
@@ -1391,21 +1576,21 @@ private fun QiblaDebugCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "Force Auto-Rotate",
+                            text = "Bypass cone (test green)",
                             fontFamily = MainFont,
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Switch(
-                            checked = uiState.debugForceAutoRotate,
-                            onCheckedChange = onForceAutoRotateChange,
+                            checked = uiState.debugBypassCone,
+                            onCheckedChange = onBypassConeChange,
                         )
                     }
                     Text(
                         text = buildString {
                             appendLine("Provider: ${telemetry.provider.name}")
-                            appendLine("Field |B|: $fieldStr · Dip err: $dipStr")
+                            appendLine("Field |B|: $fieldStr · Dip Δ: $dipStr")
                             appendLine("Health: ${telemetry.magneticHealth.name} (reasons: $reasonsStr)")
                             append("GPS: $gpsStr ($permStr) · Gyro: ${if (telemetry.hasRealGyroscope) "YES" else "NO"}")
                         },
@@ -1535,12 +1720,10 @@ private fun QiblaActionButtons(
     uiState: QiblaUiState,
     stackVertically: Boolean,
     onChangeLocationClick: () -> Unit,
-    onEnterManualAlign: () -> Unit,
+    onOpenMethodPicker: () -> Unit,
     onReturnToManualStep1: () -> Unit,
     onConfirmManualStep1: () -> Unit,
     onToggleManualGyroGuide: () -> Unit,
-    onUseHonestCompass: () -> Unit,
-    onUseShadowMatch: () -> Unit,
 ) {
     val isManualStep2 = uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 2
     val secondaryLabel = stringResource(
@@ -1549,8 +1732,6 @@ private fun QiblaActionButtons(
     val secondaryAction = if (isManualStep2) onReturnToManualStep1 else onChangeLocationClick
 
     val primaryConfig: Pair<String, () -> Unit>? = when {
-        uiState.mode == QiblaMode.AUTO_ROTATE_MAP ->
-            stringResource(R.string.qibla_align_manually) to onEnterManualAlign
         uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 1 ->
             stringResource(R.string.qibla_done_aligning) to onConfirmManualStep1
         isManualStep2 && uiState.hasRealGyroscope -> {
@@ -1560,14 +1741,8 @@ private fun QiblaActionButtons(
             )
             label to onToggleManualGyroGuide
         }
-        uiState.mode == QiblaMode.SHADOW_MATCH && uiState.hasMagnetometer ->
-            stringResource(R.string.qibla_use_compass) to onUseHonestCompass
-        uiState.mode == QiblaMode.HONEST_COMPASS &&
-            !uiState.hasMapTilesOrInternet &&
-            uiState.isSunUsable &&
-            uiState.hasSelectedLocation ->
-            stringResource(R.string.qibla_use_sunlight) to onUseShadowMatch
-        else -> null
+        isManualStep2 -> null
+        else -> stringResource(R.string.qibla_other_ways) to onOpenMethodPicker
     }
 
     val renderSecondary: @Composable (Modifier) -> Unit = { modifier ->

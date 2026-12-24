@@ -202,7 +202,7 @@ class QiblaStage7IntegrationTest {
     }
 
     @Test
-    fun collectConnectivity_switchesBetweenOnlineMapAndOfflineFallback() = runBlocking {
+    fun collectConnectivity_suggestsOfflineFallbackWithoutHijackingMidSession() = runBlocking {
         val connectivity = FakeConnectivityObserver(initialOnline = true)
         val vm = QiblaViewModel(
             sensorSource = FakeSensorSource(),
@@ -219,27 +219,55 @@ class QiblaStage7IntegrationTest {
         }
         try {
             assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
+            assertNull(vm.uiState.value.suggestion)
 
-            // Brief drop must be debounced (~1.5s) before leaving AUTO_ROTATE_MAP.
+            // Brief drop must be debounced (~1.5s) before showing the offline suggestion.
             connectivity.onlineFlow.value = false
             assertTrue(vm.uiState.value.hasMapTilesOrInternet)
             assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
+            assertNull(vm.uiState.value.suggestion)
 
             delay(QiblaViewModel.CONNECTIVITY_OFFLINE_DEBOUNCE_MS + 150L)
             assertFalse(vm.uiState.value.hasMapTilesOrInternet)
-            assertEquals(QiblaMode.SHADOW_MATCH, vm.uiState.value.mode)
+            assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
+            assertEquals(QiblaSuggestion.OFFLINE_USE_SHADOW, vm.uiState.value.suggestion)
 
-            // Recovery back online applies immediately.
+            // Recovery back online clears the offline suggestion immediately without hijacking.
             connectivity.onlineFlow.value = true
             assertTrue(vm.uiState.value.hasMapTilesOrInternet)
             assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
+            assertNull(vm.uiState.value.suggestion)
         } finally {
             job.cancel()
         }
     }
 
     @Test
-    fun refreshShadowGuidancePeriodically_updatesShadowAfterTick() = runBlocking {
+    fun collectConnectivity_initialOfflineSunnyStartsOnShadowMatch() = runBlocking {
+        val connectivity = FakeConnectivityObserver(initialOnline = false)
+        val vm = QiblaViewModel(
+            sensorSource = FakeSensorSource(),
+            locationRepository = FakeLocationRepository(),
+            searchRepository = FakeSearchRepository(),
+            overrideScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            clockMillis = { utc("2026-06-21T07:00:00Z") },
+            connectivityObserver = connectivity,
+        )
+        vm.setLocation(cairo, label = "Cairo")
+
+        val job = launch(Dispatchers.Unconfined) {
+            vm.collectConnectivity()
+        }
+        try {
+            assertFalse(vm.uiState.value.hasMapTilesOrInternet)
+            assertEquals(QiblaMode.SHADOW_MATCH, vm.uiState.value.mode)
+        } finally {
+            job.cancel()
+        }
+    }
+
+    @Test
+    fun refreshShadowGuidancePeriodically_updatesShadowWithoutHijackingMode() = runBlocking {
         var now = utc("2026-06-21T07:00:00Z") // sunny morning in Cairo
         val vm = QiblaViewModel(
             sensorSource = FakeSensorSource(),
@@ -258,7 +286,8 @@ class QiblaStage7IntegrationTest {
         try {
             now = utc("2026-06-21T22:00:00Z") // night in Cairo
             delay(1_150L)
-            assertEquals(QiblaMode.HONEST_COMPASS, vm.uiState.value.mode)
+            assertFalse(vm.uiState.value.isSunUsable)
+            assertEquals(QiblaMode.SHADOW_MATCH, vm.uiState.value.mode)
         } finally {
             job.cancel()
         }

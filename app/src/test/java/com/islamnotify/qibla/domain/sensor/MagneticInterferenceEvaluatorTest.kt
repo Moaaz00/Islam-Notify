@@ -364,4 +364,34 @@ class MagneticInterferenceEvaluatorTest {
         assertEquals(MagneticHealth.CLEAN, expiredBySamples.health)
         assertNull(expiredBySamples.gyroMagMismatchDeg)
     }
+
+    @Test
+    fun `schmitt trigger deadbands prevent boundary chatter on magnitude and inclination`() {
+        val cairo = MagneticExpectation(expectedMicroTesla = 40.0, expectedInclinationDeg = 44.0, declinationDeg = 4.5)
+        val flatGravity = floatArrayOf(0f, 0f, 9.81f)
+        val evaluator = MagneticInterferenceEvaluator(windowSize = 2)
+
+        // Magnitude: enter CAUTION > 15% (46.4 µT = +16%), hold at +13% (45.2 µT), exit < 12% (44.4 µT = +11%)
+        assertEquals(MagneticHealth.CAUTION, evaluator.evaluate(sampleFromMagnitude(46.4, 44.0), cairo).health)
+        assertEquals(MagneticHealth.CAUTION, evaluator.evaluate(sampleFromMagnitude(45.2, 44.0), cairo).health)
+        assertEquals(MagneticHealth.CLEAN, evaluator.evaluate(sampleFromMagnitude(44.4, 44.0), cairo).health)
+
+        // Magnitude: enter JAMMED > 20% (48.4 µT = +21%), hold at +18% (47.2 µT), step to CAUTION at +16% (46.4 µT)
+        evaluator.reset()
+        assertEquals(MagneticHealth.JAMMED, evaluator.evaluate(sampleFromMagnitude(48.4, 44.0), cairo).health)
+        assertEquals(MagneticHealth.JAMMED, evaluator.evaluate(sampleFromMagnitude(47.2, 44.0), cairo).health)
+        assertEquals(MagneticHealth.CAUTION, evaluator.evaluate(sampleFromMagnitude(46.4, 44.0), cairo).health)
+
+        // Inclination: enter CAUTION > 15° (error 17°), hold at error 13°, exit < 11° (error 9°)
+        evaluator.reset()
+        assertEquals(MagneticHealth.CAUTION, evaluator.evaluate(sampleFromMagnitude(40.0, 61.0), cairo, flatGravity).health)
+        assertEquals(MagneticHealth.CAUTION, evaluator.evaluate(sampleFromMagnitude(40.0, 57.0), cairo, flatGravity).health)
+        assertEquals(MagneticHealth.CLEAN, evaluator.evaluate(sampleFromMagnitude(40.0, 53.0), cairo, flatGravity).health)
+
+        // Inclination: enter JAMMED > 25° (error 27°), hold at error 22°, step to CAUTION at error 18°
+        evaluator.reset()
+        assertEquals(MagneticHealth.JAMMED, evaluator.evaluate(sampleFromMagnitude(40.0, 71.0), cairo, flatGravity).health)
+        assertEquals(MagneticHealth.JAMMED, evaluator.evaluate(sampleFromMagnitude(40.0, 66.0), cairo, flatGravity).health)
+        assertEquals(MagneticHealth.CAUTION, evaluator.evaluate(sampleFromMagnitude(40.0, 62.0), cairo, flatGravity).health)
+    }
 }

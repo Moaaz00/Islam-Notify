@@ -30,6 +30,8 @@ class MagneticInterferenceEvaluator(
 
     private val magnitudeWindow = ArrayDeque<Double>(windowSize)
     private val biasWindow = ArrayDeque<Triple<Float, Float, Float>>(windowSize)
+    private var lastMagnitudeHealth: MagneticHealth = MagneticHealth.CLEAN
+    private var lastInclinationHealth: MagneticHealth = MagneticHealth.CLEAN
     private var lastGyroMagMismatchDeg: Double? = null
     private var lastGyroMagMismatchTimestampNanos: Long? = null
     private var cleanSamplesSinceGyroMismatch: Int = 0
@@ -79,30 +81,36 @@ class MagneticInterferenceEvaluator(
             }
         }
 
-        // 1. Magnitude vs expectation (or fallback sanity range).
+        // 1. Magnitude vs expectation (Schmitt-trigger hysteresis prevents boundary chatter).
         val expectedUt = expectation?.expectedMicroTesla
         if (expectedUt != null && expectedUt.isFinite() && expectedUt > 0.0) {
             val relativeError = abs(magnitude - expectedUt) / expectedUt
-            when {
-                relativeError > CAUTION_RELATIVE_TOLERANCE ->
+            val nextMagHealth = evaluateMagnitudeHealth(relativeError, lastMagnitudeHealth)
+            lastMagnitudeHealth = nextMagHealth
+            when (nextMagHealth) {
+                MagneticHealth.JAMMED ->
                     escalate(
                         MagneticHealth.JAMMED,
                         "Field magnitude ${fmt(magnitude)} µT deviates ${fmt(relativeError * 100.0)}% from expected ${fmt(expectedUt)} µT (>20%)",
                     )
-                relativeError > CLEAN_RELATIVE_TOLERANCE ->
+                MagneticHealth.CAUTION ->
                     escalate(
                         MagneticHealth.CAUTION,
                         "Field magnitude ${fmt(magnitude)} µT deviates ${fmt(relativeError * 100.0)}% from expected ${fmt(expectedUt)} µT (>15%)",
                     )
+                MagneticHealth.CLEAN, MagneticHealth.UNAVAILABLE -> Unit
             }
         } else if (magnitude < FALLBACK_MIN_MICRO_TESLA || magnitude > FALLBACK_MAX_MICRO_TESLA) {
+            lastMagnitudeHealth = MagneticHealth.JAMMED
             escalate(
                 MagneticHealth.JAMMED,
                 "Field magnitude ${fmt(magnitude)} µT outside sanity range ${FALLBACK_MIN_MICRO_TESLA.toInt()}..${FALLBACK_MAX_MICRO_TESLA.toInt()} µT",
             )
+        } else {
+            lastMagnitudeHealth = MagneticHealth.CLEAN
         }
 
-        // 2. Dip / inclination error when gravity vector and expectation are available.
+        // 2. Dip / inclination error (Schmitt-trigger hysteresis prevents boundary chatter).
         var inclinationErrorDeg: Double? = null
         val expectedInclination = expectation?.expectedInclinationDeg
         if (gravityVector != null &&
@@ -123,17 +131,20 @@ class MagneticInterferenceEvaluator(
                 val measuredInclinationDeg = Math.toDegrees(asin(sinInclination))
                 val error = abs(measuredInclinationDeg - expectedInclination)
                 inclinationErrorDeg = error
-                when {
-                    error > INCLINATION_JAMMED_ERROR_DEG ->
+                val nextIncHealth = evaluateInclinationHealth(error, lastInclinationHealth)
+                lastInclinationHealth = nextIncHealth
+                when (nextIncHealth) {
+                    MagneticHealth.JAMMED ->
                         escalate(
                             MagneticHealth.JAMMED,
                             "Inclination ${fmt(measuredInclinationDeg)}° differs by ${fmt(error)}° from expected ${fmt(expectedInclination)}°",
                         )
-                    error > INCLINATION_CAUTION_ERROR_DEG ->
+                    MagneticHealth.CAUTION ->
                         escalate(
                             MagneticHealth.CAUTION,
                             "Inclination ${fmt(measuredInclinationDeg)}° differs by ${fmt(error)}° from expected ${fmt(expectedInclination)}°",
                         )
+                    MagneticHealth.CLEAN, MagneticHealth.UNAVAILABLE -> Unit
                 }
             }
         }
@@ -262,13 +273,57 @@ class MagneticInterferenceEvaluator(
         cleanSamplesSinceGyroMismatch = 0
     }
 
-    /** Clears sliding-window history, bias window, and gyro-vs-mag mismatch state. */
+    /** Clears sliding-window history, Schmitt-trigger health latches, bias window, and gyro-vs-mag mismatch state. */
     fun reset() {
         magnitudeWindow.clear()
         biasWindow.clear()
+        lastMagnitudeHealth = MagneticHealth.CLEAN
+        lastInclinationHealth = MagneticHealth.CLEAN
         lastGyroMagMismatchDeg = null
         lastGyroMagMismatchTimestampNanos = null
         cleanSamplesSinceGyroMismatch = 0
+    }
+
+    private fun evaluateMagnitudeHealth(
+        relativeError: Double,
+        previous: MagneticHealth,
+    ): MagneticHealth = when (previous) {
+        MagneticHealth.JAMMED -> when {
+            relativeError < CLEAN_EXIT_RELATIVE_TOLERANCE -> MagneticHealth.CLEAN
+            relativeError < CAUTION_EXIT_RELATIVE_TOLERANCE -> MagneticHealth.CAUTION
+            else -> MagneticHealth.JAMMED
+        }
+        MagneticHealth.CAUTION -> when {
+            relativeError > CAUTION_RELATIVE_TOLERANCE -> MagneticHealth.JAMMED
+            relativeError < CLEAN_EXIT_RELATIVE_TOLERANCE -> MagneticHealth.CLEAN
+            else -> MagneticHealth.CAUTION
+        }
+        else -> when {
+            relativeError > CAUTION_RELATIVE_TOLERANCE -> MagneticHealth.JAMMED
+            relativeError > CLEAN_RELATIVE_TOLERANCE -> MagneticHealth.CAUTION
+            else -> MagneticHealth.CLEAN
+        }
+    }
+
+    private fun evaluateInclinationHealth(
+        errorDeg: Double,
+        previous: MagneticHealth,
+    ): MagneticHealth = when (previous) {
+        MagneticHealth.JAMMED -> when {
+            errorDeg < INCLINATION_CAUTION_EXIT_ERROR_DEG -> MagneticHealth.CLEAN
+            errorDeg < INCLINATION_JAMMED_EXIT_ERROR_DEG -> MagneticHealth.CAUTION
+            else -> MagneticHealth.JAMMED
+        }
+        MagneticHealth.CAUTION -> when {
+            errorDeg > INCLINATION_JAMMED_ERROR_DEG -> MagneticHealth.JAMMED
+            errorDeg < INCLINATION_CAUTION_EXIT_ERROR_DEG -> MagneticHealth.CLEAN
+            else -> MagneticHealth.CAUTION
+        }
+        else -> when {
+            errorDeg > INCLINATION_JAMMED_ERROR_DEG -> MagneticHealth.JAMMED
+            errorDeg > INCLINATION_CAUTION_ERROR_DEG -> MagneticHealth.CAUTION
+            else -> MagneticHealth.CLEAN
+        }
     }
 
     private fun unavailableReport(
@@ -295,11 +350,15 @@ class MagneticInterferenceEvaluator(
 
     companion object {
         const val DEFAULT_WINDOW_SIZE = 20
+        const val CLEAN_EXIT_RELATIVE_TOLERANCE = 0.12
         const val CLEAN_RELATIVE_TOLERANCE = 0.15
+        const val CAUTION_EXIT_RELATIVE_TOLERANCE = 0.17
         const val CAUTION_RELATIVE_TOLERANCE = 0.20
         const val FALLBACK_MIN_MICRO_TESLA = 20.0
         const val FALLBACK_MAX_MICRO_TESLA = 70.0
+        const val INCLINATION_CAUTION_EXIT_ERROR_DEG = 11.0
         const val INCLINATION_CAUTION_ERROR_DEG = 15.0
+        const val INCLINATION_JAMMED_EXIT_ERROR_DEG = 20.0
         const val INCLINATION_JAMMED_ERROR_DEG = 25.0
         const val VARIANCE_CAUTION_MICRO_TESLA = 5.0
         const val VARIANCE_JAMMED_MICRO_TESLA = 10.0

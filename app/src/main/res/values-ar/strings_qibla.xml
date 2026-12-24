@@ -34,7 +34,7 @@
     <string name="qibla_adjust_map">تعديل الخريطة</string>
     <string name="qibla_guide_me_to_turn">وجّهني للاستدارة</string>
     <string name="qibla_stop_guide">إيقاف التوجيه</string>
-    <string name="qibla_back_to_auto">العودة للتلقائي</string>
+    <string name="qibla_other_ways">طرق أخرى</string>
 
     <!-- Manual 2-step flow -->
     <string name="qibla_manual_step_1">اضبط الخريطة</string>
@@ -71,8 +71,8 @@
     <string name="qibla_tut_close">إغلاق</string>
     <string name="qibla_tut_step_dot_cd">الخطوة %1$d من %2$d</string>
 
-    <string name="qibla_tut_auto_title">الخريطة التلقائية</string>
-    <string name="qibla_tut_auto_tip">إذا لم تطابق الخريطة الشارع الحقيقي أمامك، استخدم الضبط اليدوي.</string>
+    <string name="qibla_tut_auto_title">البوصلة الحية</string>
+    <string name="qibla_tut_auto_tip">إذا لم تطابق الخريطة الشارع الحقيقي أمامك، افتح طرق أخرى واختر مطابقة الخريطة.</string>
     <string name="qibla_tut_auto_s1_title">أمسك الهاتف مستوياً</string>
     <string name="qibla_tut_auto_s1_body">أمسكه أفقياً كالصينية بعيداً عن المغناطيس.</string>
     <string name="qibla_tut_auto_s2_title">استدر ببطء بجسمك</string>
@@ -80,7 +80,7 @@
     <string name="qibla_tut_auto_s3_title">انتظر التوهج الأخضر</string>
     <string name="qibla_tut_auto_s3_body">نبضة هادئة تخبرك أنك تواجه القبلة تماماً.</string>
 
-    <string name="qibla_tut_manual_title">ضبط يدوي</string>
+    <string name="qibla_tut_manual_title">مطابقة الخريطة</string>
     <string name="qibla_tut_manual_s1_title">واجه شارعاً واضحاً</string>
     <string name="qibla_tut_manual_s1_body">قف أمام طريق أو مسجد أو نافذة مستقيمة.</string>
     <string name="qibla_tut_manual_s2_title">اضبط الخريطة بإصبعك</string>
@@ -100,9 +100,8 @@
     <string name="qibla_gps_weak_hint">إشارة GPS ضعيفة بالداخل — حرّك الخريطة إلى مبناك.</string>
     <string name="qibla_gps_weak_hint_meters">إشارة GPS ضعيفة بالداخل (~%1$d م تقريباً) — حرّك الخريطة إلى مبناك.</string>
     <string name="qibla_gps_approx_hint">يتم استخدام الموقع التقريبي — حرّك الخريطة إلى مبناك.</string>
-    <string name="qibla_interference_still_nearby">لا يزال هناك تشويش معدني قريب — ابتعد عن الجدران أو الأجهزة الإلكترونية، أو اضبط الاتجاه يدوياً.</string>
-    <string name="qibla_auto_dropped_note">تم رصد تشويش معدني — تم التحويل للضبط اليدوي.</string>
-    <string name="qibla_auto_caution_hint">تشويش بسيط قريب — ابتعد عن المعادن أو اضبط يدوياً إذا انحرفت الخريطة.</string>
+    <string name="qibla_gps_chip_weak">دقة GPS ~%1$d م · تغيير الموقع</string>
+    <string name="qibla_gps_chip_approx">موقع تقريبي · تغيير الموقع</string>
     <string name="qibla_confirm_location">تأكيد الموقع</string>
     <string name="qibla_cancel">إلغاء</string>
     <string name="qibla_recenter_gps">العودة لموقع GPS</string>
@@ -117,9 +116,34 @@
     <string name="qibla_shadow_too_high_note">الشمس مرتفعة جداً الآن — الظلال قصيرة ولا يمكن مطابقتها بدقة.</string>
     <string name="qibla_shadow_no_sun_note">لا توجد شمس الآن — يتم استخدام البوصلة الاحتياطية.</string>
     <string name="qibla_shadow_cd">قرص مطابقة ظل الشمس لاتجاه القبلة</string>
-    <string name="qibla_use_compass">استخدم البوصلة</string>
-    <string name="qibla_use_sunlight">استخدم الشمس</string>
     <string name="qibla_shadow_clock_tip">تأكد من دقة ساعة هاتفك — كل 4 دقائق فرق تغيّر اتجاه الظل بنحو 1°.</string>
+
+    <!-- Model A: Other ways method picker & calm suggestions -->
+    <string name="qibla_methods_title">طرق أخرى</string>
+    <string name="qibla_methods_subtitle">اختر الطريقة الأسهل لك — لن نغيّرها تلقائياً.</string>
+    <string name="qibla_method_live_title">البوصلة الحية</string>
+    <string name="qibla_method_live_desc">الخريطة تدور معك أثناء حركتك</string>
+    <string name="qibla_method_manual_title">مطابقة الخريطة</string>
+    <string name="qibla_method_manual_desc">طابق شارعاً تراه أمامك</string>
+    <string name="qibla_method_shadow_title">ظل الشمس</string>
+    <string name="qibla_method_shadow_desc">طابق ظل قلم في الشمس</string>
+    <string name="qibla_method_simple_title">بوصلة بسيطة</string>
+    <string name="qibla_method_simple_desc">قرص بسيط بدون خريطة</string>
+    <string name="qibla_badge_ready">جاهز</string>
+    <string name="qibla_badge_ready_sunny">جاهز (مشمس)</string>
+    <string name="qibla_badge_recommended">موصى به الآن</string>
+    <string name="qibla_badge_works_near_metal">يعمل قرب المعادن</string>
+    <string name="qibla_badge_works_offline">يعمل بدون إنترنت</string>
+    <string name="qibla_badge_metal_nearby">معدن قريب</string>
+    <string name="qibla_badge_no_sensor">لا يوجد مستشعر بوصلة</string>
+    <string name="qibla_badge_sun_too_high">الشمس مرتفعة جداً</string>
+    <string name="qibla_badge_daytime_only">نهاراً فقط</string>
+    <string name="qibla_suggest_metal_title">معدن قريب — قد تخطئ البوصلة</string>
+    <string name="qibla_suggest_align_map_cta">مطابقة الخريطة</string>
+    <string name="qibla_suggest_offline_title">بدون إنترنت — قد تقل تفاصيل الخريطة</string>
+    <string name="qibla_suggest_use_shadow_cta">استخدم ظل الشمس</string>
+    <string name="qibla_suggest_use_compass_cta">استخدم البوصلة البسيطة</string>
+    <string name="qibla_suggest_dismiss_cd">إخفاء الاقتراح</string>
 
     <!-- Stage 6: Honest Compass (Offline Night / Uncached Backup) -->
     <string name="qibla_compass_offline_cd">بوصلة القبلة مع نطاق الثقة</string>
@@ -144,7 +168,7 @@
     <string name="qibla_tut_shadow_s3_title">طابق الظل مع الخط الرمادي</string>
     <string name="qibla_tut_shadow_s3_body">أدر الهاتف وهو مستوٍ حتى ينطبق الظل الحقيقي على الخط الرمادي ثم واجه السهم الأخضر.</string>
 
-    <string name="qibla_tut_compass_title">البوصلة الصريحة</string>
+    <string name="qibla_tut_compass_title">البوصلة البسيطة</string>
     <string name="qibla_tut_compass_s1_title">انزع الأغطية المغناطيسية</string>
     <string name="qibla_tut_compass_s1_body">الأغطية والحلقات المغناطيسية تنحرف بقراءة البوصلة.</string>
     <string name="qibla_tut_compass_s2_title">ابتعد عن المعادن</string>

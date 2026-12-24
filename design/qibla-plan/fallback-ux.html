@@ -1,0 +1,3238 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Qibla — Calm Fallback &amp; Issue-Handling UX · IslamNotify2</title>
+<style>
+@font-face {
+  font-family: "Readex";
+  src: url("../../app/src/main/res/font/readex.ttf") format("truetype");
+  font-weight: 200 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Manrope";
+  src: url("../../app/src/main/res/font/manrope.ttf") format("truetype");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+/* =====================================================================
+   IslamNotify2 Design System Tokens (exact values from Theme.kt)
+   ===================================================================== */
+:root {
+  --doc-bg: #EFEDE4;
+  --doc-surface: #FDFCF9;
+  --doc-surface-soft: #F6F4EC;
+  --doc-ink: #1B1B1B;
+  --doc-ink-2: #5A5851;
+  --doc-ink-3: #797770;
+  --doc-line: rgba(27, 27, 27, 0.10);
+  --doc-line-strong: #D1CEC0;
+  --doc-shadow-sm: 0 2px 10px rgba(44, 52, 40, 0.05);
+  --doc-shadow-md: 0 10px 30px rgba(44, 52, 40, 0.09);
+  --doc-shadow-lg: 0 28px 66px rgba(24, 30, 22, 0.22);
+
+  /* Active app palette (Green Light) */
+  --app-primary: #657D5D;
+  --app-on-primary: #FFFFFF;
+  --app-secondary: #657D5D;
+  --app-on-secondary: #FDFCF9;
+  --app-bg: #EFEDE4;
+  --app-on-bg: #3D3D3D;
+  --app-surface: #FDFCF9;
+  --app-surface-cont: #F6F4EC;
+  --app-surface-hi: #E7E4D9;
+  --app-on-surface: #1B1B1B;
+  --app-on-surface-var: #797770;
+  --app-outline: #D1CEC0;
+  --app-outline-var: rgba(0, 0, 0, 0.10);
+  --app-indicator: rgba(101, 125, 93, 0.16);
+  --app-nav-div: rgba(101, 125, 93, 0.30);
+  --app-grad: linear-gradient(180deg, #85A05F 0%, #5E7756 26%, #3F5F36 56%, #3F5F36 78%, #2C4430 100%);
+  --app-on-header: #FFFFFF;
+
+  /* Map palette */
+  --map-land: #E5E9DB;
+  --map-water: #CADBE3;
+  --map-park: #CDDDC2;
+  --map-bldg: #D6D3C6;
+  --map-road: #FDFCF9;
+  --map-road-edge: #CCC8B8;
+  --map-lbl: #5C5951;
+
+  /* Calm semantic guidance tones */
+  --good: #3E7347;
+  --good-glow: #5C9A63;
+  --good-soft: #E3F0E3;
+  --caution: #A06424;
+  --caution-soft: #F7ECDF;
+  --terra: #A3574A;
+  --terra-soft: #F6E7E4;
+  --info: #466991;
+  --info-soft: #E5ECF4;
+  --gold: #C8A24A;
+}
+
+:root[data-theme="dark"] {
+  --doc-bg: #151714;
+  --doc-surface: #1E211C;
+  --doc-surface-soft: #252822;
+  --doc-ink: #E6E7DF;
+  --doc-ink-2: #B8BBB0;
+  --doc-ink-3: #8F9284;
+  --doc-line: rgba(255, 255, 255, 0.09);
+  --doc-line-strong: #3E4439;
+  --doc-shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.28);
+  --doc-shadow-md: 0 12px 36px rgba(0, 0, 0, 0.36);
+  --doc-shadow-lg: 0 32px 80px rgba(0, 0, 0, 0.56);
+
+  --app-bg: #1A1C18;
+  --app-on-bg: #E2E3DA;
+  --app-surface: #23261F;
+  --app-surface-cont: #282B24;
+  --app-surface-hi: #32362E;
+  --app-on-surface: #E2E3DA;
+  --app-on-surface-var: #C5C8BB;
+  --app-outline: #8F9284;
+  --app-outline-var: #43493E;
+  --app-primary: #8DAA82;
+  --app-on-primary: #141A12;
+  --app-secondary: #8DAA82;
+  --app-on-secondary: #141A12;
+  --app-indicator: rgba(141, 170, 130, 0.20);
+  --app-nav-div: rgba(141, 170, 130, 0.25);
+  --app-grad: linear-gradient(180deg, #546B46 0%, #3E5338 30%, #2C3E2A 62%, #1F2D1E 100%);
+  --app-on-header: #E6E7DF;
+
+  --map-land: #2A3027;
+  --map-water: #223540;
+  --map-park: #283A27;
+  --map-bldg: #353A31;
+  --map-road: #464C41;
+  --map-road-edge: #22261F;
+  --map-lbl: #C9CCC0;
+
+  --good: #94CB97;
+  --good-glow: #7FBE82;
+  --good-soft: #1E3121;
+  --caution: #E3B178;
+  --caution-soft: #33271A;
+  --terra: #DE9B8F;
+  --terra-soft: #362421;
+  --info: #9BBAD9;
+  --info-soft: #1F2A35;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--doc-bg);
+  color: var(--doc-ink);
+  font-family: "Readex", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 15px;
+  line-height: 1.62;
+  -webkit-font-smoothing: antialiased;
+}
+[dir="rtl"] body { line-height: 1.75; }
+button { font-family: inherit; }
+
+/* ---------- Sticky Top Bar ---------- */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  background: color-mix(in srgb, var(--doc-bg) 86%, transparent);
+  border-bottom: 1px solid var(--doc-line);
+}
+.topbar-in {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 10px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.brand-mark {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--app-grad);
+  display: grid;
+  place-items: center;
+  color: #FFFFFF;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+  flex: none;
+}
+.brand-title { font-size: 14px; font-weight: 600; line-height: 1.2; }
+.brand-sub { font-size: 11.5px; color: var(--doc-ink-3); }
+.controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 99px;
+  background: var(--doc-surface);
+  border: 1px solid var(--doc-line);
+  box-shadow: var(--doc-shadow-sm);
+}
+.seg button {
+  border: 0;
+  background: transparent;
+  color: var(--doc-ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 5px 12px;
+  border-radius: 99px;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+.seg button[aria-pressed="true"] {
+  background: #657D5D;
+  color: #FFFFFF;
+  font-weight: 600;
+}
+:root[data-theme="dark"] .seg button[aria-pressed="true"] {
+  background: var(--app-primary);
+  color: var(--app-on-primary);
+}
+
+/* ---------- Page Container & Smooth Hero ---------- */
+main {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 28px 20px 88px;
+}
+.hero {
+  border-radius: 26px;
+  background: var(--app-grad);
+  color: var(--app-on-header);
+  padding: 32px 34px 28px;
+  box-shadow: var(--doc-shadow-md);
+  margin-bottom: 12px;
+}
+.hero-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  padding: 4px 12px;
+  border-radius: 99px;
+  margin-bottom: 12px;
+}
+.hero h1 {
+  margin: 0 0 8px;
+  font-size: clamp(24px, 3.4vw, 35px);
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  max-width: 780px;
+}
+.hero p {
+  margin: 0 0 20px;
+  font-size: 14.5px;
+  line-height: 1.62;
+  opacity: 0.92;
+  max-width: 760px;
+}
+.hero-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.hero-pill {
+  text-decoration: none;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 6px 13px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  transition: background 0.16s ease, transform 0.14s ease;
+}
+.hero-pill:hover { background: rgba(255, 255, 255, 0.24); transform: translateY(-1px); }
+
+/* ---------- Section Headings ---------- */
+.sec { margin-top: 52px; }
+.sec-head { margin-bottom: 20px; max-width: 780px; }
+.sec-num {
+  display: inline-block;
+  font-family: "Manrope", "Readex", sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #657D5D;
+  background: rgba(101, 125, 93, 0.14);
+  padding: 3px 10px;
+  border-radius: 99px;
+  margin-bottom: 8px;
+}
+:root[data-theme="dark"] .sec-num { color: var(--app-primary); background: var(--app-indicator); }
+.sec-head h2 {
+  margin: 0 0 6px;
+  font-size: clamp(20px, 2.5vw, 26px);
+  font-weight: 600;
+  line-height: 1.26;
+  letter-spacing: -0.015em;
+}
+.sec-head p { margin: 0; color: var(--doc-ink-2); font-size: 14.5px; }
+
+/* ---------- Section 01: 3 Principle Cards ---------- */
+.principles-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+@media (max-width: 900px) { .principles-grid { grid-template-columns: 1fr; } }
+.p-card {
+  background: var(--doc-surface);
+  border: 1px solid var(--doc-line);
+  border-radius: 20px;
+  padding: 20px;
+  box-shadow: var(--doc-shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.p-art {
+  width: 100%;
+  height: 92px;
+  border-radius: 14px;
+  background: var(--doc-surface-soft);
+  border: 1px solid var(--doc-line);
+  display: grid;
+  place-items: center;
+}
+.p-tag {
+  font-family: "Manrope", "Readex", sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--doc-ink-3);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.p-card h3 { margin: 0; font-size: 16.5px; font-weight: 600; line-height: 1.32; }
+.p-card p { margin: 0; font-size: 13.5px; color: var(--doc-ink-2); line-height: 1.56; }
+
+.contrast-strip {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+@media (max-width: 720px) { .contrast-strip { grid-template-columns: 1fr; } }
+.contrast-box {
+  border-radius: 14px;
+  padding: 13px 16px;
+  font-size: 13px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border: 1px solid transparent;
+}
+.contrast-box.old {
+  background: var(--terra-soft);
+  border-color: color-mix(in srgb, var(--terra) 24%, transparent);
+  color: var(--terra);
+}
+.contrast-box.new {
+  background: var(--good-soft);
+  border-color: color-mix(in srgb, var(--good) 24%, transparent);
+  color: var(--good);
+}
+.contrast-box strong { display: block; font-size: 13px; margin-bottom: 2px; }
+.contrast-box span { color: var(--doc-ink); opacity: 0.88; font-size: 12.5px; }
+
+/* ---------- Section 02: Interactive Stage Layout ---------- */
+.showcase {
+  display: grid;
+  grid-template-columns: 386px 1fr;
+  gap: 30px;
+  align-items: start;
+}
+@media (max-width: 960px) {
+  .showcase { grid-template-columns: 1fr; justify-items: center; }
+  .sim-panel { width: 100%; }
+}
+
+/* ---------- Phone Hardware Frame (Smooth header, NO bg_pattern) ---------- */
+.phone-frame {
+  position: relative;
+  width: 372px;
+  max-width: 100%;
+  height: 786px;
+  padding: 10px;
+  border-radius: 48px;
+  background: linear-gradient(155deg, #2B2D29 0%, #171816 55%, #232521 100%);
+  box-shadow: var(--doc-shadow-lg), inset 0 0 0 1.5px rgba(255, 255, 255, 0.14);
+}
+.phone-screen {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 38px;
+  overflow: hidden;
+  background: var(--app-grad);
+  color: var(--app-on-surface);
+  display: flex;
+  flex-direction: column;
+}
+.phone-island {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 78px;
+  height: 21px;
+  border-radius: 99px;
+  background: #0F100E;
+  z-index: 45;
+  pointer-events: none;
+}
+
+/* Smooth header gradient — NO bg_pattern */
+.q-header {
+  position: relative;
+  z-index: 2;
+  color: var(--app-on-header);
+  padding: 10px 12px 10px;
+  flex: none;
+}
+.q-statusbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: "Manrope", "Readex", sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 14px 8px;
+  opacity: 0.92;
+  direction: ltr;
+}
+.q-sb-icons { display: flex; align-items: center; gap: 5px; }
+.q-toprow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 44px;
+}
+.q-title {
+  margin: 0;
+  flex: 1;
+  font-size: 19.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--app-on-header);
+}
+.q-icon-btn {
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--app-on-header);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+  transition: background 0.16s ease;
+}
+.q-icon-btn:hover { background: rgba(255, 255, 255, 0.14); }
+[dir="rtl"] .rtl-flip { transform: scaleX(-1); }
+
+/* Parchment sheet underlay */
+.q-sheet-wrap {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.q-sheet-scrim {
+  position: absolute;
+  inset: -1px 0 0 0;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 24px 24px 0 0;
+  pointer-events: none;
+}
+.q-sheet {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--app-bg);
+  border-radius: 24px 24px 0 0;
+  padding: 12px 14px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+
+/* Status Pill */
+.q-status-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 32px;
+  flex: none;
+}
+.q-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 13px;
+  border-radius: 99px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: var(--app-surface);
+  border: 1px solid var(--app-outline-var);
+  color: var(--app-on-surface);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  transition: background 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+}
+.q-status-pill .pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.q-status-pill.good {
+  background: var(--good-soft);
+  border-color: color-mix(in srgb, var(--good) 28%, transparent);
+  color: var(--good);
+}
+.q-status-pill.good .pill-dot { animation: dotPulse 1.7s ease-in-out infinite; }
+.q-status-pill.caution {
+  background: var(--caution-soft);
+  border-color: color-mix(in srgb, var(--caution) 28%, transparent);
+  color: var(--caution);
+}
+.q-status-pill.terra {
+  background: var(--terra-soft);
+  border-color: color-mix(in srgb, var(--terra) 28%, transparent);
+  color: var(--terra);
+}
+.q-status-pill.info {
+  background: var(--app-indicator);
+  border-color: color-mix(in srgb, var(--app-primary) 28%, transparent);
+  color: var(--app-primary);
+}
+@keyframes dotPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.36); opacity: 0.65; }
+}
+
+/* Calm steady GPS / offline info chip (never yanks screen) */
+.q-info-chip {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  align-self: center;
+  padding: 4px 10px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--caution-soft);
+  color: var(--caution);
+  border: 1px solid color-mix(in srgb, var(--caution) 25%, transparent);
+  flex: none;
+  cursor: pointer;
+}
+.q-info-chip.show { display: inline-flex; }
+.q-info-chip.info {
+  background: var(--info-soft);
+  color: var(--info);
+  border-color: color-mix(in srgb, var(--info) 24%, transparent);
+}
+.q-info-chip .chip-link {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Hero Circular Lens Stage — STRICT direction:ltr so physical E/W never flip! */
+.q-stage {
+  position: relative;
+  flex: 1;
+  min-height: 280px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  direction: ltr;
+}
+.q-cardinals {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 288px;
+  height: 288px;
+  margin-left: -144px;
+  margin-top: -144px;
+  pointer-events: none;
+  z-index: 8;
+  direction: ltr;
+  will-change: transform;
+}
+.q-cardinal {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  margin-left: -10px;
+  margin-top: -10px;
+  display: grid;
+  place-items: center;
+  font-family: "Manrope", "Readex", sans-serif;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--app-on-surface-var);
+  opacity: 0.68;
+  direction: ltr;
+}
+[dir="rtl"] .q-cardinal {
+  font-family: "Readex", system-ui, sans-serif;
+  font-size: 11px;
+}
+.q-cardinal.north { color: var(--terra); opacity: 0.92; }
+.q-cardinal-n { top: 0; margin-top: -10px; }
+.q-cardinal-e { left: 100%; margin-left: -10px; }
+.q-cardinal-s { top: 100%; margin-top: -10px; }
+.q-cardinal-w { left: 0; margin-left: -10px; }
+.q-inter-tick {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1.4px;
+  height: 8px;
+  margin-left: -0.7px;
+  margin-top: -4px;
+  border-radius: 2px;
+  background: var(--app-on-surface-var);
+  opacity: 0.36;
+}
+.q-top-pointer {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -132px);
+  z-index: 12;
+  pointer-events: none;
+  transition: transform 0.2s ease;
+}
+.q-top-pointer.aligned svg path { fill: var(--good); }
+.q-top-pointer.warn svg path { fill: var(--caution); }
+.q-top-pointer.terra svg path { fill: var(--terra); }
+
+.q-lens {
+  position: relative;
+  width: 256px;
+  height: 256px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--map-land);
+  border: 3.5px solid var(--app-surface);
+  box-shadow: 0 10px 26px rgba(34, 42, 30, 0.14);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  transition: border-color 0.28s ease, box-shadow 0.28s ease;
+  z-index: 5;
+  direction: ltr;
+}
+.q-lens:active { cursor: grabbing; }
+.q-lens.aligned {
+  border-color: var(--good-glow);
+  box-shadow: 0 12px 28px rgba(62, 115, 71, 0.25), 0 0 20px rgba(92, 154, 99, 0.30);
+}
+.q-lens.warn {
+  border-color: color-mix(in srgb, var(--caution) 65%, var(--app-surface));
+  box-shadow: 0 10px 26px rgba(160, 100, 36, 0.22);
+}
+.q-lens.terra {
+  border-color: color-mix(in srgb, var(--terra) 65%, var(--app-surface));
+  box-shadow: 0 10px 26px rgba(163, 87, 74, 0.22);
+}
+.q-lens.shadow-mode {
+  background: radial-gradient(circle at 30% 28%, #FAF4DF 0%, #EFE8D0 60%, #E4DCC0 100%);
+}
+:root[data-theme="dark"] .q-lens.shadow-mode {
+  background: radial-gradient(circle at 30% 28%, #353125 0%, #26241D 62%, #1D1C17 100%);
+}
+.q-lens.compass-mode {
+  background: radial-gradient(circle at 50% 42%, #F8F7F2 0%, #E9E6DA 100%);
+}
+:root[data-theme="dark"] .q-lens.compass-mode {
+  background: radial-gradient(circle at 50% 42%, #292D25 0%, #1C1F1A 100%);
+}
+.q-lens.offline-blank {
+  background: radial-gradient(circle at 50% 45%, #F2EFE6 0%, #E6E2D5 100%);
+}
+:root[data-theme="dark"] .q-lens.offline-blank {
+  background: radial-gradient(circle at 50% 45%, #272A23 0%, #1F221C 100%);
+}
+
+.q-map-layer {
+  position: absolute;
+  inset: -44px;
+  transform-origin: center center;
+  will-change: transform;
+  pointer-events: none;
+}
+.q-map-layer svg { width: 100%; height: 100%; display: block; }
+.q-lens-vignette {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.13);
+  pointer-events: none;
+  z-index: 6;
+}
+.q-offline-note {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--app-surface) 92%, transparent);
+  border: 1px solid var(--app-outline-var);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--app-on-surface-var);
+  white-space: nowrap;
+  z-index: 10;
+  display: none;
+  direction: ltr;
+}
+[dir="rtl"] .q-offline-note { direction: rtl; }
+.q-offline-note.show { display: block; }
+
+.q-dial-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 7;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.q-dial-overlay.show { opacity: 1; }
+
+.q-cone-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  opacity: 0;
+  transition: opacity 0.28s ease;
+}
+.q-cone-layer.show { opacity: 1; }
+
+.q-shadow-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 8;
+  display: none;
+}
+.q-shadow-layer.show { display: block; }
+
+/* Qibla arrow + 3D Isometric Kaaba Medallion */
+.q-arrow-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 9;
+}
+.q-arrow-pivot {
+  position: relative;
+  width: 0;
+  height: 0;
+  transform-origin: center center;
+  will-change: transform;
+}
+.q-shaft-wrap {
+  position: absolute;
+  left: -26px;
+  bottom: 0;
+  width: 52px;
+  height: 116px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+}
+.q-kaaba-badge {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: #FDFCF9;
+  border: 2px solid rgba(28, 28, 26, 0.16);
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.7);
+  display: grid;
+  place-items: center;
+  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+  z-index: 2;
+  flex: none;
+}
+.q-lens.aligned .q-kaaba-badge {
+  transform: scale(1.07);
+  border-color: var(--good-glow);
+  box-shadow: 0 5px 16px rgba(62, 115, 71, 0.45), 0 0 0 3px var(--good-glow);
+}
+.q-lens.warn .q-kaaba-badge {
+  border-color: var(--caution);
+  box-shadow: 0 5px 14px rgba(160, 100, 36, 0.32), 0 0 0 2px color-mix(in srgb, var(--caution) 45%, transparent);
+}
+.q-lens.terra .q-kaaba-badge {
+  border-color: var(--terra);
+  box-shadow: 0 5px 14px rgba(163, 87, 74, 0.32), 0 0 0 2px color-mix(in srgb, var(--terra) 45%, transparent);
+}
+.q-arrowhead {
+  width: 0;
+  height: 0;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-bottom: 10px solid var(--good);
+  margin-top: 2px;
+  transition: border-bottom-color 0.22s ease;
+}
+.q-shaft-line {
+  width: 5px;
+  flex: 1;
+  border-radius: 0 0 99px 99px;
+  background: linear-gradient(180deg, var(--good) 0%, color-mix(in srgb, var(--good) 58%, transparent) 100%);
+  margin-top: -1px;
+  transition: background 0.22s ease;
+}
+.q-lens.warn .q-arrowhead { border-bottom-color: var(--caution); }
+.q-lens.warn .q-shaft-line {
+  background: linear-gradient(180deg, var(--caution) 0%, color-mix(in srgb, var(--caution) 48%, transparent) 100%);
+}
+.q-lens.terra .q-arrowhead { border-bottom-color: var(--terra); }
+.q-lens.terra .q-shaft-line {
+  background: linear-gradient(180deg, var(--terra) 0%, color-mix(in srgb, var(--terra) 48%, transparent) 100%);
+}
+.q-center-dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  background: var(--app-surface);
+  border: 3px solid var(--good);
+  z-index: 11;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+  transition: border-color 0.22s ease;
+}
+.q-lens.warn .q-center-dot { border-color: var(--caution); }
+.q-lens.terra .q-center-dot { border-color: var(--terra); }
+
+/* Translucent flat-phone tilt overlay */
+.q-tilt-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 14;
+  background: color-mix(in srgb, var(--app-surface) 74%, transparent);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.26s ease;
+}
+.q-tilt-overlay.show { opacity: 1; }
+.q-tilt-label {
+  background: var(--app-surface);
+  border: 1px solid var(--app-outline-var);
+  color: var(--app-on-surface);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 99px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.10);
+  direction: ltr;
+}
+[dir="rtl"] .q-tilt-label { direction: rtl; }
+@keyframes tiltPhoneAnim {
+  0%, 100% { transform: rotateX(48deg) translateY(3px); }
+  50% { transform: rotateX(10deg) translateY(-2px); }
+}
+.tilt-anim { animation: tiltPhoneAnim 2.4s ease-in-out infinite; transform-origin: 40px 38px; }
+
+/* Calm 1-tap Suggestion Banner (NEVER hijacks!) */
+.q-suggest {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px 9px 11px;
+  border-radius: 14px;
+  background: var(--caution-soft);
+  border: 1px solid color-mix(in srgb, var(--caution) 32%, transparent);
+  color: var(--doc-ink);
+  flex: none;
+  animation: fadeUp 0.24s ease;
+}
+.q-suggest.show { display: flex; }
+.q-suggest.info {
+  background: var(--info-soft);
+  border-color: color-mix(in srgb, var(--info) 30%, transparent);
+}
+.q-suggest.terra {
+  background: var(--terra-soft);
+  border-color: color-mix(in srgb, var(--terra) 30%, transparent);
+}
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.q-suggest-ico {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--caution) 16%, transparent);
+  color: var(--caution);
+  flex: none;
+}
+.q-suggest.info .q-suggest-ico { background: color-mix(in srgb, var(--info) 16%, transparent); color: var(--info); }
+.q-suggest.terra .q-suggest-ico { background: color-mix(in srgb, var(--terra) 16%, transparent); color: var(--terra); }
+.q-suggest-body { flex: 1; min-width: 0; }
+.q-suggest-title { font-size: 11.5px; font-weight: 600; line-height: 1.28; color: var(--app-on-surface); }
+.q-suggest-act {
+  margin-top: 3px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: #3F5F36;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+:root[data-theme="dark"] .q-suggest-act { color: var(--good); }
+.q-suggest-x {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--app-on-surface-var);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+}
+.q-suggest-x:hover { background: rgba(0, 0, 0, 0.06); }
+
+/* Prompt Card */
+.q-prompt {
+  background: var(--app-surface);
+  border: 1px solid var(--app-outline-var);
+  border-radius: 16px;
+  padding: 10px 12px;
+  text-align: center;
+  flex: none;
+}
+.q-prompt-title { margin: 0; font-size: 13.5px; font-weight: 600; line-height: 1.35; color: var(--app-on-surface); }
+.q-prompt-meta { margin: 2px 0 0; font-size: 11px; color: var(--app-on-surface-var); line-height: 1.35; }
+
+/* Action Row */
+.q-actions { display: flex; gap: 8px; flex: none; }
+.q-btn {
+  flex: 1;
+  min-height: 46px;
+  border-radius: 14px;
+  border: 1px solid var(--app-outline-var);
+  background: var(--app-surface);
+  color: var(--app-on-surface);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  position: relative;
+  transition: transform 0.12s ease, background 0.16s ease, border-color 0.16s ease;
+}
+.q-btn:active { transform: scale(0.97); }
+.q-btn.primary {
+  background: #657D5D;
+  color: #FFFFFF;
+  border-color: transparent;
+}
+:root[data-theme="dark"] .q-btn.primary {
+  background: var(--app-primary);
+  color: var(--app-on-primary);
+}
+.q-btn-dot {
+  position: absolute;
+  top: 7px;
+  inset-inline-end: 8px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--caution);
+  display: none;
+}
+.q-btn-dot.show { display: block; }
+.q-attrib {
+  font-size: 9px;
+  line-height: 1.25;
+  color: var(--app-on-surface-var);
+  text-align: center;
+  min-height: 14px;
+  flex: none;
+}
+
+/* Exact 5-Tab Bottom Bar */
+.q-bottom-bar {
+  flex: none;
+  background: var(--app-surface);
+  border-top: 1px solid var(--app-nav-div);
+  padding: 7px 4px 12px;
+  display: flex;
+  align-items: stretch;
+}
+.q-tab {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  border: 0;
+  background: transparent;
+  padding: 2px 0;
+  cursor: default;
+  color: var(--app-on-bg);
+  font-size: 10px;
+  font-weight: 500;
+}
+.q-tab-pill {
+  width: 46px;
+  height: 26px;
+  border-radius: 99px;
+  display: grid;
+  place-items: center;
+}
+.q-tab svg { width: 19px; height: 19px; fill: currentColor; }
+.q-tab.active .q-tab-pill {
+  background: var(--app-indicator);
+  color: var(--app-primary);
+}
+.q-tab.active {
+  color: var(--app-on-surface);
+  font-weight: 600;
+}
+
+/* Interactive "Other ways" Bottom Sheet INSIDE Phone */
+.ow-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  background: rgba(15, 18, 14, 0.48);
+  backdrop-filter: blur(2.5px);
+  -webkit-backdrop-filter: blur(2.5px);
+  display: flex;
+  align-items: flex-end;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+.ow-backdrop.open { opacity: 1; pointer-events: auto; }
+.ow-sheet {
+  width: 100%;
+  background: var(--app-surface);
+  color: var(--app-on-surface);
+  border-radius: 26px 26px 0 0;
+  padding: 10px 14px 18px;
+  box-shadow: 0 -14px 36px rgba(0, 0, 0, 0.28);
+  transform: translateY(24px);
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  max-height: 82%;
+  overflow-y: auto;
+}
+.ow-backdrop.open .ow-sheet { transform: translateY(0); }
+.ow-handle {
+  width: 38px;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--app-outline-var);
+  margin: 0 auto 10px;
+}
+.ow-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.ow-head h4 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25; }
+.ow-head p { margin: 2px 0 0; font-size: 11.5px; color: var(--app-on-surface-var); }
+.ow-close {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--app-surface-cont);
+  color: var(--app-on-surface);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+}
+.ow-list { display: flex; flex-direction: column; gap: 8px; }
+.ow-card {
+  width: 100%;
+  text-align: start;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px;
+  border-radius: 16px;
+  border: 1.5px solid var(--app-outline-var);
+  background: var(--app-surface-cont);
+  color: var(--app-on-surface);
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s ease;
+}
+.ow-card:hover:not(:disabled) { border-color: var(--app-primary); }
+.ow-card:active:not(:disabled) { transform: scale(0.985); }
+.ow-card.active {
+  background: var(--app-indicator);
+  border-color: var(--app-primary);
+}
+.ow-card.recommended {
+  background: var(--good-soft);
+  border-color: color-mix(in srgb, var(--good) 58%, transparent);
+}
+.ow-card:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+.ow-thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--app-surface);
+  border: 1px solid var(--app-outline-var);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.ow-info { flex: 1; min-width: 0; }
+.ow-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.ow-name { font-size: 13px; font-weight: 600; }
+.ow-desc { font-size: 11px; color: var(--app-on-surface-var); line-height: 1.32; margin-top: 2px; }
+.ow-badge {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 99px;
+  white-space: nowrap;
+}
+.ow-badge.good { background: var(--good-soft); color: var(--good); border: 1px solid color-mix(in srgb, var(--good) 28%, transparent); }
+.ow-badge.warn { background: var(--caution-soft); color: var(--caution); border: 1px solid color-mix(in srgb, var(--caution) 28%, transparent); }
+.ow-badge.terra { background: var(--terra-soft); color: var(--terra); border: 1px solid color-mix(in srgb, var(--terra) 28%, transparent); }
+.ow-badge.muted { background: var(--app-surface-hi); color: var(--app-on-surface-var); }
+.ow-badge.info { background: var(--info-soft); color: var(--info); }
+.ow-foot {
+  margin: 10px 2px 0;
+  font-size: 10.5px;
+  color: var(--app-on-surface-var);
+  line-height: 1.4;
+  text-align: center;
+}
+
+/* ---------- Right Column: Event Simulator ---------- */
+.sim-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.telemetry-card {
+  background: var(--doc-surface);
+  border: 1px solid var(--doc-line);
+  border-radius: 20px;
+  padding: 16px 18px;
+  box-shadow: var(--doc-shadow-sm);
+}
+.telemetry-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+@media (max-width: 520px) { .telemetry-grid { grid-template-columns: 1fr; } }
+.t-stat {
+  border-radius: 14px;
+  padding: 12px 14px;
+  border: 1px solid transparent;
+}
+.t-stat.old {
+  background: var(--terra-soft);
+  border-color: color-mix(in srgb, var(--terra) 24%, transparent);
+}
+.t-stat.new {
+  background: var(--good-soft);
+  border-color: color-mix(in srgb, var(--good) 24%, transparent);
+}
+.t-lbl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.85; }
+.t-stat.old .t-lbl { color: var(--terra); }
+.t-stat.new .t-lbl { color: var(--good); }
+.t-val {
+  font-family: "Manrope", "Readex", sans-serif;
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.15;
+  margin-top: 3px;
+}
+.t-stat.old .t-val { color: var(--terra); }
+.t-stat.new .t-val { color: var(--good); }
+.t-sub { font-size: 11.5px; color: var(--doc-ink-2); margin-top: 2px; }
+.t-pulse { animation: statBump 0.22s ease; }
+@keyframes statBump { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+
+.t-log {
+  background: var(--doc-surface-soft);
+  border: 1px solid var(--doc-line);
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: var(--doc-ink-2);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+.t-log-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--good); flex: none; }
+.t-log-dot.warn { background: var(--caution); }
+.t-log-dot.terra { background: var(--terra); }
+
+.sim-card {
+  background: var(--doc-surface);
+  border: 1px solid var(--doc-line);
+  border-radius: 20px;
+  padding: 18px;
+  box-shadow: var(--doc-shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sim-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.sim-card-head h3 { margin: 0; font-size: 15.5px; font-weight: 600; }
+.reset-btn {
+  border: 1px solid var(--doc-line-strong);
+  background: var(--doc-surface-soft);
+  color: var(--doc-ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 99px;
+  cursor: pointer;
+}
+.reset-btn:hover { border-color: var(--app-primary); color: var(--doc-ink); }
+
+.ev-btn {
+  width: 100%;
+  text-align: start;
+  border: 1.5px solid var(--doc-line);
+  background: var(--doc-surface-soft);
+  color: var(--doc-ink);
+  border-radius: 14px;
+  padding: 11px 13px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+.ev-btn:hover { border-color: #657D5D; }
+.ev-btn.on {
+  background: var(--caution-soft);
+  border-color: color-mix(in srgb, var(--caution) 52%, transparent);
+}
+.ev-btn.on.good-on {
+  background: var(--good-soft);
+  border-color: color-mix(in srgb, var(--good) 48%, transparent);
+}
+.ev-btn.on.terra-on {
+  background: var(--terra-soft);
+  border-color: color-mix(in srgb, var(--terra) 48%, transparent);
+}
+.ev-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--doc-surface);
+  border: 1px solid var(--doc-line);
+  display: grid;
+  place-items: center;
+  color: var(--doc-ink);
+  flex: none;
+}
+.ev-btn.on .ev-ico { color: var(--caution); border-color: color-mix(in srgb, var(--caution) 36%, transparent); }
+.ev-btn.on.terra-on .ev-ico { color: var(--terra); border-color: color-mix(in srgb, var(--terra) 36%, transparent); }
+.ev-btn.on.good-on .ev-ico { color: var(--good); border-color: color-mix(in srgb, var(--good) 36%, transparent); }
+.ev-txt { flex: 1; min-width: 0; }
+.ev-title { font-size: 13.5px; font-weight: 600; line-height: 1.25; }
+.ev-sub { font-size: 11.5px; color: var(--doc-ink-2); margin-top: 2px; line-height: 1.35; }
+.ev-state {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: var(--doc-surface);
+  border: 1px solid var(--doc-line);
+  color: var(--doc-ink-3);
+  white-space: nowrap;
+}
+.ev-btn.on .ev-state { background: var(--caution); color: #FFFFFF; border-color: transparent; }
+.ev-btn.on.terra-on .ev-state { background: var(--terra); color: #FFFFFF; border-color: transparent; }
+.ev-btn.on.good-on .ev-state { background: var(--good); color: #FFFFFF; border-color: transparent; }
+
+.offline-group {
+  background: var(--doc-surface-soft);
+  border: 1px solid var(--doc-line);
+  border-radius: 14px;
+  padding: 11px 13px;
+}
+.offline-lbl { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.offline-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.o-pill {
+  border: 1px solid var(--doc-line-strong);
+  background: var(--doc-surface);
+  color: var(--doc-ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 11px;
+  border-radius: 99px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.o-pill[aria-pressed="true"] {
+  background: #657D5D;
+  color: #FFFFFF;
+  border-color: transparent;
+}
+:root[data-theme="dark"] .o-pill[aria-pressed="true"] {
+  background: var(--app-primary);
+  color: var(--app-on-primary);
+}
+
+.try-hint {
+  font-size: 12.5px;
+  color: var(--doc-ink-2);
+  background: var(--app-indicator);
+  border-radius: 14px;
+  padding: 11px 14px;
+  line-height: 1.5;
+}
+
+/* ---------- Section 03: Compare 3 Models Side by Side ---------- */
+.models-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+@media (max-width: 980px) { .models-grid { grid-template-columns: 1fr; } }
+.m-card {
+  background: var(--doc-surface);
+  border: 1.5px solid var(--doc-line);
+  border-radius: 22px;
+  padding: 18px;
+  box-shadow: var(--doc-shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.m-card.rec {
+  border-color: #657D5D;
+  box-shadow: 0 10px 28px rgba(63, 95, 54, 0.12);
+}
+:root[data-theme="dark"] .m-card.rec { border-color: var(--app-primary); }
+.m-head { display: flex; flex-direction: column; gap: 6px; }
+.m-badge {
+  align-self: flex-start;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: var(--doc-surface-soft);
+  color: var(--doc-ink-2);
+  border: 1px solid var(--doc-line);
+}
+.m-badge.rec { background: var(--good-soft); color: var(--good); border-color: color-mix(in srgb, var(--good) 28%, transparent); }
+.m-head h3 { margin: 0; font-size: 16.5px; font-weight: 600; line-height: 1.3; }
+.m-head p { margin: 0; font-size: 12.5px; color: var(--doc-ink-2); }
+
+/* Mini Phone Previews */
+.mini-phone {
+  width: 210px;
+  margin: 0 auto;
+  border-radius: 26px;
+  padding: 6px;
+  background: #222420;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.18);
+}
+.mini-screen {
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--app-grad);
+  display: flex;
+  flex-direction: column;
+  height: 300px;
+  direction: ltr;
+}
+.mini-hdr {
+  padding: 9px 12px 7px;
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.mini-body {
+  flex: 1;
+  background: var(--app-bg);
+  border-radius: 16px 16px 0 0;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  position: relative;
+}
+.mini-seg {
+  width: 100%;
+  display: flex;
+  background: var(--app-surface);
+  border: 1px solid var(--app-outline-var);
+  border-radius: 99px;
+  padding: 2px;
+  gap: 2px;
+}
+.mini-seg span {
+  flex: 1;
+  text-align: center;
+  font-size: 9px;
+  font-weight: 600;
+  padding: 4px 2px;
+  border-radius: 99px;
+  color: var(--app-on-surface-var);
+  white-space: nowrap;
+}
+.mini-seg span.on { background: #657D5D; color: #FFFFFF; }
+.mini-seg span.dim { opacity: 0.4; text-decoration: line-through; }
+.mini-lens {
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  background: var(--map-land);
+  border: 2.5px solid var(--app-surface);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.mini-banner {
+  width: 100%;
+  border-radius: 9px;
+  background: var(--caution-soft);
+  border: 1px solid color-mix(in srgb, var(--caution) 32%, transparent);
+  padding: 5px 7px;
+  font-size: 8.5px;
+  font-weight: 600;
+  color: var(--app-on-surface);
+  text-align: center;
+  line-height: 1.3;
+}
+.mini-banner b { color: #3F5F36; text-decoration: underline; }
+.mini-toast {
+  position: absolute;
+  top: 50%;
+  left: 8px;
+  right: 8px;
+  transform: translateY(-50%);
+  border-radius: 11px;
+  background: #23261F;
+  color: #FDFCF9;
+  padding: 8px 9px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.34);
+  font-size: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  z-index: 4;
+}
+.mini-toast-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-weight: 600; }
+.mini-stay {
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  background: transparent;
+  color: #FFFFFF;
+  font-size: 8.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.mini-prog {
+  height: 3.5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.22);
+  overflow: hidden;
+}
+.mini-prog i {
+  display: block;
+  height: 100%;
+  width: 68%;
+  background: var(--caution);
+  transition: width 0.1s linear;
+}
+.mini-btns { width: 100%; display: flex; gap: 5px; }
+.mini-btn {
+  flex: 1;
+  border-radius: 8px;
+  padding: 6px 4px;
+  text-align: center;
+  font-size: 8.5px;
+  font-weight: 600;
+  background: var(--app-surface);
+  border: 1px solid var(--app-outline-var);
+  color: var(--app-on-surface);
+}
+.mini-btn.pri { background: #657D5D; color: #FFFFFF; border-color: transparent; }
+.mini-nav {
+  background: var(--app-surface);
+  border-top: 1px solid var(--app-nav-div);
+  padding: 5px 6px 7px;
+  display: flex;
+  justify-content: space-around;
+}
+.mini-nav i {
+  width: 14px;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--app-outline-var);
+}
+.mini-nav i.on { background: #657D5D; width: 22px; }
+
+.m-demo-btn {
+  align-self: center;
+  border: 1px solid var(--doc-line-strong);
+  background: var(--doc-surface-soft);
+  color: var(--doc-ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 99px;
+  cursor: pointer;
+}
+.m-demo-btn:hover { border-color: #657D5D; }
+
+.pros-cons { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+.pc-item { display: flex; align-items: flex-start; gap: 7px; line-height: 1.42; color: var(--doc-ink-2); }
+.pc-dot { width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; flex: none; margin-top: 2px; font-size: 10px; font-weight: 800; }
+.pc-dot.pro { background: var(--good-soft); color: var(--good); }
+.pc-dot.con { background: var(--terra-soft); color: var(--terra); }
+
+.verdict-row {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--doc-line);
+}
+.v-chip {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 99px;
+  background: var(--doc-surface-soft);
+  color: var(--doc-ink-2);
+}
+.v-chip.good { background: var(--good-soft); color: var(--good); }
+.v-chip.warn { background: var(--caution-soft); color: var(--caution); }
+.v-chip.terra { background: var(--terra-soft); color: var(--terra); }
+
+/* ---------- Section 04: Decision Checklist Table ---------- */
+.table-wrap {
+  background: var(--doc-surface);
+  border: 1px solid var(--doc-line);
+  border-radius: 20px;
+  overflow-x: auto;
+  box-shadow: var(--doc-shadow-sm);
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 780px;
+  font-size: 13.5px;
+}
+thead th {
+  text-align: start;
+  padding: 13px 16px;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--doc-ink-3);
+  background: var(--doc-surface-soft);
+  border-bottom: 1px solid var(--doc-line);
+}
+tbody td {
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--doc-line);
+  vertical-align: top;
+  line-height: 1.48;
+  color: var(--doc-ink-2);
+}
+tbody tr:last-child td { border-bottom: 0; }
+tbody td:first-child { font-weight: 600; color: var(--doc-ink); white-space: nowrap; }
+.no-hijack {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: var(--good-soft);
+  color: var(--good);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+footer {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 20px 44px;
+  font-size: 12px;
+  color: var(--doc-ink-3);
+  text-align: center;
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="9"/><polygon points="15.8,8.2 13.6,13.6 8.2,15.8 10.4,10.4" fill="currentColor" stroke="none"/></svg>
+      </div>
+      <div>
+        <div class="brand-title" data-i18n="top_title">Qibla · Fallback &amp; Issue-Handling UX</div>
+        <div class="brand-sub" data-i18n="top_sub">IslamNotify2 · Calm UX Architecture Spec</div>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Theme">
+        <button id="btnLight" aria-pressed="true" onclick="setTheme('light')" data-i18n="theme_light">Light</button>
+        <button id="btnDark" aria-pressed="false" onclick="setTheme('dark')" data-i18n="theme_dark">Dark</button>
+      </div>
+      <div class="seg" role="group" aria-label="Language">
+        <button id="btnEn" aria-pressed="true" onclick="setLang('en')">EN</button>
+        <button id="btnAr" aria-pressed="false" onclick="setLang('ar')">العربية</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- HERO -->
+  <section class="hero">
+    <div class="hero-kicker" data-i18n="hero_kicker">Samsung Galaxy A13 Field Feedback · Zero-Glitch Spec</div>
+    <h1 data-i18n="hero_title">Steady screen. Honest signals. Zero hijacks.</h1>
+    <p data-i18n="hero_desc">Indoors on a real Galaxy A13, automatic switching between Auto-Rotate and Manual felt glitchy and out of control — and tapping "Back to auto-rotate" felt broken because interference silently blocked it. This interactive spec shows Model A: keep the screen rock-solid, communicate honestly, and hand calm control back to the user.</p>
+    <div class="hero-pills">
+      <a class="hero-pill" href="#sec-principles" data-i18n="nav_1">01 · Core Principles</a>
+      <a class="hero-pill" href="#sec-proto" data-i18n="nav_2">02 · Live Model A Prototype</a>
+      <a class="hero-pill" href="#sec-compare" data-i18n="nav_3">03 · Compare 3 Models</a>
+      <a class="hero-pill" href="#sec-checklist" data-i18n="nav_4">04 · Issue Checklist</a>
+    </div>
+  </section>
+
+  <!-- SECTION 01: WHY AUTO-SWITCHING FEELS GLITCHY -->
+  <section class="sec" id="sec-principles">
+    <div class="sec-head">
+      <span class="sec-num" data-i18n="s1_num">Section 01</span>
+      <h2 data-i18n="s1_title">Why Auto-Switching Feels Glitchy</h2>
+      <p data-i18n="s1_sub">Indoor magnetic fields bounce constantly near rebar, desks, and speakers. Three calm principles replace jumpy heuristics with trust.</p>
+    </div>
+
+    <div class="principles-grid">
+      <article class="p-card">
+        <div class="p-art" aria-hidden="true">
+          <svg width="200" height="68" viewBox="0 0 200 68" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="8" y="14" width="52" height="40" rx="10" fill="var(--doc-surface)" stroke="var(--app-primary)" stroke-width="2"/>
+            <circle cx="34" cy="34" r="10" fill="var(--good-soft)" stroke="var(--good)" stroke-width="2"/>
+            <path d="M30 34l3 3 6-6" stroke="var(--good)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <line x1="66" y1="34" x2="188" y2="34" stroke="var(--good)" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="96" cy="34" r="4" fill="var(--good)"/>
+            <circle cx="134" cy="34" r="4" fill="var(--good)"/>
+            <circle cx="172" cy="34" r="4" fill="var(--good)"/>
+            <path d="M126 16l6-6 6 6" stroke="var(--terra)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/>
+            <path d="M126 52l6 6 6-6" stroke="var(--terra)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/>
+          </svg>
+        </div>
+        <span class="p-tag" data-i18n="p1_tag">Principle 01</span>
+        <h3 data-i18n="p1_title">Pick smartly on launch, NEVER hijack mid-session</h3>
+        <p data-i18n="p1_desc">Check hardware and initial reading once when Qibla opens. Once the user is holding the phone, the screen stays rock-solid — no surprise swaps.</p>
+      </article>
+
+      <article class="p-card">
+        <div class="p-art" aria-hidden="true">
+          <svg width="200" height="68" viewBox="0 0 200 68" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="52" cy="38" r="22" fill="var(--doc-surface)" stroke="var(--caution)" stroke-width="2"/>
+            <path d="M52 38 L37 22 A22 22 0 0 1 67 22 Z" fill="var(--caution-soft)" stroke="var(--caution)" stroke-width="1.4"/>
+            <line x1="52" y1="38" x2="52" y2="21" stroke="var(--caution)" stroke-width="2.4" stroke-linecap="round"/>
+            <rect x="86" y="18" width="102" height="34" rx="10" fill="var(--caution-soft)" stroke="var(--caution)" stroke-width="1.5"/>
+            <rect x="96" y="27" width="54" height="5" rx="2.5" fill="var(--caution)" opacity=".75"/>
+            <rect x="96" y="37" width="76" height="5" rx="2.5" fill="#3F5F36"/>
+          </svg>
+        </div>
+        <span class="p-tag" data-i18n="p2_tag">Principle 02</span>
+        <h3 data-i18n="p2_title">Be honest, not locked out</h3>
+        <p data-i18n="p2_desc">If metal is nearby, widen an amber/terracotta confidence cone and offer one calm 1-tap suggestion. Never trap the user behind a dead "Back to auto" button.</p>
+      </article>
+
+      <article class="p-card">
+        <div class="p-art" aria-hidden="true">
+          <svg width="200" height="68" viewBox="0 0 200 68" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="16" y="14" width="66" height="40" rx="10" fill="var(--doc-surface)" stroke="var(--doc-line-strong)" stroke-width="1.6"/>
+            <rect x="27" y="24" width="10" height="10" rx="3" fill="var(--app-primary)"/>
+            <rect x="41" y="24" width="10" height="10" rx="3" fill="var(--app-primary)" opacity=".55"/>
+            <rect x="27" y="37" width="10" height="10" rx="3" fill="var(--app-primary)" opacity=".55"/>
+            <rect x="41" y="37" width="10" height="10" rx="3" fill="var(--app-primary)"/>
+            <rect x="96" y="10" width="90" height="11" rx="5.5" fill="var(--good-soft)" stroke="var(--good)" stroke-width="1.2"/>
+            <rect x="96" y="25" width="90" height="11" rx="5.5" fill="var(--doc-surface)" stroke="var(--doc-line-strong)" stroke-width="1.2"/>
+            <rect x="96" y="40" width="90" height="11" rx="5.5" fill="var(--caution-soft)" stroke="var(--caution)" stroke-width="1.2"/>
+          </svg>
+        </div>
+        <span class="p-tag" data-i18n="p3_tag">Principle 03</span>
+        <h3 data-i18n="p3_title">Always-clear control</h3>
+        <p data-i18n="p3_desc">One quiet "Other ways" button opens all 4 methods with plain-language live suitability badges: Recommended now, Ready, Metal nearby, Daytime only, or No sensor.</p>
+      </article>
+    </div>
+
+    <div class="contrast-strip">
+      <div class="contrast-box old">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" style="flex:none;margin-top:2px" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>
+        <div>
+          <strong data-i18n="old_box_t">Old behavior (Galaxy A13 report)</strong>
+          <span data-i18n="old_box_d">Jumped screens automatically mid-rotation whenever indoor metal spiked, and ignored taps on "Back to auto-rotate" when interference remained.</span>
+        </div>
+      </div>
+      <div class="contrast-box new">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex:none;margin-top:2px" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.3 2.3 4.8-4.8"/></svg>
+        <div>
+          <strong data-i18n="new_box_t">Model A (Recommended)</strong>
+          <span data-i18n="new_box_d">0 mid-session hijacks. Honest cone reacts smoothly, one dismissible banner suggests switching, and "Other ways" always obeys the user immediately.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 02: INTERACTIVE LIVE PHONE PROTOTYPE -->
+  <section class="sec" id="sec-proto">
+    <div class="sec-head">
+      <span class="sec-num" data-i18n="s2_num">Section 02</span>
+      <h2 data-i18n="s2_title">Interactive Live Prototype — Model A</h2>
+      <p data-i18n="s2_sub">Trigger chaotic real-world events on the right and watch the phone stay rock-solid. Drag the circular lens to test alignment, or tap "Other ways" inside the phone.</p>
+    </div>
+
+    <div class="showcase">
+      <!-- PHONE MOCKUP -->
+      <div class="phone-frame" aria-label="Interactive IslamNotify2 Qibla phone mockup">
+        <div class="phone-island" aria-hidden="true"></div>
+        <div class="phone-screen" id="phoneScreen">
+          <!-- Smooth Gradient Header (NO bg_pattern) -->
+          <div class="q-header">
+            <div class="q-statusbar">
+              <span>9:41</span>
+              <span class="q-sb-icons">
+                <svg width="13" height="10" viewBox="0 0 14 10" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="6" width="2.2" height="4" rx=".6"/><rect x="3.4" y="4" width="2.2" height="6" rx=".6"/><rect x="6.8" y="2" width="2.2" height="8" rx=".6"/><rect x="10.2" y="0" width="2.2" height="10" rx=".6"/></svg>
+                <svg width="13" height="10" viewBox="0 0 16 12" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M8 9.2a1.4 1.4 0 110 2.8 1.4 1.4 0 010-2.8zm-3.2-2a4.6 4.6 0 016.4 0l1.2-1.2a6.3 6.3 0 00-8.8 0l1.2 1.2zM2.3 4.7a8.1 8.1 0 0111.4 0l1.2-1.2a9.8 9.8 0 00-13.8 0l1.2 1.2z"/></svg>
+                <svg width="18" height="10" viewBox="0 0 22 11" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x=".7" y="1" width="17.6" height="9" rx="2.4" stroke="currentColor" stroke-width="1.3"/><rect x="2.4" y="2.7" width="12.5" height="5.6" rx="1.2" fill="currentColor"/><path d="M19.8 3.6v3.8a1.4 1.4 0 000-3.8z" fill="currentColor"/></svg>
+              </span>
+            </div>
+            <div class="q-toprow">
+              <button class="q-icon-btn" type="button" aria-label="Back">
+                <svg class="rtl-flip" width="21" height="21" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="m7.825,13l4.9,4.9q0.3,0.3 0.288,0.7t-0.313,0.7q-0.3,0.275 -0.7,0.288t-0.7,-0.288l-6.6,-6.6q-0.15,-0.15 -0.213,-0.325T4.426,12t0.063,-0.375t0.212,-0.325l6.6,-6.6q0.275,-0.275 0.688,-0.275t0.712,0.275q0.3,0.3 0.3,0.713t-0.3,0.712L7.825,11H19q0.425,0 0.713,0.288T20,12t-0.288,0.713T19,13z"/></svg>
+              </button>
+              <h3 class="q-title" id="pTitle">Qibla</h3>
+              <button class="q-icon-btn" type="button" aria-label="Other ways" onclick="openOtherWays()" title="Other ways">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="9.5"/><path d="M9.6 9.3a2.6 2.6 0 015 .8c0 1.6-2.5 2.1-2.5 3.6"/><circle cx="12" cy="17" r=".9" fill="currentColor" stroke="none"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Parchment sheet -->
+          <div class="q-sheet-wrap">
+            <div class="q-sheet-scrim" aria-hidden="true"></div>
+            <div class="q-sheet">
+              <!-- Single calm status pill -->
+              <div class="q-status-row">
+                <div class="q-status-pill good" id="pStatusPill">
+                  <span id="pStatusLead" class="pill-dot"></span>
+                  <span id="pStatusText">Facing Qibla</span>
+                  <span id="pStatusTrail" style="display:none;font-weight:700;line-height:1"></span>
+                </div>
+              </div>
+
+              <!-- Optional steady GPS / Offline cached chip -->
+              <button class="q-info-chip" id="pInfoChip" type="button" onclick="logInfoChip()">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
+                <span id="pInfoChipText">GPS ~90m off</span>
+              </button>
+
+              <!-- Hero Focal Lens (ALWAYS physical LTR so East/West never flip in RTL!) -->
+              <div class="q-stage" id="pStage">
+                <div class="q-cardinals" id="pCardinals" aria-hidden="true">
+                  <span class="q-cardinal north q-cardinal-n" id="cardN">N</span>
+                  <span class="q-cardinal q-cardinal-e" id="cardE">E</span>
+                  <span class="q-cardinal q-cardinal-s" id="cardS">S</span>
+                  <span class="q-cardinal q-cardinal-w" id="cardW">W</span>
+                  <span class="q-inter-tick" style="transform:rotate(45deg) translateY(-136px)"></span>
+                  <span class="q-inter-tick" style="transform:rotate(135deg) translateY(-136px)"></span>
+                  <span class="q-inter-tick" style="transform:rotate(225deg) translateY(-136px)"></span>
+                  <span class="q-inter-tick" style="transform:rotate(315deg) translateY(-136px)"></span>
+                </div>
+
+                <div class="q-top-pointer" id="pTopPointer">
+                  <svg width="20" height="13" viewBox="0 0 22 14" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M11 13L2 2.4C1.4 1.6 2 1 3 1H19C20 1 20.6 1.6 20 2.4L11 13Z" fill="var(--app-primary)" stroke="var(--app-surface)" stroke-width="1.8" stroke-linejoin="round"/>
+                  </svg>
+                </div>
+
+                <div class="q-lens" id="pLens" aria-label="Interactive Qibla dial — drag horizontally to rotate">
+                  <!-- Vector Map Layer -->
+                  <div class="q-map-layer" id="pMapLayer">
+                    <svg viewBox="0 0 360 360" xmlns="http://www.w3.org/2000/svg">
+                      <rect width="360" height="360" fill="var(--map-land)"/>
+                      <path d="M-20 315 Q90 290 190 322 T380 302 L380 380 L-20 380 Z" fill="var(--map-water)"/>
+                      <rect x="26" y="34" width="76" height="62" rx="14" fill="var(--map-park)"/>
+                      <rect x="256" y="218" width="78" height="62" rx="16" fill="var(--map-park)"/>
+                      <g fill="var(--map-bldg)">
+                        <rect x="136" y="136" width="46" height="34" rx="5"/>
+                        <rect x="190" y="132" width="38" height="44" rx="5"/>
+                        <rect x="134" y="182" width="52" height="42" rx="5"/>
+                        <rect x="198" y="190" width="34" height="30" rx="5"/>
+                        <rect x="148" y="64" width="58" height="40" rx="6"/>
+                        <rect x="44" y="138" width="56" height="58" rx="6"/>
+                        <rect x="260" y="128" width="56" height="58" rx="6"/>
+                        <rect x="142" y="242" width="46" height="36" rx="6" fill="#CED9C6" stroke="#8FA882" stroke-width="1.2"/>
+                        <circle cx="165" cy="260" r="8.5" fill="#E9ECE4" stroke="#8FA882" stroke-width="1"/>
+                      </g>
+                      <g stroke="var(--map-road)" stroke-width="7" fill="none">
+                        <path d="M12 178 L348 178"/>
+                        <path d="M182 12 L182 348"/>
+                      </g>
+                      <path d="M0 118 L360 118 M0 232 L360 232 M122 0 L122 360 M244 0 L244 360" stroke="var(--map-road)" stroke-width="12"/>
+                      <path d="M0 118 L360 118 M0 232 L360 232 M122 0 L122 360 M244 0 L244 360" stroke="var(--map-road-edge)" stroke-width="1" fill="none"/>
+                      <text x="180" y="114" font-size="10.5" font-weight="600" fill="var(--map-lbl)" text-anchor="middle" id="mapLbl1">Al-Tahrir St</text>
+                      <text x="180" y="228" font-size="10" font-weight="500" fill="var(--map-lbl)" text-anchor="middle" id="mapLbl2">El-Galaa Ave</text>
+                      <text x="165" y="289" font-size="8.5" font-weight="600" fill="#4C6B42" text-anchor="middle" id="mapLblMosque">Mosque</text>
+                    </svg>
+                  </div>
+
+                  <div class="q-lens-vignette"></div>
+
+                  <!-- Clean dial ticks for Simple Compass / Offline -->
+                  <svg class="q-dial-overlay" id="pDialOverlay" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
+                    <circle cx="128" cy="128" r="96" fill="none" stroke="rgba(121,119,112,0.22)" stroke-width="1"/>
+                    <g id="pDialTicks" stroke="rgba(121,119,112,0.34)" stroke-width="1.2"></g>
+                  </svg>
+
+                  <!-- Honest Confidence Cone -->
+                  <svg class="q-cone-layer" id="pConeLayer" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                      <radialGradient id="coneGrad" cx="50%" cy="50%" r="50%">
+                        <stop offset="0%" id="coneStop0" stop-color="#A06424" stop-opacity="0.06"/>
+                        <stop offset="74%" id="coneStop1" stop-color="#A06424" stop-opacity="0.34"/>
+                        <stop offset="100%" id="coneStop2" stop-color="#A06424" stop-opacity="0.14"/>
+                      </radialGradient>
+                    </defs>
+                    <g id="pConePivot" transform="rotate(0 128 128)">
+                      <path id="pConeArc" d="M128 128 L52 44 A113 113 0 0 1 204 44 Z" fill="url(#coneGrad)"/>
+                      <path id="pConeRim" d="M52 44 A113 113 0 0 1 204 44" fill="none" stroke="#A06424" stroke-width="2.4" stroke-linecap="round" opacity="0.72"/>
+                    </g>
+                  </svg>
+
+                  <!-- Sun Shadow Match Layer -->
+                  <svg class="q-shadow-layer" id="pShadowLayer" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
+                    <g id="pSunGlyph" transform="translate(128,128)">
+                      <g transform="translate(0,-94)">
+                        <circle r="11" fill="#E8B84B" opacity=".28"/>
+                        <circle r="6.5" fill="#E4A938"/>
+                        <g stroke="#E4A938" stroke-width="1.8" stroke-linecap="round">
+                          <line y1="-11" y2="-13.5"/><line y1="11" y2="13.5"/>
+                          <line x1="-11" x2="-13.5"/><line x1="11" x2="13.5"/>
+                          <line x1="-8" y1="-8" x2="-9.6" y2="-9.6"/><line x1="8" y1="8" x2="9.6" y2="9.6"/>
+                          <line x1="8" y1="-8" x2="9.6" y2="-9.6"/><line x1="-8" y1="8" x2="-9.6" y2="9.6"/>
+                        </g>
+                      </g>
+                    </g>
+                    <g id="pShadowGuide" transform="rotate(180 128 128)">
+                      <line x1="128" y1="128" x2="128" y2="28" stroke="var(--app-on-surface-var)" stroke-width="4.5" stroke-dasharray="6 6" stroke-linecap="round" opacity=".55"/>
+                      <circle cx="128" cy="28" r="5.5" fill="none" stroke="var(--app-on-surface-var)" stroke-width="2" opacity=".68"/>
+                    </g>
+                    <g id="pRealShadow" transform="rotate(180 128 128)">
+                      <line x1="128" y1="128" x2="128" y2="34" stroke="rgba(27,27,27,0.42)" stroke-width="8" stroke-linecap="round"/>
+                    </g>
+                    <circle cx="128" cy="128" r="9.5" fill="#5A5349" stroke="#FDFCF9" stroke-width="2.4"/>
+                    <circle cx="128" cy="128" r="3.6" fill="#FDFCF9"/>
+                  </svg>
+
+                  <!-- Qibla Arrow + 3D Isometric Kaaba Medallion -->
+                  <div class="q-arrow-layer" id="pArrowLayer">
+                    <div class="q-arrow-pivot" id="pArrowPivot">
+                      <div class="q-shaft-wrap">
+                        <div class="q-kaaba-badge" aria-label="Kaaba">
+                          <svg width="29" height="29" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <ellipse cx="18" cy="31.5" rx="11.2" ry="2.5" fill="#000" opacity="0.22"/>
+                            <polygon points="18,3.5 30.5,9.8 18,16.1 5.5,9.8" fill="#3B3A35"/>
+                            <polyline points="5.5,9.8 18,3.5 30.5,9.8" stroke="#615F57" stroke-width="0.7" fill="none"/>
+                            <polygon points="5.5,9.8 18,16.1 18,30.8 5.5,24.5" fill="#141412"/>
+                            <polygon points="18,16.1 30.5,9.8 30.5,24.5 18,30.8" fill="#262521"/>
+                            <polyline points="5.5,24.5 18,30.8 30.5,24.5" stroke="#DDD8CA" stroke-width="0.85" fill="none"/>
+                            <polygon points="5.5,14.3 18,20.6 18,23.5 5.5,17.2" fill="#CFA442"/>
+                            <polygon points="18,20.6 30.5,14.3 30.5,17.2 18,23.5" fill="#F2CD6B"/>
+                            <line x1="6.4" y1="16.2" x2="17.2" y2="21.6" stroke="#8C6D24" stroke-width="0.55" stroke-dasharray="1.7 1.1"/>
+                            <line x1="18.8" y1="21.6" x2="29.6" y2="16.2" stroke="#A6822A" stroke-width="0.55" stroke-dasharray="1.7 1.1"/>
+                            <polygon points="21.2,22.5 25.6,20.3 25.6,26.8 21.2,29" fill="#151412"/>
+                            <polygon points="21.6,22.8 25.2,21 25.2,26.5 21.6,28.3" fill="#E8C058"/>
+                            <line x1="18" y1="16.1" x2="18" y2="30.8" stroke="#0C0C0B" stroke-width="0.5" opacity="0.65"/>
+                          </svg>
+                        </div>
+                        <div class="q-arrowhead"></div>
+                        <div class="q-shaft-line"></div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="q-center-dot" id="pCenterDot"></div>
+                  <div class="q-offline-note" id="pOfflineNote">Map not saved offline</div>
+
+                  <!-- Translucent Tilt Cue -->
+                  <div class="q-tilt-overlay" id="pTiltOverlay">
+                    <svg width="78" height="60" viewBox="0 0 80 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <ellipse cx="40" cy="48" rx="28" ry="7" fill="var(--app-primary)" opacity=".16"/>
+                      <g class="tilt-anim">
+                        <rect x="22" y="10" width="36" height="44" rx="7" fill="var(--app-surface)" stroke="var(--app-primary)" stroke-width="2.4"/>
+                        <rect x="33" y="14" width="14" height="2.6" rx="1.3" fill="var(--app-primary)" opacity=".45"/>
+                        <circle cx="40" cy="34" r="6" fill="var(--good)" opacity=".28"/>
+                        <circle cx="40" cy="34" r="2.8" fill="var(--good)"/>
+                      </g>
+                    </svg>
+                    <div class="q-tilt-label" id="pTiltText">Hold phone flat</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Calm 1-Tap Suggestion Banner -->
+              <div class="q-suggest" id="pSuggest" role="status">
+                <div class="q-suggest-ico" aria-hidden="true">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/></svg>
+                </div>
+                <div class="q-suggest-body">
+                  <div class="q-suggest-title" id="pSuggestTitle">Metal nearby — compass may be off</div>
+                  <button class="q-suggest-act" id="pSuggestAct" type="button" onclick="applySuggestion()">Switch to Align with Map</button>
+                </div>
+                <button class="q-suggest-x" type="button" aria-label="Dismiss" onclick="dismissSuggestion()">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </button>
+              </div>
+
+              <!-- Calm Single Prompt Card -->
+              <div class="q-prompt">
+                <p class="q-prompt-title" id="pPromptTitle">Turn right until the Kaaba meets the top</p>
+                <p class="q-prompt-meta" id="pPromptMeta">Cairo · 136° True North</p>
+              </div>
+
+              <!-- Action Row: Quiet "Other ways" + Primary -->
+              <div class="q-actions">
+                <button class="q-btn" type="button" id="pBtnOther" onclick="openOtherWays()">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+                  <span id="pBtnOtherText">Other ways</span>
+                  <span class="q-btn-dot" id="pOtherDot"></span>
+                </button>
+                <button class="q-btn primary" type="button" id="pBtnPri" onclick="onPrimaryPhoneAction()">
+                  <span id="pBtnPriText">Change location</span>
+                </button>
+              </div>
+
+              <div class="q-attrib" id="pAttrib">© OpenFreeMap © OpenMapTiles · © OpenStreetMap contributors</div>
+            </div>
+          </div>
+
+          <!-- Exact 5-Tab Bottom Bar: Home · Alarms · Calendar · Athkar · Qibla -->
+          <nav class="q-bottom-bar" aria-label="App navigation">
+            <button class="q-tab" type="button">
+              <div class="q-tab-pill">
+                <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M6.95,8.05q-0.525,0 -0.737,-0.213T6,7.1q0,-1 0.475,-1.85t1.275,-1.4l3.125,-2.1q0.5,-0.35 1.125,-0.35t1.125,0.35l3.125,2.1q0.8,0.55 1.275,1.4T18,7.1q0,0.525 -0.213,0.738t-0.737,0.212zM1,19V8.725Q0.55,8.45 0.275,8.013T0,7t0.6,-1.4T2,4q0.8,0.775 1.4,1.6T4,7t-0.275,1.013T3,8.724V13h2v-2q0,-0.625 0.4,-1.2t1.15,-0.75h10.9q0.75,0.175 1.15,0.75T19,11v2h2V8.725q-0.45,-0.275 -0.725,-0.712T20,7t0.6,-1.4T22,4q0.8,0.775 1.4,1.6T24,7t-0.275,1.013t-0.725,0.712V19q0,0.825 -0.587,1.413T21,21h-6q-0.425,0 -0.712,-0.288T14,20v-3q0,-0.825 -0.587,-1.412T12,15t-1.412,0.588T10,17v3q0,0.425 -0.288,0.713T9,21H3q-0.825,0 -1.412,-0.587T1,19"/></svg>
+              </div>
+              <span data-i18n="tab_home">Home</span>
+            </button>
+            <button class="q-tab" type="button">
+              <div class="q-tab-pill">
+                <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M13,12.175L13,9q0,-0.425 -0.288,-0.712T12,8t-0.712,0.288T11,9v3.575q0,0.2 0.075,0.388t0.225,0.337l2.525,2.525q0.3,0.3 0.713,0.3t0.712,-0.3q0.275,-0.3 0.275,-0.712t-0.275,-0.688zM12.712,5.713Q13,5.425 13,5t-0.288,-0.712T12,4t-0.712,0.288T11,5t0.288,0.713T12,6t0.713,-0.288m5.575,7Q18.575,13 19,13t0.713,-0.288T20,12t-0.288,-0.712T19,11t-0.712,0.288T18,12t0.288,0.713m-7,5.575Q11,18.575 11,19t0.288,0.713T12,20t0.713,-0.288T13,19t-0.288,-0.712T12,18t-0.712,0.288m-5.576,-7Q5.426,11 5,11t-0.712,0.288T4,12t0.288,0.713T5,13t0.713,-0.288T6,12t-0.288,-0.712M12,22q-2.075,0 -3.9,-0.788t-3.175,-2.137T2.788,15.9T2,12t0.788,-3.9t2.137,-3.175T8.1,2.788T12,2t3.9,0.788t3.175,2.137T21.213,8.1T22,12t-0.788,3.9t-2.137,3.175t-3.175,2.138T12,22"/></svg>
+              </div>
+              <span data-i18n="tab_alarms">Alarms</span>
+            </button>
+            <button class="q-tab" type="button">
+              <div class="q-tab-pill">
+                <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M5,22q-0.825,0 -1.412,-0.587T3,20L3,6q0,-0.825 0.588,-1.412T5,4h1L6,3q0,-0.425 0.288,-0.712T7,2t0.713,0.288T8,3v1h8L16,3q0,-0.425 0.288,-0.712T17,2t0.713,0.288T18,3v1h1q0.825,0 1.413,0.588T21,6v14q0,0.825 -0.587,1.413T19,22zM5,20h14L19,10L5,10zM12,14q-0.425,0 -0.712,-0.288T11,13t0.288,-0.712T12,12t0.713,0.288T13,13t-0.288,0.713T12,14m-4.712,-0.288Q7,13.426 7,13t0.288,-0.712T8,12t0.713,0.288T9,13t-0.288,0.713T8,14t-0.712,-0.288M16,14q-0.425,0 -0.712,-0.288T15,13t0.288,-0.712T16,12t0.713,0.288T17,13t-0.288,0.713T16,14m-4,4q-0.425,0 -0.712,-0.288T11,17t0.288,-0.712T12,16t0.713,0.288T13,17t-0.288,0.713T12,18m-4.712,-0.288Q7,17.426 7,17t0.288,-0.712T8,16t0.713,0.288T9,17t-0.288,0.713T8,18t-0.712,-0.288M16,18q-0.425,0 -0.712,-0.288T15,17t0.288,-0.712T16,16t0.713,0.288T17,17t-0.288,0.713T16,18"/></svg>
+              </div>
+              <span data-i18n="tab_calendar">Calendar</span>
+            </button>
+            <button class="q-tab" type="button">
+              <div class="q-tab-pill">
+                <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M21,5c-1.11-0.35-2.33-0.5-3.5-0.5c-1.95,0-4.05,0.4-5.5,1.5c-1.45-1.1-3.55-1.5-5.5-1.5S2.45,4.9,1,6v14.65 c0,0.25,0.25,0.5,0.5,0.5c0.1,0,0.15-0.05,0.25-0.05C3.1,20.45,5.05,20,6.5,20c1.95,0,4.05,0.4,5.5,1.5c1.35-0.85,3.8-1.5,5.5-1.5 c1.65,0,3.35,0.3,4.75,1.05c0.1,0.05,0.15,0.05,0.25,0.05c0.25,0,0.5-0.25,0.5-0.5V6C22.4,5.55,21.75,5.25,21,5z M21,18.5 c-1.1-0.35-2.3-0.5-3.5-0.5c-1.7,0-4.15,0.65-5.5,1.5V8c1.35-0.85,3.8-1.5,5.5-1.5c1.2,0,2.4,0.15,3.5,0.5V18.5z"/><path d="M17.5,10.5c0.88,0,1.73,0.09,2.5,0.26V9.24C19.21,9.09,18.36,9,17.5,9c-1.7,0-3.24,0.29-4.5,0.83v1.66 C14.13,10.85,15.7,10.5,17.5,10.5z"/><path d="M13,12.49v1.66c1.13-0.64,2.7-0.99,4.5-0.99c0.88,0,1.73,0.09,2.5,0.26V11.9c-0.79-0.15-1.64-0.24-2.5-0.24 C15.8,11.66,14.26,11.96,13,12.49z"/><path d="M17.5,14.33c-1.7,0-3.24,0.29-4.5,0.83v1.66c1.13-0.64,2.7-0.99,4.5-0.99c0.88,0,1.73,0.09,2.5,0.26v-1.52 C19.21,14.41,18.36,14.33,17.5,14.33z"/></svg>
+              </div>
+              <span data-i18n="tab_athkar">Athkar</span>
+            </button>
+            <button class="q-tab active" type="button" aria-current="page">
+              <div class="q-tab-pill">
+                <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm0 18a8 8 0 110-16 8 8 0 010 16zm4.2-12.2l-5.8 2.4-2.4 5.8 5.8-2.4 2.4-5.8zM12 13a1 1 0 110-2 1 1 0 010 2z"/></svg>
+              </div>
+              <span data-i18n="tab_qibla">Qibla</span>
+            </button>
+          </nav>
+
+          <!-- Interactive "Other ways" Bottom Sheet INSIDE Phone -->
+          <div class="ow-backdrop" id="owBackdrop" onclick="if(event.target===this)closeOtherWays()">
+            <div class="ow-sheet" role="dialog" aria-modal="true" aria-labelledby="owTitle">
+              <div class="ow-handle"></div>
+              <div class="ow-head">
+                <div>
+                  <h4 id="owTitle">Other ways to find Qibla</h4>
+                  <p id="owSub">Every option responds honestly right now.</p>
+                </div>
+                <button class="ow-close" type="button" aria-label="Close" onclick="closeOtherWays()">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </button>
+              </div>
+              <div class="ow-list" id="owList"></div>
+              <p class="ow-foot" id="owFoot">No dead buttons — tapping Live Compass near metal shows an honest cone instead of rejecting you.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN: SIMULATOR + HIJACK COUNTER -->
+      <div class="sim-panel">
+        <div class="telemetry-card">
+          <div class="telemetry-grid">
+            <div class="t-stat old" id="oldCounterBox">
+              <div class="t-lbl" data-i18n="t_old_lbl">Old Auto-Switch</div>
+              <div class="t-val" id="oldJumpsVal">0</div>
+              <div class="t-sub" id="oldJumpsSub">times screen would have jumped</div>
+            </div>
+            <div class="t-stat new">
+              <div class="t-lbl" data-i18n="t_new_lbl">Model A (Steady)</div>
+              <div class="t-val">0</div>
+              <div class="t-sub" data-i18n="t_new_sub">hijacks — always your choice</div>
+            </div>
+          </div>
+          <div class="t-log">
+            <span class="t-log-dot" id="logDot"></span>
+            <span id="logText">Calm &amp; steady — try triggering an event below.</span>
+          </div>
+        </div>
+
+        <div class="sim-card">
+          <div class="sim-card-head">
+            <h3 data-i18n="sim_title">Real-World Event Simulator</h3>
+            <button class="reset-btn" type="button" onclick="resetEnv()" data-i18n="sim_reset">Reset all</button>
+          </div>
+
+          <button class="ev-btn" type="button" id="evFlicker" onclick="toggleFlicker()">
+            <div class="ev-ico">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+            </div>
+            <div class="ev-txt">
+              <div class="ev-title" data-i18n="ev_flicker_t">Simulate Rapid Metal Flicker (25 Hz)</div>
+              <div class="ev-sub" data-i18n="ev_flicker_d">Noisy spikes on/off near rebar or desk — watch Old jump while Model A holds rock-steady</div>
+            </div>
+            <span class="ev-state" id="evFlickerState">OFF</span>
+          </button>
+
+          <button class="ev-btn" type="button" id="evClearMetal" onclick="stepAwayFromMetal()">
+            <div class="ev-ico">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.3 2.3 4.8-4.8"/></svg>
+            </div>
+            <div class="ev-txt">
+              <div class="ev-title" data-i18n="ev_clear_t">Step Away From Metal</div>
+              <div class="ev-sub" data-i18n="ev_clear_d">Smoothly recovers to calm green right in place without losing anything</div>
+            </div>
+            <span class="ev-state" id="evClearState">CALM</span>
+          </button>
+
+          <button class="ev-btn" type="button" id="evGps" onclick="toggleWeakGps()">
+            <div class="ev-ico">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg"><path d="M12 2a7 7 0 00-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 00-7-7z"/><circle cx="12" cy="9" r="2.5"/></svg>
+            </div>
+            <div class="ev-txt">
+              <div class="ev-title" data-i18n="ev_gps_t">Weak Indoor GPS (±90m)</div>
+              <div class="ev-sub" data-i18n="ev_gps_d">Shows one calm steady chip — never yanks the screen away</div>
+            </div>
+            <span class="ev-state" id="evGpsState">OFF</span>
+          </button>
+
+          <div class="offline-group">
+            <div class="offline-lbl" data-i18n="ev_off_t">Go Offline (Map Cache &amp; Sun Availability)</div>
+            <div class="offline-pills">
+              <button class="o-pill" type="button" id="offOnline" aria-pressed="true" onclick="setOfflineMode('online')" data-i18n="off_online">Online</button>
+              <button class="o-pill" type="button" id="offCached" aria-pressed="false" onclick="setOfflineMode('cached')" data-i18n="off_cached">Offline · Cached</button>
+              <button class="o-pill" type="button" id="offDay" aria-pressed="false" onclick="setOfflineMode('uncached-day')" data-i18n="off_day">Uncached (Day)</button>
+              <button class="o-pill" type="button" id="offNight" aria-pressed="false" onclick="setOfflineMode('uncached-night')" data-i18n="off_night">Uncached (Night)</button>
+            </div>
+          </div>
+
+          <button class="ev-btn" type="button" id="evTilt" onclick="toggleTilt()">
+            <div class="ev-ico">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><rect x="6" y="3" width="12" height="18" rx="2.5" transform="rotate(-18 12 12)"/></svg>
+            </div>
+            <div class="ev-txt">
+              <div class="ev-title" data-i18n="ev_tilt_t">Tilt Phone &gt; 55°</div>
+              <div class="ev-sub" data-i18n="ev_tilt_d">Calm translucent flat-phone cue that fades cleanly when leveled</div>
+            </div>
+            <span class="ev-state" id="evTiltState">OFF</span>
+          </button>
+
+          <button class="ev-btn" type="button" id="evNoSensor" onclick="toggleNoSensor()">
+            <div class="ev-ico">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="9"/><path d="M5 5l14 14"/></svg>
+            </div>
+            <div class="ev-txt">
+              <div class="ev-title" data-i18n="ev_nosensor_t">Simulate No Compass Sensor</div>
+              <div class="ev-sub" data-i18n="ev_nosensor_d">Shows "No sensor" badge inside Other ways and calmly suggests Map</div>
+            </div>
+            <span class="ev-state" id="evNoSensorState">OFF</span>
+          </button>
+        </div>
+
+        <div class="try-hint" data-i18n="try_hint">
+          Try this flow: turn on <strong>Rapid Metal Flicker</strong> → notice the Old Auto-Switch counter climb while the phone stays steady → tap <strong>Other ways</strong> inside the phone → tap <strong>Live Compass</strong> anyway to confirm zero dead buttons, or switch to <strong>Align with Map</strong>.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 03: COMPARE ALL 3 MODELS -->
+  <section class="sec" id="sec-compare">
+    <div class="sec-head">
+      <span class="sec-num" data-i18n="s3_num">Section 03</span>
+      <h2 data-i18n="s3_title">Compare All 3 Fallback-Switching Models</h2>
+      <p data-i18n="s3_sub">Side-by-side trade-offs for Galaxy A13 short screens, Arabic RTL labels, and elderly users.</p>
+    </div>
+
+    <div class="models-grid">
+      <!-- MODEL A -->
+      <article class="m-card rec">
+        <div class="m-head">
+          <span class="m-badge rec" data-i18n="mA_badge">Recommended · Model A</span>
+          <h3 data-i18n="mA_title">Steady Screen + Calm Banner + "Other ways" Sheet</h3>
+          <p data-i18n="mA_sub">Zero automatic screen jumps. One dismissible suggestion when conditions genuinely warrant it.</p>
+        </div>
+        <div class="mini-phone">
+          <div class="mini-screen">
+            <div class="mini-hdr"><span>Qibla</span><span>?</span></div>
+            <div class="mini-body">
+              <div class="mini-lens">
+                <svg viewBox="0 0 104 104" width="104" height="104" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M52 52 L24 18 A44 44 0 0 1 80 18 Z" fill="#A06424" opacity=".28"/>
+                  <line x1="52" y1="52" x2="52" y2="18" stroke="#A06424" stroke-width="3" stroke-linecap="round"/>
+                  <circle cx="52" cy="18" r="8" fill="#1E1E1B" stroke="#FDFCF9" stroke-width="2"/>
+                  <circle cx="52" cy="52" r="4" fill="#FDFCF9" stroke="#A06424" stroke-width="2"/>
+                </svg>
+              </div>
+              <div class="mini-banner">Metal nearby · <b>Align with Map</b></div>
+              <div class="mini-btns">
+                <span class="mini-btn">Other ways</span>
+                <span class="mini-btn pri">Location</span>
+              </div>
+            </div>
+            <div class="mini-nav"><i></i><i></i><i></i><i></i><i class="on"></i></div>
+          </div>
+        </div>
+        <div class="pros-cons">
+          <div class="pc-item"><span class="pc-dot pro">+</span><span data-i18n="mA_p1">Zero surprise jumps or flickering</span></div>
+          <div class="pc-item"><span class="pc-dot pro">+</span><span data-i18n="mA_p2">Zero top-bar clutter on short screens &amp; Arabic RTL</span></div>
+          <div class="pc-item"><span class="pc-dot pro">+</span><span data-i18n="mA_p3">Exposes Sun Shadow even online to double-check</span></div>
+          <div class="pc-item"><span class="pc-dot pro">+</span><span data-i18n="mA_p4">Eliminates dead "Back to auto" buttons</span></div>
+          <div class="pc-item"><span class="pc-dot con">-</span><span data-i18n="mA_c1">Switching directly takes 2 taps (Other ways → card)</span></div>
+        </div>
+        <div class="verdict-row">
+          <span class="v-chip good" data-i18n="v_hijack0">Hijacks: 0</span>
+          <span class="v-chip good" data-i18n="v_elder">Elderly: Best</span>
+          <span class="v-chip good" data-i18n="v_rtl">AR RTL: Clean</span>
+        </div>
+      </article>
+
+      <!-- MODEL B -->
+      <article class="m-card">
+        <div class="m-head">
+          <span class="m-badge" data-i18n="mB_badge">Model B</span>
+          <h3 data-i18n="mB_title">Always-Visible Segmented Switcher</h3>
+          <p data-i18n="mB_sub">Pinned 3-tab bar (Compass | Map | Sun) always sitting above the lens.</p>
+        </div>
+        <div class="mini-phone">
+          <div class="mini-screen">
+            <div class="mini-hdr"><span>Qibla</span><span>?</span></div>
+            <div class="mini-body">
+              <div class="mini-seg">
+                <span class="on">Compass</span>
+                <span>Map</span>
+                <span class="dim">Sun</span>
+              </div>
+              <div class="mini-lens" style="width:94px;height:94px">
+                <svg viewBox="0 0 104 104" width="94" height="94" xmlns="http://www.w3.org/2000/svg">
+                  <line x1="52" y1="52" x2="52" y2="20" stroke="#3E7347" stroke-width="3" stroke-linecap="round"/>
+                  <circle cx="52" cy="20" r="8" fill="#1E1E1B" stroke="#FDFCF9" stroke-width="2"/>
+                  <circle cx="52" cy="52" r="4" fill="#FDFCF9" stroke="#3E7347" stroke-width="2"/>
+                </svg>
+              </div>
+              <div class="mini-btns">
+                <span class="mini-btn pri">Change location</span>
+              </div>
+            </div>
+            <div class="mini-nav"><i></i><i></i><i></i><i></i><i class="on"></i></div>
+          </div>
+        </div>
+        <div class="pros-cons">
+          <div class="pc-item"><span class="pc-dot pro">+</span><span data-i18n="mB_p1">Fastest 1-tap switching between modes</span></div>
+          <div class="pc-item"><span class="pc-dot pro">+</span><span data-i18n="mB_p2">Zero hijacks — user stays in charge</span></div>
+          <div class="pc-item"><span class="pc-dot con">-</span><span data-i18n="mB_c1">Crowds short phones and wraps long Arabic labels</span></div>
+          <div class="pc-item"><span class="pc-dot con">-</span><span data-i18n="mB_c2">Exposes unusable "Sun" tab at night without context</span></div>
+        </div>
+        <div class="verdict-row">
+          <span class="v-chip good" data-i18n="v_hijack0">Hijacks: 0</span>
+          <span class="v-chip warn" data-i18n="v_rtl_tight">AR RTL: Tight</span>
+          <span class="v-chip warn" data-i18n="v_night">Night: Confusing</span>
+        </div>
+      </article>
+
+      <!-- MODEL C -->
+      <article class="m-card">
+        <div class="m-head">
+          <span class="m-badge" data-i18n="mC_badge">Model C</span>
+          <h3 data-i18n="mC_title">Auto-Switch with 3-Second Countdown Toast</h3>
+          <p data-i18n="mC_sub">Shows "Switching in 3s · [Stay]" and jumps if user doesn't tap in time.</p>
+        </div>
+        <div class="mini-phone">
+          <div class="mini-screen">
+            <div class="mini-hdr"><span>Qibla</span><span>?</span></div>
+            <div class="mini-body">
+              <div class="mini-lens">
+                <svg viewBox="0 0 104 104" width="104" height="104" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M52 52 L24 18 A44 44 0 0 1 80 18 Z" fill="#A3574A" opacity=".30"/>
+                  <line x1="52" y1="52" x2="52" y2="18" stroke="#A3574A" stroke-width="3" stroke-linecap="round"/>
+                  <circle cx="52" cy="18" r="8" fill="#1E1E1B" stroke="#FDFCF9" stroke-width="2"/>
+                </svg>
+              </div>
+              <div class="mini-toast">
+                <div class="mini-toast-row">
+                  <span id="mcText">Switching in 3s…</span>
+                  <button class="mini-stay" type="button" onclick="cancelMiniCountdown()">Stay</button>
+                </div>
+                <div class="mini-prog"><i id="mcBar"></i></div>
+              </div>
+              <div class="mini-btns">
+                <span class="mini-btn pri">Change location</span>
+              </div>
+            </div>
+            <div class="mini-nav"><i></i><i></i><i></i><i></i><i class="on"></i></div>
+          </div>
+        </div>
+        <button class="m-demo-btn" type="button" onclick="startMiniCountdown()" data-i18n="mC_demo">Test 3s countdown feel</button>
+        <div class="pros-cons">
+          <div class="pc-item"><span class="pc-dot pro">+</span><span data-i18n="mC_p1">Hands-free when user actually wants the switch</span></div>
+          <div class="pc-item"><span class="pc-dot con">-</span><span data-i18n="mC_c1">Feels rushed and stressful for elderly users</span></div>
+          <div class="pc-item"><span class="pc-dot con">-</span><span data-i18n="mC_c2">Still moves the screen unexpectedly if missed</span></div>
+          <div class="pc-item"><span class="pc-dot con">-</span><span data-i18n="mC_c3">Can repeatedly interrupt indoors during metal flicker</span></div>
+        </div>
+        <div class="verdict-row">
+          <span class="v-chip terra" data-i18n="v_hijack_some">Hijacks: Delayed</span>
+          <span class="v-chip terra" data-i18n="v_stress">Feel: Rushed</span>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- SECTION 04: DECISION CHECKLIST TABLE -->
+  <section class="sec" id="sec-checklist">
+    <div class="sec-head">
+      <span class="sec-num" data-i18n="s4_num">Section 04</span>
+      <h2 data-i18n="s4_title">Quick Decision Checklist — Every Real-World Issue</h2>
+      <p data-i18n="s4_sub">Exact calm UI behavior in Model A across all hardware, indoor, and connectivity edge cases.</p>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th data-i18n="th_issue">Real-world issue</th>
+            <th data-i18n="th_ui">Exact calm UI response</th>
+            <th data-i18n="th_hijack">Screen hijack?</th>
+            <th data-i18n="th_next">User's calm next step</th>
+            <th data-i18n="th_dead">Old dead-end removed</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td data-i18n="r1_i">Metal interference</td>
+            <td data-i18n="r1_u">Arrow warms to amber/terracotta with smooth confidence cone + 1 dismissible suggestion banner</td>
+            <td><span class="no-hijack" data-i18n="no_0">No · 0</span></td>
+            <td data-i18n="r1_n">Step away (turns green in place) or tap Switch to Align with Map</td>
+            <td data-i18n="r1_d">Rapid Auto ↔ Manual thrashing</td>
+          </tr>
+          <tr>
+            <td data-i18n="r2_i">No magnetometer</td>
+            <td data-i18n="r2_u">Starts in Align with Map on launch; compass cards cleanly labeled "No sensor"</td>
+            <td><span class="no-hijack" data-i18n="no_0">No · 0</span></td>
+            <td data-i18n="r2_n">Use Align with Map or Sun Shadow (daytime)</td>
+            <td data-i18n="r2_d">Frozen compass needle with no explanation</td>
+          </tr>
+          <tr>
+            <td data-i18n="r3_i">No gyroscope</td>
+            <td data-i18n="r3_u">Gentle smoothing on accel + mag; slightly wider cone when moving quickly</td>
+            <td><span class="no-hijack" data-i18n="no_0">No · 0</span></td>
+            <td data-i18n="r3_n">Hold still 1 second — or tap Other ways for Map</td>
+            <td data-i18n="r3_d">Unfair fallback to manual mode</td>
+          </tr>
+          <tr>
+            <td data-i18n="r4_i">Weak indoor GPS (±90m)</td>
+            <td data-i18n="r4_u">One steady chip: "GPS ~90m off · Change location" (bearing stays locked until updated)</td>
+            <td><span class="no-hijack" data-i18n="no_0">No · 0</span></td>
+            <td data-i18n="r4_n">Tap chip to pick exact street/mosque pin</td>
+            <td data-i18n="r4_d">Sudden screen jump to location picker</td>
+          </tr>
+          <tr>
+            <td data-i18n="r5_i">Offline (map cached)</td>
+            <td data-i18n="r5_u">Quiet "Offline · Map saved" chip; Live Compass &amp; Align with Map work normally</td>
+            <td><span class="no-hijack" data-i18n="no_0">No · 0</span></td>
+            <td data-i18n="r5_n">Pray normally — zero interruption</td>
+            <td data-i18n="r5_d">False offline error modal</td>
+          </tr>
+          <tr>
+            <td data-i18n="r6_i">Offline (uncached day)</td>
+            <td data-i18n="r6_u">Calm soft-parchment lens + suggestion banner: "Switch to Sun Shadow"</td>
+            <td><span class="no-hijack" data-i18n="no_0">No · 0</span></td>
+            <td data-i18n="r6_n">Tap Sun Shadow (badge: Recommended now) or Simple Compass</td>
+            <td data-i18n="r6_d">Blank gray broken map tiles</td>
+          </tr>
+          <tr>
+            <td data-i18n="r7_i">Offline (uncached night)</td>
+            <td data-i18n="r7_u">Calm suggestion: "Switch to Simple Compass"; Sun Shadow muted as "Daytime only"</td>
+            <td><span class="no-hijack" data-i18n="no_0">No · 0</span></td>
+            <td data-i18n="r7_n">Use Simple Compass (works offline anytime)</td>
+            <td data-i18n="r7_d">Pointing user to Sun Shadow in the dark</td>
+          </tr>
+          <tr>
+            <td data-i18n="r8_i">Phone tilted &gt; 55°</td>
+            <td data-i18n="r8_u">Translucent flat-phone animated cue fades over the lens and clears when leveled</td>
+            <td><span class="no-hijack" data-i18n="no_0">No · 0</span></td>
+            <td data-i18n="r8_n">Lay phone flat in palm</td>
+            <td data-i18n="r8_d">Erratic spinning needle while vertical</td>
+          </tr>
+          <tr>
+            <td data-i18n="r9_i">User taps Live Compass near metal</td>
+            <td data-i18n="r9_u">Opens immediately — never rejects or blocks. Shows honest amber/terracotta cone</td>
+            <td><span class="no-hijack" data-i18n="no_0">No · 0</span></td>
+            <td data-i18n="r9_n">Test stepping away or switch back via banner / Other ways</td>
+            <td data-i18n="r9_d">Broken dead "Back to auto-rotate" button</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<footer data-i18n="footer_txt">
+  IslamNotify2 · Qibla Calm Fallback UX Spec · Local fonts: Readex &amp; Manrope · Zero code files modified.
+</footer>
+
+<script>
+const I18N = {
+  en: {
+    top_title: "Qibla · Fallback & Issue-Handling UX",
+    top_sub: "IslamNotify2 · Calm UX Architecture Spec",
+    theme_light: "Light",
+    theme_dark: "Dark",
+    hero_kicker: "Samsung Galaxy A13 Field Feedback · Zero-Glitch Spec",
+    hero_title: "Steady screen. Honest signals. Zero hijacks.",
+    hero_desc: "Indoors on a real Galaxy A13, automatic switching between Auto-Rotate and Manual felt glitchy and out of control — and tapping \"Back to auto-rotate\" felt broken because interference silently blocked it. This interactive spec shows Model A: keep the screen rock-solid, communicate honestly, and hand calm control back to the user.",
+    nav_1: "01 · Core Principles",
+    nav_2: "02 · Live Model A Prototype",
+    nav_3: "03 · Compare 3 Models",
+    nav_4: "04 · Issue Checklist",
+    s1_num: "Section 01",
+    s1_title: "Why Auto-Switching Feels Glitchy",
+    s1_sub: "Indoor magnetic fields bounce constantly near rebar, desks, and speakers. Three calm principles replace jumpy heuristics with trust.",
+    p1_tag: "Principle 01",
+    p1_title: "Pick smartly on launch, NEVER hijack mid-session",
+    p1_desc: "Check hardware and initial reading once when Qibla opens. Once the user is holding the phone, the screen stays rock-solid — no surprise swaps.",
+    p2_tag: "Principle 02",
+    p2_title: "Be honest, not locked out",
+    p2_desc: "If metal is nearby, widen an amber/terracotta confidence cone and offer one calm 1-tap suggestion. Never trap the user behind a dead \"Back to auto\" button.",
+    p3_tag: "Principle 03",
+    p3_title: "Always-clear control",
+    p3_desc: "One quiet \"Other ways\" button opens all 4 methods with plain-language live suitability badges: Recommended now, Ready, Metal nearby, Daytime only, or No sensor.",
+    old_box_t: "Old behavior (Galaxy A13 report)",
+    old_box_d: "Jumped screens automatically mid-rotation whenever indoor metal spiked, and ignored taps on \"Back to auto-rotate\" when interference remained.",
+    new_box_t: "Model A (Recommended)",
+    new_box_d: "0 mid-session hijacks. Honest cone reacts smoothly, one dismissible banner suggests switching, and \"Other ways\" always obeys the user immediately.",
+    s2_num: "Section 02",
+    s2_title: "Interactive Live Prototype — Model A",
+    s2_sub: "Trigger chaotic real-world events on the right and watch the phone stay rock-solid. Drag the circular lens to test alignment, or tap \"Other ways\" inside the phone.",
+    tab_home: "Home", tab_alarms: "Alarms", tab_calendar: "Calendar", tab_athkar: "Athkar", tab_qibla: "Qibla",
+    p_title: "Qibla",
+    cardinals: ["N", "E", "S", "W"],
+    mapLbl1: "Al-Tahrir St", mapLbl2: "El-Galaa Ave", mapLblMosque: "Mosque",
+    other_ways: "Other ways",
+    change_loc: "Change location",
+    confirm_street: "Street aligned",
+    tilt_label: "Hold phone flat",
+    offline_lens: "Map not saved offline",
+    attrib_map: "© OpenFreeMap © OpenMapTiles · © OpenStreetMap contributors",
+    attrib_none: "No map tiles needed in this mode",
+    status_aligned: "Facing Qibla",
+    status_turn_right: "Turn right",
+    status_turn_left: "Turn left",
+    status_metal: "Metal nearby · cone widened",
+    status_manual: "Align with your street",
+    status_shadow: "Match real shadow to line",
+    status_nosensor: "No compass sensor",
+    prompt_live_ok: "Turn until the Kaaba meets the top",
+    prompt_live_metal: "Reading may be off near metal — drag or step away",
+    prompt_manual: "Spin the map to match a real road outside",
+    prompt_shadow: "Place a pen upright and match its shadow",
+    prompt_simple: "Simple compass works without internet",
+    meta_cairo: "Cairo · 136° True North",
+    chip_gps: "GPS ~90m off · Change location",
+    chip_cached: "Offline · Map saved",
+    sug_metal_t: "Metal nearby — compass may be off",
+    sug_metal_a: "Switch to Align with Map",
+    sug_day_t: "Offline — map not saved for this area",
+    sug_day_a: "Switch to Sun Shadow",
+    sug_night_t: "Offline — map not saved for this area",
+    sug_night_a: "Switch to Simple Compass",
+    sug_nosensor_t: "No compass sensor on this phone",
+    sug_nosensor_a: "Switch to Align with Map",
+    ow_title: "Other ways to find Qibla",
+    ow_sub: "Pick whichever fits where you are standing.",
+    ow_foot: "No dead buttons — tapping Live Compass near metal shows an honest cone instead of rejecting you.",
+    methods: {
+      live: { name: "Live Compass (Map)", desc: "Map turns automatically with your phone." },
+      manual: { name: "Align with Map", desc: "Works near metal by matching a street." },
+      shadow: { name: "Sun Shadow", desc: "Use an upright pen and real sunlight." },
+      simple: { name: "Simple Compass", desc: "Clean dial that works fully offline." }
+    },
+    badges: {
+      rec: "Recommended now",
+      ready: "Ready",
+      metal: "Metal nearby",
+      near_metal: "Works near metal",
+      sunny: "Ready (sunny)",
+      day_only: "Daytime only",
+      offline: "Works offline",
+      needs_map: "Needs saved map",
+      nosensor: "No sensor"
+    },
+    t_old_lbl: "Old Auto-Switch",
+    t_old_sub: "times screen would have jumped",
+    t_new_lbl: "Model A (Steady)",
+    t_new_sub: "hijacks — always your choice",
+    sim_title: "Real-World Event Simulator",
+    sim_reset: "Reset all",
+    ev_flicker_t: "Simulate Rapid Metal Flicker (25 Hz)",
+    ev_flicker_d: "Noisy spikes on/off near rebar or desk — watch Old jump while Model A holds rock-steady",
+    ev_clear_t: "Step Away From Metal",
+    ev_clear_d: "Smoothly recovers to calm green right in place without losing anything",
+    ev_gps_t: "Weak Indoor GPS (±90m)",
+    ev_gps_d: "Shows one calm steady chip — never yanks the screen away",
+    ev_off_t: "Go Offline (Map Cache & Sun Availability)",
+    off_online: "Online", off_cached: "Offline · Cached", off_day: "Uncached (Day)", off_night: "Uncached (Night)",
+    ev_tilt_t: "Tilt Phone > 55°",
+    ev_tilt_d: "Calm translucent flat-phone cue that fades cleanly when leveled",
+    ev_nosensor_t: "Simulate No Compass Sensor",
+    ev_nosensor_d: "Permanent hardware state — opens straight into Align with Map & marks compass methods unavailable",
+    on: "ON", off: "OFF", calm: "CALM",
+    try_hint: "Try this flow: turn on <strong>Rapid Metal Flicker</strong> → notice the Old Auto-Switch counter climb while the phone stays steady → tap <strong>Other ways</strong> inside the phone → tap <strong>Live Compass</strong> anyway to confirm zero dead buttons, or switch to <strong>Align with Map</strong>.",
+    s3_num: "Section 03",
+    s3_title: "Compare All 3 Fallback-Switching Models",
+    s3_sub: "Side-by-side trade-offs for Galaxy A13 short screens, Arabic RTL labels, and elderly users.",
+    mA_badge: "Recommended · Model A",
+    mA_title: "Steady Screen + Calm Banner + \"Other ways\" Sheet",
+    mA_sub: "Zero automatic screen jumps. One dismissible suggestion when conditions genuinely warrant it.",
+    mA_p1: "Zero surprise jumps or flickering",
+    mA_p2: "Zero top-bar clutter on short screens & Arabic RTL",
+    mA_p3: "Exposes Sun Shadow even online to double-check",
+    mA_p4: "Eliminates dead \"Back to auto\" buttons",
+    mA_c1: "Switching directly takes 2 taps (Other ways → card)",
+    mB_badge: "Model B",
+    mB_title: "Always-Visible Segmented Switcher",
+    mB_sub: "Pinned 3-tab bar (Compass | Map | Sun) always sitting above the lens.",
+    mB_p1: "Fastest 1-tap switching between modes",
+    mB_p2: "Zero hijacks — user stays in charge",
+    mB_c1: "Crowds short phones and wraps long Arabic labels",
+    mB_c2: "Exposes unusable \"Sun\" tab at night without context",
+    mC_badge: "Model C",
+    mC_title: "Auto-Switch with 3-Second Countdown Toast",
+    mC_sub: "Shows \"Switching in 3s · [Stay]\" and jumps if user doesn't tap in time.",
+    mC_demo: "Test 3s countdown feel",
+    mC_p1: "Hands-free when user actually wants the switch",
+    mC_c1: "Feels rushed and stressful for elderly users",
+    mC_c2: "Still moves the screen unexpectedly if missed",
+    mC_c3: "Can repeatedly interrupt indoors during metal flicker",
+    v_hijack0: "Hijacks: 0", v_elder: "Elderly: Best", v_rtl: "AR RTL: Clean",
+    v_rtl_tight: "AR RTL: Tight", v_night: "Night: Confusing",
+    v_hijack_some: "Hijacks: Delayed", v_stress: "Feel: Rushed",
+    s4_num: "Section 04",
+    s4_title: "Quick Decision Checklist — Every Real-World Issue",
+    s4_sub: "Exact calm UI behavior in Model A across all hardware, indoor, and connectivity edge cases.",
+    th_issue: "Real-world issue", th_ui: "Exact calm UI response", th_hijack: "Screen hijack?", th_next: "User's calm next step", th_dead: "Old dead-end removed",
+    no_0: "No · 0",
+    r1_i: "Metal interference", r1_u: "Arrow warms to amber/terracotta with smooth confidence cone + 1 dismissible suggestion banner", r1_n: "Step away (turns green in place) or tap Switch to Align with Map", r1_d: "Rapid Auto ↔ Manual thrashing",
+    r2_i: "No magnetometer", r2_u: "Starts in Align with Map on launch; compass cards cleanly labeled \"No sensor\"", r2_n: "Use Align with Map or Sun Shadow (daytime)", r2_d: "Frozen compass needle with no explanation",
+    r3_i: "No gyroscope", r3_u: "Gentle smoothing on accel + mag; slightly wider cone when moving quickly", r3_n: "Hold still 1 second — or tap Other ways for Map", r3_d: "Unfair fallback to manual mode",
+    r4_i: "Weak indoor GPS (±90m)", r4_u: "One steady chip: \"GPS ~90m off · Change location\" (bearing stays locked until updated)", r4_n: "Tap chip to pick exact street/mosque pin", r4_d: "Sudden screen jump to location picker",
+    r5_i: "Offline (map cached)", r5_u: "Works silently with zero banner or chip — Live Compass & Align with Map behave normally", r5_n: "Pray normally — zero interruption", r5_d: "False offline error modal",
+    r6_i: "Offline (uncached day)", r6_u: "Calm soft-parchment lens + suggestion banner: \"Switch to Sun Shadow\"", r6_n: "Tap Sun Shadow (badge: Recommended now) or Simple Compass", r6_d: "Blank gray broken map tiles",
+    r7_i: "Offline (uncached night)", r7_u: "Calm suggestion: \"Switch to Simple Compass\"; Sun Shadow muted as \"Daytime only\"", r7_n: "Use Simple Compass (works offline anytime)", r7_d: "Pointing user to Sun Shadow in the dark",
+    r8_i: "Phone tilted > 55°", r8_u: "Translucent flat-phone animated cue fades over the lens and clears when leveled", r8_n: "Lay phone flat in palm", r8_d: "Erratic spinning needle while vertical",
+    r9_i: "User taps Live Compass near metal", r9_u: "Opens immediately — never rejects or blocks. Shows honest amber/terracotta cone", r9_n: "Test stepping away or switch back via banner / Other ways", r9_d: "Broken dead \"Back to auto-rotate\" button",
+    footer_txt: "IslamNotify2 · Qibla Calm Fallback UX Spec · Local fonts: Readex & Manrope · Zero code files modified."
+  },
+  ar: {
+    top_title: "القبلة · تجربة التبديل الهادئ ومعالجة الأعطال",
+    top_sub: "IslamNotify2 · مواصفات تجربة مستخدم هادئة",
+    theme_light: "فاتح",
+    theme_dark: "داكن",
+    hero_kicker: "ملاحظات هاتف Galaxy A13 الفعلية · بدون أي قفز مفاجئ",
+    hero_title: "شاشة ثابتة. إشارات صادقة. صفر خطف للشاشة.",
+    hero_desc: "داخل المباني على هاتف Galaxy A13 الحقيقي، كان التبديل التلقائي بين الدوران التلقائي واليدوي يبدو مضطرباً وخارج السيطرة — وكان زر «العودة للتلقائي» يبدو معطلاً لأن التشويش كان يمنعه بصمت. يوضح هذا النموذج (Model A) كيف نبقي الشاشة ثابتة وصادقة ونعيد التحكم للمستخدم.",
+    nav_1: "01 · المبادئ الأساسية",
+    nav_2: "02 · النموذج التفاعلي",
+    nav_3: "03 · مقارنة النماذج الثلاثة",
+    nav_4: "04 · قائمة القرارات",
+    s1_num: "القسم 01",
+    s1_title: "لماذا يبدو التبديل التلقائي مزعجاً ومضطرباً؟",
+    s1_sub: "المجال المغناطيسي داخل المباني يتذبذب باستمرار قرب الحديد والمكاتب. ثلاثة مبادئ هادئة تستبدل القفز المفاجئ بالثقة.",
+    p1_tag: "المبدأ 01",
+    p1_title: "اختر بذكاء عند الفتح، ولا تخطف الشاشة أبداً أثناء الاستخدام",
+    p1_desc: "افحص المستشعرات والقراءة الأولى مرة واحدة عند فتح القبلة. بعدها تبقى الشاشة ثابتة تماماً مهما تحركت داخل الغرفة.",
+    p2_tag: "المبدأ 02",
+    p2_title: "كن صادقاً، ولا تغلق الباب",
+    p2_desc: "عند وجود معدن قريب، اعرض مخروط ثقة كهرمانياً صادقاً واقتراحاً واحداً هادئاً بلمسة واحدة — ولا تحبس المستخدم خلف زر معطّل.",
+    p3_tag: "المبدأ 03",
+    p3_title: "تحكم واضح دائماً",
+    p3_desc: "زر واحد هادئ «طرق أخرى» يفتح الطرق الأربع مع شارات حالة حيّة ومفهومة: موصى به الآن، جاهز، معدن قريب، نهاراً فقط، أو لا يوجد مستشعر.",
+    old_box_t: "السلوك القديم (ملاحظة Galaxy A13)",
+    old_box_d: "كانت الشاشة تقفز تلقائياً أثناء الدوران كلما حدث تشويش معدني، وتتجاهل الضغط على «العودة للتلقائي».",
+    new_box_t: "النموذج A (الموصى به)",
+    new_box_d: "صفر خطف للشاشة. مخروط ثقة صادق، واقتراح واحد قابل للإغلاق، وزر «طرق أخرى» يستجيب دائماً فوراً.",
+    s2_num: "القسم 02",
+    s2_title: "النموذج التفاعلي الحي — Model A",
+    s2_sub: "فعّل الأحداث العشوائية على اليسار وراقب ثبات الهاتف. اسحب الدائرة لتدوير البوصلة، أو اضغط «طرق أخرى» داخل الهاتف.",
+    tab_home: "الرئيسية", tab_alarms: "المنبهات", tab_calendar: "التقويم", tab_athkar: "الأذكار", tab_qibla: "القبلة",
+    p_title: "القبلة",
+    cardinals: ["ش", "ق", "ج", "غ"],
+    mapLbl1: "ش التحرير", mapLbl2: "ش الجلاء", mapLblMosque: "مسجد",
+    other_ways: "طرق أخرى",
+    change_loc: "تغيير الموقع",
+    confirm_street: "تمت المحاذاة",
+    tilt_label: "أمسك الهاتف مستوياً",
+    offline_lens: "الخريطة غير محفوظة بدون إنترنت",
+    attrib_map: "© OpenFreeMap © OpenMapTiles · © OpenStreetMap contributors",
+    attrib_none: "لا حاجة لتحميل الخرائط في هذا الوضع",
+    status_aligned: "أنت باتجاه القبلة",
+    status_turn_right: "استدر يميناً",
+    status_turn_left: "استدر يساراً",
+    status_metal: "معدن قريب · دقة أوسع",
+    status_manual: "طابق الشارع مع الطريق",
+    status_shadow: "طابق ظل القلم مع الخط",
+    status_nosensor: "لا يوجد مستشعر بوصلة",
+    prompt_live_ok: "در حتى تقابل الكعبة المؤشر العلوي",
+    prompt_live_metal: "قد تتأثر القراءة بالمعدن — ابتعد خطوة أو بدّل للخريطة",
+    prompt_manual: "لف الخريطة لتطابق شارعاً حقيقياً أمامك",
+    prompt_shadow: "ضع قلماً عمودياً وطابق ظله الحقيقي مع الخط",
+    prompt_simple: "بوصلة بسيطة تعمل بدون إنترنت",
+    meta_cairo: "القاهرة · 136° شمال حقيقي",
+    chip_gps: "GPS بدقة ~90م · غيّر الموقع",
+    chip_cached: "بدون إنترنت · الخريطة محفوظة",
+    sug_metal_t: "معدن قريب — قد تنحرف البوصلة",
+    sug_metal_a: "انتقل لمطابقة الخريطة",
+    sug_day_t: "بدون إنترنت — الخريطة غير محفوظة هنا",
+    sug_day_a: "انتقل إلى ظل الشمس",
+    sug_night_t: "بدون إنترنت — الخريطة غير محفوظة هنا",
+    sug_night_a: "انتقل إلى البوصلة البسيطة",
+    sug_nosensor_t: "لا يوجد مستشعر بوصلة في هذا الهاتف",
+    sug_nosensor_a: "انتقل لمطابقة الخريطة",
+    ow_title: "طرق أخرى لتحديد القبلة",
+    ow_sub: "اختر الطريقة الأنسب لمكانك الآن.",
+    ow_foot: "لا توجد أزرار معطّلة — فتح البوصلة الحية قرب المعدن يعرض مخروطاً صادقاً بدلاً من رفضك.",
+    methods: {
+      live: { name: "البوصلة الحية (خريطة)", desc: "تدور الخريطة تلقائياً مع حركة الهاتف." },
+      manual: { name: "مطابقة الخريطة", desc: "تعمل قرب المعدن عبر محاذاة شارع حقيقي." },
+      shadow: { name: "ظل الشمس", desc: "بقلم عمودي وظل الشمس الحقيقي." },
+      simple: { name: "بوصلة بسيطة", desc: "قرص نظيف يعمل بدون إنترنت بالكامل." }
+    },
+    badges: {
+      rec: "موصى به الآن",
+      ready: "جاهز",
+      metal: "معدن قريب",
+      near_metal: "تعمل قرب المعدن",
+      sunny: "جاهز (مشمس)",
+      day_only: "نهاراً فقط",
+      offline: "تعمل أوفلاين",
+      needs_map: "تحتاج خريطة",
+      nosensor: "لا يوجد مستشعر"
+    },
+    t_old_lbl: "التبديل التلقائي القديم",
+    t_old_sub: "مرة كانت الشاشة ستقفز فيها",
+    t_new_lbl: "النموذج A (ثابت)",
+    t_new_sub: "قفزات — القرار بيدك دائماً",
+    sim_title: "محاكي الظروف الواقعية",
+    sim_reset: "إعادة ضبط",
+    ev_flicker_t: "محاكاة تشويش معدن سريع (25 هرتز)",
+    ev_flicker_d: "ذبذبات متكررة قرب الحديد — شاهد عدّاد القديم يقفز بينما يبقى الهاتف ثابتاً",
+    ev_clear_t: "الابتعاد عن المعدن",
+    ev_clear_d: "يعود المؤشر بهدوء إلى الأخضر في مكانه بدون فقدان أي شيء",
+    ev_gps_t: "GPS ضعيف داخل المبنى (±90م)",
+    ev_gps_d: "يظهر شريطاً هادئاً واحداً ولا يخطف الشاشة",
+    ev_off_t: "انقطاع الإنترنت (الذاكرة المحلية والشمس)",
+    off_online: "متصل", off_cached: "أوفلاين · محفوظ", off_day: "غير محفوظ (نهار)", off_night: "غير محفوظ (ليل)",
+    ev_tilt_t: "إمالة الهاتف > 55°",
+    ev_tilt_d: "تلميح شفاف هادئ لتسوية الهاتف يختفي تلقائياً",
+    ev_nosensor_t: "محاكاة عدم وجود مستشعر بوصلة",
+    ev_nosensor_d: "يعرض شارة «لا يوجد مستشعر» داخل طرق أخرى ويقترح الخريطة",
+    on: "يعمل", off: "متوقف", calm: "هادئ",
+    try_hint: "جرّب هذا التسلسل: شغّل <strong>تشويش المعدن السريع</strong> ← لاحظ ارتفاع عدّاد النظام القديم مع ثبات الهاتف ← افتح <strong>طرق أخرى</strong> داخل الهاتف ← اضغط <strong>البوصلة الحية</strong> للتأكد من عدم وجود أزرار معطّلة، أو بدّل إلى <strong>مطابقة الخريطة</strong>.",
+    s3_num: "القسم 03",
+    s3_title: "مقارنة نماذج التبديل الثلاثة",
+    s3_sub: "مقارنة صادقة للشاشات القصيرة مثل Galaxy A13، وتسميات العربية RTL، وكبار السن.",
+    mA_badge: "موصى به · Model A",
+    mA_title: "شاشة ثابتة + اقتراح هادئ + قائمة «طرق أخرى»",
+    mA_sub: "صفر قفز تلقائي. اقتراح واحد هادئ قابل للإغلاق عند الحاجة الفعلية.",
+    mA_p1: "صفر قفز مفاجئ أو ارتباك بصري",
+    mA_p2: "لا تزاحم في الشاشات القصيرة أو العربية RTL",
+    mA_p3: "يتيح ظل الشمس حتى مع الإنترنت للتحقق الإضافي",
+    mA_p4: "يلغي الأزرار المعطّلة مثل «العودة للتلقائي»",
+    mA_c1: "يتطلب لمستين للتبديل المباشر (طرق أخرى ← اختيار)",
+    mB_badge: "Model B",
+    mB_title: "شريط تبديل ظاهر دائماً أعلى الدائرة",
+    mB_sub: "شريط ثلاثي ثابت (بوصلة | خريطة | شمس) فوق البوصلة.",
+    mB_p1: "أسرع تبديل بلمسة واحدة",
+    mB_p2: "صفر خطف للشاشة",
+    mB_c1: "يضيق المساحة على الشاشات القصيرة والنصوص العربية",
+    mB_c2: "يعرض خيار «الشمس» ليلاً بدون سياق واضح",
+    mC_badge: "Model C",
+    mC_title: "تبديل تلقائي مع عدّ تنازلي 3 ثوانٍ",
+    mC_sub: "يعرض «سيتم التبديل خلال 3 ثوانٍ · ابقَ» ويقفز إن لم تضغط.",
+    mC_demo: "جرّب إحساس العدّ التنازلي",
+    mC_p1: "مريح بدون لمس إن كان المستخدم يريد التبديل فعلاً",
+    mC_c1: "يوتر كبار السن ويبدو مستعجلاً",
+    mC_c2: "ما زال يحرّك الشاشة فجأة إن فاتك الضغط",
+    mC_c3: "قد يقاطعك مراراً قرب المعدن داخل المبنى",
+    v_hijack0: "الخطف: 0", v_elder: "لكبار السن: الأفضل", v_rtl: "العربية: مريح",
+    v_rtl_tight: "العربية: مزدحم", v_night: "ليلاً: مربك",
+    v_hijack_some: "الخطف: مؤجّل", v_stress: "الإحساس: مستعجل",
+    s4_num: "القسم 04",
+    s4_title: "قائمة القرارات السريعة — كل حالة واقعية",
+    s4_sub: "السلوك الهادئ المعتمد في Model A لكل حالة مستشعرات أو اتصال أو إمالة.",
+    th_issue: "الموقف الواقعي", th_ui: "استجابة الواجهة الهادئة", th_hijack: "خطف للشاشة؟", th_next: "خطوة المستخدم الهادئة", th_dead: "العيب القديم المُزال",
+    no_0: "لا · 0",
+    r1_i: "تشويش معدن", r1_u: "يتدرج السهم إلى الكهرماني/الطيني مع مخروط ثقة صادق واقتراح واحد قابل للإغلاق", r1_n: "ابتعد (يعود أخضر) أو اضغط الانتقال لمطابقة الخريطة", r1_d: "القفز السريع بين تلقائي ويدوي",
+    r2_i: "لا يوجد مستشعر مغناطيسي", r2_u: "يفتح مباشرة على مطابقة الخريطة؛ وتُوسم البوصلة بـ «لا يوجد مستشعر»", r2_n: "استخدم مطابقة الخريطة أو ظل الشمس نهاراً", r2_d: "مؤشر متجمد بدون تفسير",
+    r3_i: "لا يوجد جيروسكوب", r3_u: "تنعيم لطيف لحساس التسارع والمغناطيس مع مخروط أوسع قليلاً أثناء الحركة", r3_n: "اثبت ثانية واحدة أو افتح طرق أخرى للخريطة", r3_d: "التحويل غير المبرر للوضع اليدوي",
+    r4_i: "GPS ضعيف داخل المبنى (±90م)", r4_u: "شريط ثابت واحد: «GPS بدقة ~90م · غيّر الموقع» مع بقاء الزاوية مستقرة", r4_n: "اضغط الشريط لتحديد الشارع أو المسجد يدوياً", r4_d: "القفز المفاجئ لشاشة اختيار الموقع",
+    r5_i: "بدون إنترنت (الخريطة محفوظة)", r5_u: "شريط هادئ «أوفلاين · الخريطة محفوظة» وتعمل البوصلة والخريطة طبيعياً", r5_n: "صلِّ بهدوء بدون أي مقاطعة", r5_d: "رسالة خطأ وهمية بانقطاع الإنترنت",
+    r6_i: "بدون إنترنت (غير محفوظة نهاراً)", r6_u: "خلفية ورقية هادئة مع اقتراح: «انتقل إلى ظل الشمس»", r6_n: "اختر ظل الشمس (موصى به الآن) أو البوصلة البسيطة", r6_d: "مربعات خريطة رمادية فارغة",
+    r7_i: "بدون إنترنت (غير محفوظة ليلاً)", r7_u: "اقتراح هادئ: «انتقل إلى البوصلة البسيطة» ووضع ظل الشمس خافتاً «نهاراً فقط»", r7_n: "استخدم البوصلة البسيطة (تعمل أوفلاين دائماً)", r7_d: "توجيه المستخدم للشمس في الليل",
+    r8_i: "إمالة الهاتف > 55°", r8_u: "تلميح شفاف متحرك لتسوية الهاتف يختفي تلقائياً عند التسطيح", r8_n: "ضع الهاتف مستوياً على راحة يدك", r8_d: "دوران المؤشر بعشوائية أثناء الوقوف",
+    r9_i: "فتح البوصلة الحية قرب المعدن", r9_u: "تفتح فوراً بدون أي رفض أو تعطيل مع عرض مخروط ثقة صادق", r9_n: "جرّب الابتعاد أو بدّل عبر الشريط أو طرق أخرى", r9_d: "زر «العودة للتلقائي» المعطّل",
+    footer_txt: "IslamNotify2 · مواصفات تجربة التبديل الهادئ للقبلة · الخطوط المحلية: Readex و Manrope · لم يُعدَّل أي ملف كود."
+  }
+};
+
+let lang = 'en';
+let theme = 'light';
+let mode = 'live'; // live | manual | shadow | simple
+let headingDeg = 12; // 0 = aligned straight up to Kaaba
+let metalLevel = 0; // 0 calm, 1 amber, 2 terra
+let flickering = false;
+let flickerTimer = null;
+let oldJumps = 0;
+let lastOldJumpAt = 0;
+let weakGps = false;
+let offlineMode = 'online'; // online | cached | uncached-day | uncached-night
+let tilted = false;
+let noSensor = false;
+let suggestionDismissed = false;
+let lastSuggestionKey = '';
+let miniTimer = null;
+
+function buildDialTicks() {
+  const g = document.getElementById('pDialTicks');
+  let html = '';
+  for (let i = 0; i < 36; i++) {
+    const major = i % 3 === 0;
+    const y1 = major ? 10 : 14;
+    const y2 = major ? 22 : 19;
+    html += `<line x1="128" y1="${y1}" x2="128" y2="${y2}" transform="rotate(${i * 10} 128 128)" stroke-width="${major ? 1.8 : 1.1}"/>`;
+  }
+  g.innerHTML = html;
+}
+
+function setTheme(next) {
+  theme = next;
+  document.documentElement.setAttribute('data-theme', next);
+  document.getElementById('btnLight').setAttribute('aria-pressed', String(next === 'light'));
+  document.getElementById('btnDark').setAttribute('aria-pressed', String(next === 'dark'));
+}
+
+function setLang(next) {
+  lang = next;
+  document.documentElement.lang = next;
+  document.documentElement.dir = next === 'ar' ? 'rtl' : 'ltr';
+  document.getElementById('btnEn').setAttribute('aria-pressed', String(next === 'en'));
+  document.getElementById('btnAr').setAttribute('aria-pressed', String(next === 'ar'));
+  applyStaticTranslations();
+  renderPhone();
+  if (document.getElementById('owBackdrop').classList.contains('open')) renderOtherWaysList();
+}
+
+function applyStaticTranslations() {
+  const t = I18N[lang];
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const key = el.getAttribute('data-i18n');
+    if (t[key] !== undefined) {
+      if (key === 'try_hint') el.innerHTML = t[key];
+      else el.textContent = t[key];
+    }
+  });
+  document.getElementById('pTitle').textContent = t.p_title;
+  document.getElementById('oldJumpsSub').textContent = t.t_old_sub;
+  document.getElementById('mapLbl1').textContent = t.mapLbl1;
+  document.getElementById('mapLbl2').textContent = t.mapLbl2;
+  document.getElementById('mapLblMosque').textContent = t.mapLblMosque;
+  document.getElementById('pBtnOtherText').textContent = t.other_ways;
+  document.getElementById('pTiltText').textContent = t.tilt_label;
+  document.getElementById('pOfflineNote').textContent = t.offline_lens;
+  document.getElementById('owTitle').textContent = t.ow_title;
+  document.getElementById('owSub').textContent = t.ow_sub;
+  document.getElementById('owFoot').textContent = t.ow_foot;
+  // Physical cardinals ALWAYS stay N top, E (ق) physical RIGHT, S bottom, W (غ) physical LEFT
+  document.getElementById('cardN').textContent = t.cardinals[0];
+  document.getElementById('cardE').textContent = t.cardinals[1];
+  document.getElementById('cardS').textContent = t.cardinals[2];
+  document.getElementById('cardW').textContent = t.cardinals[3];
+  syncEventButtonStates();
+}
+
+function setLog(msg, tone) {
+  document.getElementById('logText').textContent = msg;
+  const dot = document.getElementById('logDot');
+  dot.className = 't-log-dot' + (tone ? ' ' + tone : '');
+}
+
+function bumpOldCounter() {
+  oldJumps += 1;
+  const el = document.getElementById('oldJumpsVal');
+  el.textContent = String(oldJumps);
+  const box = document.getElementById('oldCounterBox');
+  box.classList.remove('t-pulse');
+  void box.offsetWidth;
+  box.classList.add('t-pulse');
+}
+
+function toggleFlicker() {
+  if (flickering) {
+    stopFlicker(false);
+    return;
+  }
+  flickering = true;
+  noSensor = false;
+  suggestionDismissed = false;
+  metalLevel = 2;
+  let tick = 0;
+  setLog(lang === 'ar' ? 'تشويش 25 هرتز قيد التشغيل — الهاتف ثابت، القديم يقفز!' : '25 Hz metal flicker running — Model A stays 100% steady!', 'terra');
+  flickerTimer = setInterval(() => {
+    tick++;
+    // Simulate rapid 25Hz noisy magnetic spikes swinging between amber & terra
+    const prevMetal = metalLevel;
+    metalLevel = (tick % 3 === 0) ? 1 : 2;
+    const wobble = Math.sin(tick * 2.1) * 14;
+    // Count how often old hysteresis-naive auto-switcher would have thrashed
+    const now = Date.now();
+    if (now - lastOldJumpAt >= 680) {
+      bumpOldCounter();
+      lastOldJumpAt = now;
+    }
+    if (prevMetal !== metalLevel) {
+      renderPhone(wobble);
+    } else {
+      updateConeVisuals(wobble);
+    }
+  }, 40); // 25 Hz!
+  syncEventButtonStates();
+  renderPhone();
+}
+
+function stopFlicker(clearMetal) {
+  if (flickerTimer) {
+    clearInterval(flickerTimer);
+    flickerTimer = null;
+  }
+  flickering = false;
+  if (clearMetal) {
+    metalLevel = 0;
+    suggestionDismissed = false;
+    setLog(lang === 'ar' ? 'ابتعدت عن المعدن — عاد المؤشر للأخضر في مكانه بهدوء.' : 'Stepped away from metal — recovered smoothly to green in place.', '');
+  }
+  syncEventButtonStates();
+  renderPhone();
+}
+
+function stepAwayFromMetal() {
+  stopFlicker(true);
+}
+
+function toggleWeakGps() {
+  weakGps = !weakGps;
+  setLog(
+    weakGps
+      ? (lang === 'ar' ? 'GPS ضعيف ±90م — شريط هادئ فقط بدون خطف الشاشة.' : 'Weak GPS (±90m) — steady chip only, zero screen jump.')
+      : (lang === 'ar' ? 'تمت استعادة دقة GPS.' : 'GPS accuracy restored.'),
+    weakGps ? 'warn' : ''
+  );
+  syncEventButtonStates();
+  renderPhone();
+}
+
+function setOfflineMode(next) {
+  offlineMode = next;
+  suggestionDismissed = false;
+  ['offOnline', 'offCached', 'offDay', 'offNight'].forEach(id => {
+    document.getElementById(id).setAttribute('aria-pressed', 'false');
+  });
+  const mapId = { online: 'offOnline', cached: 'offCached', 'uncached-day': 'offDay', 'uncached-night': 'offNight' }[next];
+  document.getElementById(mapId).setAttribute('aria-pressed', 'true');
+  if (next === 'cached') setLog(lang === 'ar' ? 'أوفلاين مع خريطة محفوظة — كل شيء يعمل بهدوء.' : 'Offline with cached map — keeps working cleanly.', '');
+  else if (next === 'uncached-day') setLog(lang === 'ar' ? 'أوفلاين نهاراً بدون خريطة — يقترح ظل الشمس.' : 'Offline uncached (day) — calmly suggests Sun Shadow.', 'warn');
+  else if (next === 'uncached-night') setLog(lang === 'ar' ? 'أوفلاين ليلاً بدون خريطة — يقترح البوصلة البسيطة.' : 'Offline uncached (night) — calmly suggests Simple Compass.', 'warn');
+  else setLog(lang === 'ar' ? 'عاد الاتصال بالإنترنت.' : 'Back online.', '');
+  renderPhone();
+}
+
+function toggleTilt() {
+  tilted = !tilted;
+  setLog(
+    tilted
+      ? (lang === 'ar' ? 'إمالة الهاتف > 55° — تلميح شفاف يختفي عند التسطيح.' : 'Phone tilted > 55° — calm flat-phone cue faded in.')
+      : (lang === 'ar' ? 'تم تسطيح الهاتف — اختفى التلميح بسلاسة.' : 'Phone leveled — cue faded cleanly away.'),
+    tilted ? 'warn' : ''
+  );
+  syncEventButtonStates();
+  renderPhone();
+}
+
+function toggleNoSensor() {
+  noSensor = !noSensor;
+  if (noSensor) {
+    stopFlicker(false);
+    metalLevel = 0;
+    suggestionDismissed = false;
+    // Permanent hardware absence: never show Auto-Rotate — start straight in Align with Map (or Sun Shadow if offline daytime)
+    mode = (offlineMode === 'uncached-day') ? 'shadow' : 'manual';
+    setLog(lang === 'ar' ? 'هاتف بلا مستشعر بوصلة (حالة دائمة) — يفتح مباشرةً على مطابقة الخريطة.' : 'Phone without compass sensor (permanent state) — opens straight into Align with Map.', 'terra');
+  } else {
+    setLog(lang === 'ar' ? 'تمت استعادة مستشعر البوصلة.' : 'Compass sensor restored.', '');
+  }
+  syncEventButtonStates();
+  renderPhone();
+}
+
+function resetEnv() {
+  stopFlicker(true);
+  weakGps = false;
+  offlineMode = 'online';
+  tilted = false;
+  noSensor = false;
+  mode = 'live';
+  headingDeg = 12;
+  oldJumps = 0;
+  suggestionDismissed = false;
+  document.getElementById('oldJumpsVal').textContent = '0';
+  setOfflineMode('online');
+  setLog(lang === 'ar' ? 'عاد كل شيء للحالة الهادئة.' : 'Calm & steady — try triggering an event below.', '');
+  syncEventButtonStates();
+  renderPhone();
+}
+
+function syncEventButtonStates() {
+  const t = I18N[lang];
+  const fl = document.getElementById('evFlicker');
+  fl.classList.toggle('on', flickering);
+  fl.classList.toggle('terra-on', flickering);
+  document.getElementById('evFlickerState').textContent = flickering ? t.on : t.off;
+
+  const cl = document.getElementById('evClearMetal');
+  cl.classList.toggle('on', !flickering && metalLevel === 0);
+  cl.classList.toggle('good-on', !flickering && metalLevel === 0);
+  document.getElementById('evClearState').textContent = (!flickering && metalLevel === 0) ? t.calm : '—';
+
+  const gp = document.getElementById('evGps');
+  gp.classList.toggle('on', weakGps);
+  document.getElementById('evGpsState').textContent = weakGps ? t.on : t.off;
+
+  const tl = document.getElementById('evTilt');
+  tl.classList.toggle('on', tilted);
+  document.getElementById('evTiltState').textContent = tilted ? t.on : t.off;
+
+  const ns = document.getElementById('evNoSensor');
+  ns.classList.toggle('on', noSensor);
+  ns.classList.toggle('terra-on', noSensor);
+  document.getElementById('evNoSensorState').textContent = noSensor ? t.on : t.off;
+}
+
+function getActiveSuggestion() {
+  const t = I18N[lang];
+  if (metalLevel > 0 && !noSensor && (mode === 'live' || mode === 'simple')) {
+    return { key: 'metal', target: 'manual', tone: metalLevel === 2 ? 'terra' : '', title: t.sug_metal_t, act: t.sug_metal_a };
+  }
+  if (offlineMode === 'uncached-day' && (mode === 'live' || mode === 'manual')) {
+    return { key: 'day', target: 'shadow', tone: 'info', title: t.sug_day_t, act: t.sug_day_a };
+  }
+  if (offlineMode === 'uncached-night' && !noSensor && (mode === 'live' || mode === 'manual')) {
+    return { key: 'night', target: 'simple', tone: 'info', title: t.sug_night_t, act: t.sug_night_a };
+  }
+  return null;
+}
+
+function dismissSuggestion() {
+  suggestionDismissed = true;
+  renderPhone();
+}
+
+function applySuggestion() {
+  const s = getActiveSuggestion();
+  if (!s) return;
+  selectMethod(s.target);
+}
+
+function selectMethod(nextMode) {
+  mode = nextMode;
+  suggestionDismissed = false;
+  closeOtherWays();
+  if (nextMode === 'live' && metalLevel > 0) {
+    setLog(lang === 'ar' ? 'فتحت البوصلة الحية رغم المعدن — يعرض مخروطاً صادقاً بلا رفض!' : 'Opened Live Compass near metal — honest cone shown, zero rejection!', 'warn');
+  } else {
+    setLog((lang === 'ar' ? 'تم التبديل بهدوء إلى: ' : 'Switched smoothly to: ') + I18N[lang].methods[nextMode].name, '');
+  }
+  renderPhone();
+}
+
+function openOtherWays() {
+  renderOtherWaysList();
+  document.getElementById('owBackdrop').classList.add('open');
+}
+
+function closeOtherWays() {
+  document.getElementById('owBackdrop').classList.remove('open');
+}
+
+function renderOtherWaysList() {
+  const t = I18N[lang];
+  const uncached = offlineMode === 'uncached-day' || offlineMode === 'uncached-night';
+  const isNight = offlineMode === 'uncached-night';
+  const items = [
+    {
+      id: 'live',
+      disabled: noSensor,
+      badge: noSensor ? { txt: t.badges.nosensor, cls: 'terra' } : (metalLevel > 0 ? { txt: t.badges.metal, cls: metalLevel === 2 ? 'terra' : 'warn' } : (uncached ? { txt: t.badges.needs_map, cls: 'muted' } : { txt: t.badges.ready, cls: 'good' })),
+      recommended: !noSensor && metalLevel === 0 && !uncached,
+      svg: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="9" fill="var(--map-land)" stroke="var(--app-primary)"/><polygon points="15.5,8.5 13.5,13.5 8.5,15.5 10.5,10.5" fill="var(--good)" stroke="none"/></svg>`
+    },
+    {
+      id: 'manual',
+      disabled: false,
+      badge: (metalLevel > 0 || noSensor) && !uncached ? { txt: t.badges.rec, cls: 'good' } : (uncached ? { txt: t.badges.needs_map, cls: 'muted' } : { txt: t.badges.near_metal, cls: 'info' }),
+      recommended: (metalLevel > 0 || noSensor) && !uncached,
+      svg: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="4" width="18" height="16" rx="4" fill="var(--map-land)" stroke="var(--app-primary)" stroke-width="1.6"/><path d="M3 12h18M12 4v16" stroke="#FDFCF9" stroke-width="2.2"/><circle cx="12" cy="12" r="2.6" fill="var(--good)"/></svg>`
+    },
+    {
+      id: 'shadow',
+      disabled: isNight,
+      badge: offlineMode === 'uncached-day' ? { txt: t.badges.rec, cls: 'good' } : (isNight ? { txt: t.badges.day_only, cls: 'muted' } : { txt: t.badges.sunny, cls: 'good' }),
+      recommended: offlineMode === 'uncached-day',
+      svg: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="9" cy="9" r="3.8" fill="#E4A938"/><line x1="12" y1="12" x2="19" y2="19" stroke="#5A5349" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="12" r="2.4" fill="#5A5349"/></svg>`
+    },
+    {
+      id: 'simple',
+      disabled: noSensor,
+      badge: noSensor ? { txt: t.badges.nosensor, cls: 'terra' } : (offlineMode === 'uncached-night' ? { txt: t.badges.rec, cls: 'good' } : (metalLevel > 0 ? { txt: t.badges.metal, cls: metalLevel === 2 ? 'terra' : 'warn' } : { txt: t.badges.offline, cls: 'info' })),
+      recommended: offlineMode === 'uncached-night' && !noSensor,
+      svg: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="8.5" fill="var(--app-surface-cont)" stroke="var(--app-on-surface-var)" stroke-width="1.6"/><path d="M12 6l2.4 6L12 18l-2.4-6L12 6z" fill="var(--terra)"/></svg>`
+    }
+  ];
+  document.getElementById('owList').innerHTML = items.map(it => {
+    const m = t.methods[it.id];
+    const cls = ['ow-card', mode === it.id ? 'active' : '', (it.recommended && mode !== it.id) ? 'recommended' : ''].filter(Boolean).join(' ');
+    return `<button class="${cls}" type="button" ${it.disabled ? 'disabled' : ''} onclick="selectMethod('${it.id}')">
+      <div class="ow-thumb">${it.svg}</div>
+      <div class="ow-info">
+        <div class="ow-row">
+          <span class="ow-name">${m.name}</span>
+          <span class="ow-badge ${it.badge.cls}">${it.badge.txt}</span>
+        </div>
+        <div class="ow-desc">${it.id === 'shadow' && isNight ? (lang === 'ar' ? 'يحتاج إلى ضوء الشمس نهاراً' : 'Needs daylight and sun') : m.desc}</div>
+      </div>
+    </button>`;
+  }).join('');
+}
+
+function updateConeVisuals(wobbleDeg) {
+  const coneLayer = document.getElementById('pConeLayer');
+  const showCone = metalLevel > 0 && (mode === 'live' || mode === 'simple');
+  coneLayer.classList.toggle('show', showCone);
+  if (!showCone) return;
+  const color = metalLevel === 2 ? '#A3574A' : '#A06424';
+  document.getElementById('coneStop0').setAttribute('stop-color', color);
+  document.getElementById('coneStop1').setAttribute('stop-color', color);
+  document.getElementById('coneStop2').setAttribute('stop-color', color);
+  document.getElementById('pConeRim').setAttribute('stroke', color);
+  const coneAngle = headingDeg + (wobbleDeg || 0) * 0.45;
+  document.getElementById('pConePivot').setAttribute('transform', `rotate(${coneAngle} 128 128)`);
+}
+
+function renderPhone(wobbleDeg) {
+  const t = I18N[lang];
+  const lens = document.getElementById('pLens');
+  const mapLayer = document.getElementById('pMapLayer');
+  const dialOverlay = document.getElementById('pDialOverlay');
+  const shadowLayer = document.getElementById('pShadowLayer');
+  const arrowLayer = document.getElementById('pArrowLayer');
+  const offlineNote = document.getElementById('pOfflineNote');
+  const pointer = document.getElementById('pTopPointer');
+  const uncached = offlineMode === 'uncached-day' || offlineMode === 'uncached-night';
+  const showMap = (mode === 'live' || mode === 'manual') && !uncached;
+  const isCompassMode = mode === 'live' || mode === 'simple';
+  const warnActive = metalLevel > 0 && isCompassMode;
+  const aligned = Math.abs(((headingDeg + 180) % 360) - 180) <= 6 && !warnActive && !noSensor;
+
+  lens.classList.toggle('aligned', aligned);
+  lens.classList.toggle('warn', warnActive && metalLevel === 1);
+  lens.classList.toggle('terra', warnActive && metalLevel === 2);
+  lens.classList.toggle('shadow-mode', mode === 'shadow');
+  lens.classList.toggle('compass-mode', mode === 'simple');
+  lens.classList.toggle('offline-blank', (mode === 'live' || mode === 'manual') && uncached);
+
+  mapLayer.style.opacity = showMap ? '1' : '0';
+  dialOverlay.classList.toggle('show', mode === 'simple' || ((mode === 'live' || mode === 'manual') && uncached));
+  shadowLayer.classList.toggle('show', mode === 'shadow');
+  arrowLayer.style.opacity = mode === 'shadow' ? '0.92' : '1';
+  offlineNote.classList.toggle('show', (mode === 'live' || mode === 'manual') && uncached);
+
+  // Rotate cardinals + map/arrow cleanly (physical bearings never flip in RTL!)
+  document.getElementById('pCardinals').style.transform = `rotate(${-headingDeg}deg)`;
+  mapLayer.style.transform = `rotate(${-headingDeg}deg)`;
+  document.getElementById('pArrowPivot').style.transform = `rotate(${headingDeg}deg)`;
+  if (mode === 'shadow') {
+    document.getElementById('pSunGlyph').setAttribute('transform', `translate(128,128) rotate(${-headingDeg * 0.5})`);
+    document.getElementById('pShadowGuide').setAttribute('transform', `rotate(${180 + headingDeg} 128 128)`);
+  }
+  updateConeVisuals(wobbleDeg || 0);
+
+  pointer.className = 'q-top-pointer' + (aligned ? ' aligned' : (warnActive ? (metalLevel === 2 ? ' terra' : ' warn') : ''));
+
+  // Status pill (physical directional arrow for Turn left / Turn right; no "slightly")
+  const pill = document.getElementById('pStatusPill');
+  const pTxt = document.getElementById('pStatusText');
+  const pLead = document.getElementById('pStatusLead');
+  const pTrail = document.getElementById('pStatusTrail');
+  const isRtl = lang === 'ar';
+  let pillCls = 'good';
+  pLead.className = 'pill-dot';
+  pLead.textContent = '';
+  pLead.style.display = 'inline-block';
+  pTrail.style.display = 'none';
+  pTrail.textContent = '';
+  if (noSensor && isCompassMode) { pillCls = 'terra'; pTxt.textContent = t.status_nosensor; }
+  else if (warnActive) { pillCls = metalLevel === 2 ? 'terra' : 'caution'; pTxt.textContent = t.status_metal; }
+  else if (mode === 'manual') { pillCls = 'info'; pTxt.textContent = t.status_manual; }
+  else if (mode === 'shadow') { pillCls = 'info'; pTxt.textContent = t.status_shadow; }
+  else if (aligned) { pillCls = 'good'; pTxt.textContent = t.status_aligned; }
+  else {
+    pillCls = 'info';
+    const norm = ((headingDeg % 360) + 360) % 360;
+    const turnRight = norm < 180;
+    pTxt.textContent = turnRight ? t.status_turn_right : t.status_turn_left;
+    // Place arrow on physical screen edge matching turn direction (even in Arabic RTL)
+    const putOnLeading = turnRight ? isRtl : !isRtl;
+    if (putOnLeading) {
+      pLead.className = '';
+      pLead.style.fontWeight = '700';
+      pLead.textContent = turnRight ? '→' : '←';
+    } else {
+      pLead.style.display = 'none';
+      pTrail.style.display = 'inline';
+      pTrail.textContent = turnRight ? '→' : '←';
+    }
+  }
+  pill.className = 'q-status-pill ' + pillCls;
+
+  // Steady info chip (GPS only — cached offline map works silently with no message)
+  const chip = document.getElementById('pInfoChip');
+  const chipTxt = document.getElementById('pInfoChipText');
+  if (weakGps) {
+    chip.className = 'q-info-chip show';
+    chipTxt.textContent = t.chip_gps;
+  } else {
+    chip.className = 'q-info-chip';
+  }
+
+  // Prompt text
+  const pt = document.getElementById('pPromptTitle');
+  if (mode === 'manual') pt.textContent = t.prompt_manual;
+  else if (mode === 'shadow') pt.textContent = t.prompt_shadow;
+  else if (mode === 'simple') pt.textContent = t.prompt_simple;
+  else pt.textContent = warnActive ? t.prompt_live_metal : t.prompt_live_ok;
+  document.getElementById('pPromptMeta').textContent = t.meta_cairo;
+
+  // Primary button label
+  document.getElementById('pBtnPriText').textContent = mode === 'manual' ? t.confirm_street : t.change_loc;
+
+  // Attribution
+  document.getElementById('pAttrib').textContent = showMap ? t.attrib_map : t.attrib_none;
+
+  // Tilt overlay
+  document.getElementById('pTiltOverlay').classList.toggle('show', tilted);
+
+  // Calm suggestion banner (never hijacks!)
+  const sug = getActiveSuggestion();
+  if (sug && sug.key !== lastSuggestionKey) {
+    suggestionDismissed = false;
+    lastSuggestionKey = sug.key;
+  }
+  if (!sug) lastSuggestionKey = '';
+  const sugBox = document.getElementById('pSuggest');
+  const dot = document.getElementById('pOtherDot');
+  if (sug && !suggestionDismissed) {
+    sugBox.className = 'q-suggest show' + (sug.tone ? ' ' + sug.tone : '');
+    document.getElementById('pSuggestTitle').textContent = sug.title;
+    document.getElementById('pSuggestAct').textContent = sug.act;
+  } else {
+    sugBox.className = 'q-suggest';
+  }
+  dot.classList.toggle('show', Boolean(sug));
+}
+
+function logInfoChip() {
+  setLog(lang === 'ar' ? 'فتح شاشة اختيار الموقع بهدوء بطلب من المستخدم.' : 'Opened Change Location calmly because the user tapped the chip.', '');
+}
+
+function onPrimaryPhoneAction() {
+  if (mode === 'manual') {
+    headingDeg = 0;
+    setLog(lang === 'ar' ? 'تمت محاذاة الشارع — واجه السهم الآن!' : 'Street aligned — now face the Kaaba arrow!', '');
+    renderPhone();
+  } else {
+    setLog(lang === 'ar' ? 'فتح منتقي الموقع (المستخدم طلب ذلك).' : 'Opened location picker (user-initiated).', '');
+  }
+}
+
+// Drag horizontally inside the circular lens to rotate heading interactively
+let dragging = false;
+let dragStartX = 0;
+let dragStartHeading = 0;
+const lensEl = document.getElementById('pLens');
+lensEl.addEventListener('pointerdown', e => {
+  dragging = true;
+  dragStartX = e.clientX;
+  dragStartHeading = headingDeg;
+  lensEl.setPointerCapture(e.pointerId);
+});
+lensEl.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  const dx = e.clientX - dragStartX;
+  headingDeg = Math.round(dragStartHeading + dx * 0.75);
+  renderPhone();
+});
+lensEl.addEventListener('pointerup', () => { dragging = false; });
+lensEl.addEventListener('pointercancel', () => { dragging = false; });
+
+// Model C interactive 3s countdown demo
+function startMiniCountdown() {
+  cancelMiniCountdown();
+  let remaining = 3000;
+  const txt = document.getElementById('mcText');
+  const bar = document.getElementById('mcBar');
+  miniTimer = setInterval(() => {
+    remaining -= 100;
+    if (remaining <= 0) {
+      cancelMiniCountdown();
+      txt.textContent = lang === 'ar' ? 'تم القفز للخريطة!' : 'Switched abruptly!';
+      bar.style.width = '0%';
+      return;
+    }
+    const sec = Math.ceil(remaining / 1000);
+    txt.textContent = lang === 'ar' ? `التبديل خلال ${sec}ث…` : `Switching in ${sec}s…`;
+    bar.style.width = Math.round((remaining / 3000) * 100) + '%';
+  }, 100);
+}
+
+function cancelMiniCountdown() {
+  if (miniTimer) {
+    clearInterval(miniTimer);
+    miniTimer = null;
+  }
+  document.getElementById('mcText').textContent = lang === 'ar' ? 'تم الإلغاء — بقيت هنا' : 'Cancelled — stayed';
+  document.getElementById('mcBar').style.width = '100%';
+}
+
+buildDialTicks();
+applyStaticTranslations();
+renderPhone();
+</script>
+</body>
+</html>

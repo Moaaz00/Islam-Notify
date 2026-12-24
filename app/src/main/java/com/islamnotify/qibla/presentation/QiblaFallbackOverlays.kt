@@ -1,6 +1,11 @@
 package com.islamnotify.qibla.presentation
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -346,19 +351,38 @@ fun HonestCompassDialContent(
     val isClean = hasSensor && uiState.magneticHealth == MagneticHealth.CLEAN
     val effectiveAligned = isClean && uiState.isAligned && !uiState.isTooTilted
 
-    val coneColor = when {
+    val targetConeColor = when {
         !hasSensor -> Color.Transparent
         uiState.magneticHealth == MagneticHealth.CLEAN -> palette.goodGlow
         uiState.magneticHealth == MagneticHealth.CAUTION -> palette.caution
         else -> palette.terra
     }
-    val arrowAccent = when {
-        !hasSensor -> null
+    val targetArrowAccent = when {
+        !hasSensor -> palette.good
         uiState.magneticHealth == MagneticHealth.CLEAN -> if (effectiveAligned) palette.goodGlow else palette.good
         uiState.magneticHealth == MagneticHealth.CAUTION -> palette.caution
         else -> palette.terra
     }
-    val coneHalfAngle = uiState.confidenceConeHalfAngleDeg
+    val coneColor by animateColorAsState(
+        targetValue = targetConeColor,
+        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+        label = "honestConeColor",
+    )
+    val arrowAccent by animateColorAsState(
+        targetValue = targetArrowAccent,
+        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+        label = "honestArrowColor",
+    )
+    val coneHalfAngle by animateFloatAsState(
+        targetValue = uiState.confidenceConeHalfAngleDeg,
+        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+        label = "honestConeHalfAngle",
+    )
+    val coneAlpha by animateFloatAsState(
+        targetValue = if (hasSensor && uiState.confidenceConeHalfAngleDeg > 0f) 1f else 0f,
+        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+        label = "honestConeAlpha",
+    )
     val arrowRotation = uiState.relativeArrowDeg
 
     Box(
@@ -405,36 +429,13 @@ fun HonestCompassDialContent(
             )
 
             // Translucent confidence fan/cone centered around the Qibla arrow
-            if (hasSensor && arrowRotation != null && coneHalfAngle > 0f) {
-                val coneRadius = radius * 0.86f
-                val topLeft = Offset(cx - coneRadius, cy - coneRadius)
-                val coneSize = Size(coneRadius * 2f, coneRadius * 2f)
-                val startAngle = arrowRotation.toFloat() - 90f - coneHalfAngle
-                val sweepAngle = coneHalfAngle * 2f
-
-                drawArc(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            coneColor.copy(alpha = if (isDark) 0.14f else 0.12f),
-                            coneColor.copy(alpha = if (isDark) 0.30f else 0.26f),
-                        ),
-                        center = Offset(cx, cy),
-                        radius = coneRadius,
-                    ),
-                    startAngle = startAngle,
-                    sweepAngle = sweepAngle,
-                    useCenter = true,
-                    topLeft = topLeft,
-                    size = coneSize,
-                )
-                drawArc(
-                    color = coneColor.copy(alpha = 0.52f),
-                    startAngle = startAngle,
-                    sweepAngle = sweepAngle,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = coneSize,
-                    style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round),
+            if (hasSensor && arrowRotation != null && coneHalfAngle > 0.5f && coneAlpha > 0.01f) {
+                drawConfidenceCone(
+                    arrowRotationDeg = arrowRotation.toFloat(),
+                    coneHalfAngleDeg = coneHalfAngle,
+                    coneColor = coneColor,
+                    isDark = isDark,
+                    alphaMultiplier = coneAlpha,
                 )
             }
         }
@@ -469,6 +470,82 @@ fun HonestCompassDialContent(
                 )
             }
             UserCenterDot(isAligned = effectiveAligned)
+        }
+    }
+}
+
+/**
+ * Draws a translucent confidence fan/cone centered around [arrowRotationDeg] inside a circular
+ * lens or dial. Shared between [QiblaMode.HONEST_COMPASS] and interfered [QiblaMode.AUTO_ROTATE_MAP].
+ */
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawConfidenceCone(
+    arrowRotationDeg: Float,
+    coneHalfAngleDeg: Float,
+    coneColor: Color,
+    isDark: Boolean,
+    fillAlphaCenter: Float = if (isDark) 0.14f else 0.12f,
+    fillAlphaEdge: Float = if (isDark) 0.30f else 0.26f,
+    strokeAlpha: Float = 0.52f,
+    alphaMultiplier: Float = 1f,
+) {
+    val clampedAlpha = alphaMultiplier.coerceIn(0f, 1f)
+    if (clampedAlpha <= 0.01f) return
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    val radius = size.minDimension / 2f
+    val coneRadius = radius * 0.86f
+    val topLeft = Offset(cx - coneRadius, cy - coneRadius)
+    val coneSize = Size(coneRadius * 2f, coneRadius * 2f)
+    val startAngle = arrowRotationDeg - 90f - coneHalfAngleDeg
+    val sweepAngle = coneHalfAngleDeg * 2f
+
+    drawArc(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                coneColor.copy(alpha = fillAlphaCenter * clampedAlpha),
+                coneColor.copy(alpha = fillAlphaEdge * clampedAlpha),
+            ),
+            center = Offset(cx, cy),
+            radius = coneRadius,
+        ),
+        startAngle = startAngle,
+        sweepAngle = sweepAngle,
+        useCenter = true,
+        topLeft = topLeft,
+        size = coneSize,
+    )
+    drawArc(
+        color = coneColor.copy(alpha = strokeAlpha * clampedAlpha),
+        startAngle = startAngle,
+        sweepAngle = sweepAngle,
+        useCenter = false,
+        topLeft = topLeft,
+        size = coneSize,
+        style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round),
+    )
+}
+
+@Composable
+internal fun LiveConfidenceConeOverlay(
+    arrowRotationDeg: Float,
+    coneHalfAngleDeg: Float,
+    coneColor: Color,
+    alphaMultiplier: Float = 1f,
+    modifier: Modifier = Modifier,
+) {
+    val isDark = MaterialTheme.colorScheme.isDark
+    Canvas(modifier = modifier.fillMaxSize()) {
+        if (coneHalfAngleDeg > 0.5f && alphaMultiplier > 0.01f) {
+            drawConfidenceCone(
+                arrowRotationDeg = arrowRotationDeg,
+                coneHalfAngleDeg = coneHalfAngleDeg,
+                coneColor = coneColor,
+                isDark = isDark,
+                fillAlphaCenter = if (isDark) 0.18f else 0.16f,
+                fillAlphaEdge = if (isDark) 0.36f else 0.32f,
+                strokeAlpha = 0.65f,
+                alphaMultiplier = alphaMultiplier,
+            )
         }
     }
 }
