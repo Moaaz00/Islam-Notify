@@ -235,11 +235,17 @@ class QiblaRealWorldSimulationTest {
                     "Bedroom must never panic to JAMMED (sample $i)",
                     sim.vm.uiState.value.magneticHealth != MagneticHealth.JAMMED,
                 )
-                assertNull(sim.vm.uiState.value.suggestion)
+                val expectedSuggestion = if (sim.vm.uiState.value.magneticHealth == MagneticHealth.CAUTION) {
+                    QiblaSuggestion.SWITCH_TO_MANUAL_MAP
+                } else {
+                    null
+                }
+                assertEquals(expectedSuggestion, sim.vm.uiState.value.suggestion)
             }
 
             val state = sim.vm.uiState.value
             assertEquals(MagneticHealth.CAUTION, state.magneticHealth)
+            assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, state.suggestion)
             assertTrue(state.showLiveConfidenceCone)
             assertFalse(state.isAligned)
             assertEquals(39.1, state.debugTelemetry.measuredMicroTesla!!, 0.5)
@@ -410,7 +416,7 @@ class QiblaRealWorldSimulationTest {
                 sim.rawEvaluatorTransitions.size <= 1,
             )
             assertEquals(MagneticHealth.CAUTION, sim.vm.uiState.value.magneticHealth)
-            assertNull(sim.vm.uiState.value.suggestion)
+            assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, sim.vm.uiState.value.suggestion)
         } finally {
             sim.cleanup()
         }
@@ -486,7 +492,7 @@ class QiblaRealWorldSimulationTest {
                 sim.stepRaw(noisySample(39.0, -1.2, axisNoiseUt = 1.6))
             }
             assertEquals(MagneticHealth.CAUTION, sim.vm.uiState.value.magneticHealth)
-            assertNull(sim.vm.uiState.value.suggestion)
+            assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, sim.vm.uiState.value.suggestion)
             sim.clearTransitionHistory()
 
             // 2. Sudden metal doorframe spike: 78 µT for 0.4s (10 samples) + return to bedroom for 2s (50 samples).
@@ -519,7 +525,7 @@ class QiblaRealWorldSimulationTest {
                 sim.stepRaw(noisySample(38.0, 5.0, axisNoiseUt = 1.5))
             }
             assertEquals(MagneticHealth.CAUTION, sim.vm.uiState.value.magneticHealth)
-            assertNull(sim.vm.uiState.value.suggestion)
+            assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, sim.vm.uiState.value.suggestion)
             assertTrue(sim.vm.uiState.value.showLiveConfidenceCone)
 
             // 5. Balcony: ~44.3 µT, clean dip 45.4°, light outdoor jitter ±0.5 µT/axis for 5s (125 samples) -> CLEAN GREEN!

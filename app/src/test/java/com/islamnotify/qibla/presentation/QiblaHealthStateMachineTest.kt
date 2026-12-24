@@ -73,7 +73,7 @@ class QiblaHealthStateMachineTest {
             vm.setLocation(CAIRO, "Cairo")
         }
 
-        fun emit(health: MagneticHealth, stepMs: Long = 0L) {
+        fun emit(health: MagneticHealth, stepMs: Long = 0L, checkSuggestionSync: Boolean = true) {
             nowMillis += stepMs
             vm.onMagneticHealthReport(
                 MagneticHealthReport(
@@ -91,16 +91,23 @@ class QiblaHealthStateMachineTest {
                     reasons = if (health == MagneticHealth.UNAVAILABLE) listOf("NaN frame") else emptyList(),
                 ),
             )
-            assertConeSuggestionInSync()
+            if (checkSuggestionSync) {
+                assertConeSuggestionInSync()
+            }
         }
 
-        fun emitSteady(health: MagneticHealth, durationMs: Long, stepMs: Long = 50L) {
+        fun emitSteady(
+            health: MagneticHealth,
+            durationMs: Long,
+            stepMs: Long = 50L,
+            checkSuggestionSync: Boolean = true,
+        ) {
             var elapsed = 0L
-            emit(health, stepMs = 0L)
+            emit(health, stepMs = 0L, checkSuggestionSync = checkSuggestionSync)
             while (elapsed < durationMs) {
                 val delta = minOf(stepMs, durationMs - elapsed)
                 elapsed += delta
-                emit(health, stepMs = delta)
+                emit(health, stepMs = delta, checkSuggestionSync = checkSuggestionSync)
             }
         }
 
@@ -119,12 +126,13 @@ class QiblaHealthStateMachineTest {
         fun assertConeSuggestionInSync() {
             val state = vm.uiState.value
             if (state.mode == QiblaMode.AUTO_ROTATE_MAP && !state.debugBypassCone) {
-                val isJammed = state.magneticHealth == MagneticHealth.JAMMED
-                if (isJammed) {
-                    assertTrue("Red cone must show when JAMMED", state.showLiveConfidenceCone)
+                val showSuggestion = state.magneticHealth == MagneticHealth.CAUTION ||
+                    state.magneticHealth == MagneticHealth.JAMMED
+                if (showSuggestion) {
+                    assertTrue("Confidence cone must show when ${state.magneticHealth}", state.showLiveConfidenceCone)
                     assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, state.suggestion)
                 } else {
-                    assertNull("Suggestion must clear when not JAMMED (${state.magneticHealth})", state.suggestion)
+                    assertNull("Suggestion must clear when ${state.magneticHealth}", state.suggestion)
                     assertEquals(state.magneticHealth != MagneticHealth.CLEAN, state.showLiveConfidenceCone)
                 }
             }
@@ -313,7 +321,7 @@ class QiblaHealthStateMachineTest {
     }
 
     @Test
-    fun `13 red cone and SWITCH_TO_MANUAL_MAP suggestion stay 100 percent synchronized`() {
+    fun `13 confidence cone and SWITCH_TO_MANUAL_MAP suggestion stay 100 percent synchronized`() {
         val h = TestHarness()
         h.seedCleanBaseline()
         assertFalse(h.vm.uiState.value.showLiveConfidenceCone)
@@ -325,17 +333,62 @@ class QiblaHealthStateMachineTest {
         assertTrue(h.vm.uiState.value.showLiveConfidenceCone)
         assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, h.vm.uiState.value.suggestion)
 
-        // Step down to CAUTION -> amber cone stays, SWITCH_TO_MANUAL_MAP clears immediately
+        // Step down to CAUTION -> amber cone and SWITCH_TO_MANUAL_MAP suggestion both remain
         h.emitSteady(MagneticHealth.CAUTION, durationMs = QiblaViewModel.HEALTH_RECOVERY_HOLD_MS)
         assertEquals(MagneticHealth.CAUTION, h.vm.uiState.value.magneticHealth)
         assertTrue(h.vm.uiState.value.showLiveConfidenceCone)
-        assertNull(h.vm.uiState.value.suggestion)
+        assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, h.vm.uiState.value.suggestion)
 
         // Recover to CLEAN -> cone and suggestion both off
         h.emitSteady(MagneticHealth.CLEAN, durationMs = QiblaViewModel.HEALTH_RECOVERY_HOLD_MS)
         assertEquals(MagneticHealth.CLEAN, h.vm.uiState.value.magneticHealth)
         assertFalse(h.vm.uiState.value.showLiveConfidenceCone)
         assertNull(h.vm.uiState.value.suggestion)
+    }
+
+    @Test
+    fun `14 dismissed suggestion in CAUTION re-arms on escalation to JAMMED and on recovery to CLEAN`() {
+        val h = TestHarness()
+        h.seedHealth(MagneticHealth.CAUTION)
+        assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, h.vm.uiState.value.suggestion)
+
+        h.vm.dismissSuggestion()
+        assertNull(h.vm.uiState.value.suggestion)
+        h.emit(MagneticHealth.CAUTION, stepMs = 200L, checkSuggestionSync = false)
+        assertNull(h.vm.uiState.value.suggestion)
+
+        // Escalation CAUTION -> JAMMED re-arms the stronger red warning
+        h.emitSteady(
+            MagneticHealth.JAMMED,
+            durationMs = QiblaViewModel.HEALTH_MIN_DWELL_COOLDOWN_MS + QiblaViewModel.HEALTH_ESCALATION_HOLD_MS,
+            checkSuggestionSync = false,
+        )
+        assertEquals(MagneticHealth.JAMMED, h.vm.uiState.value.magneticHealth)
+        assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, h.vm.uiState.value.suggestion)
+
+        // Dismiss in JAMMED, step down to CAUTION -> stays dismissed
+        h.vm.dismissSuggestion()
+        assertNull(h.vm.uiState.value.suggestion)
+        h.emitSteady(
+            MagneticHealth.CAUTION,
+            durationMs = QiblaViewModel.HEALTH_MIN_DWELL_COOLDOWN_MS + QiblaViewModel.HEALTH_RECOVERY_HOLD_MS,
+            checkSuggestionSync = false,
+        )
+        assertEquals(MagneticHealth.CAUTION, h.vm.uiState.value.magneticHealth)
+        assertNull(h.vm.uiState.value.suggestion)
+
+        // Recover to CLEAN -> re-arms for a future CAUTION
+        h.emitSteady(
+            MagneticHealth.CLEAN,
+            durationMs = QiblaViewModel.HEALTH_MIN_DWELL_COOLDOWN_MS + QiblaViewModel.HEALTH_RECOVERY_HOLD_MS,
+            checkSuggestionSync = false,
+        )
+        assertEquals(MagneticHealth.CLEAN, h.vm.uiState.value.magneticHealth)
+        assertNull(h.vm.uiState.value.suggestion)
+
+        h.emitSteady(MagneticHealth.CAUTION, durationMs = QiblaViewModel.HEALTH_MIN_DWELL_COOLDOWN_MS + QiblaViewModel.HEALTH_ESCALATION_HOLD_MS)
+        assertEquals(MagneticHealth.CAUTION, h.vm.uiState.value.magneticHealth)
+        assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, h.vm.uiState.value.suggestion)
     }
 
     private companion object {

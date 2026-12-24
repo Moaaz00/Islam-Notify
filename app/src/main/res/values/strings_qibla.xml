@@ -138,6 +138,7 @@
     <string name="qibla_badge_no_sensor">No compass sensor</string>
     <string name="qibla_badge_sun_too_high">Sun too high</string>
     <string name="qibla_badge_daytime_only">Daytime only</string>
+    <string name="qibla_suggest_caution_title">Possible interference nearby — try map alignment</string>
     <string name="qibla_suggest_metal_title">Metal nearby — compass may be inaccurate</string>
     <string name="qibla_suggest_align_map_cta">Align with Map</string>
     <string name="qibla_suggest_offline_title">Offline — map details may be limited</string>

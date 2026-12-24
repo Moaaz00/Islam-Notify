@@ -75,10 +75,10 @@ internal fun rememberQiblaPalette(): QiblaPalette {
                 good = Color(0xFF94CB97),
                 goodGlow = Color(0xFF7FBE82),
                 goodSoft = Color(0xFF1E3121),
-                terra = Color(0xFFDE9B8F),
-                terraSoft = Color(0xFF362421),
-                caution = Color(0xFFE3B178),
-                cautionSoft = Color(0xFF33271A),
+                terra = Color(0xFFE68F85),
+                terraSoft = Color(0xFF3B2220),
+                caution = Color(0xFFEBC074),
+                cautionSoft = Color(0xFF352A18),
                 gold = Color(0xFFDFBE6A),
             )
         } else {
@@ -86,10 +86,10 @@ internal fun rememberQiblaPalette(): QiblaPalette {
                 good = Color(0xFF3E7347),
                 goodGlow = Color(0xFF5C9A63),
                 goodSoft = Color(0xFFE3F0E3),
-                terra = Color(0xFFA3574A),
-                terraSoft = Color(0xFFF6E7E4),
-                caution = Color(0xFFA06424),
-                cautionSoft = Color(0xFFF7ECDF),
+                terra = Color(0xFFB24338),
+                terraSoft = Color(0xFFF8E5E3),
+                caution = Color(0xFFB57414),
+                cautionSoft = Color(0xFFFAF0DC),
                 gold = Color(0xFFC8A24A),
             )
         }

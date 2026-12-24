@@ -1019,7 +1019,8 @@ class QiblaViewModel internal constructor(
      *   - Minimum dwell cooldown ([HEALTH_MIN_DWELL_COOLDOWN_MS]) blocks ping-ponging without
      *     resetting ongoing pending hold timers.
      * - [QiblaSuggestion.SWITCH_TO_MANUAL_MAP] derives directly from displayed
-     *   `magneticHealth == JAMMED`, keeping the red cone and suggestion card 100% synchronized.
+     *   `magneticHealth == CAUTION || magneticHealth == JAMMED`, keeping the amber/red cone and
+     *   suggestion card 100% synchronized.
      */
     internal fun onMagneticHealthReport(report: MagneticHealthReport) {
         val now = clockMillis()
@@ -1045,8 +1046,12 @@ class QiblaViewModel internal constructor(
                 nowMillis = now,
             )
 
-            if (displayedHealth != MagneticHealth.JAMMED &&
-                dismissedSuggestion == QiblaSuggestion.SWITCH_TO_MANUAL_MAP
+            if (dismissedSuggestion == QiblaSuggestion.SWITCH_TO_MANUAL_MAP &&
+                (
+                    displayedHealth == MagneticHealth.CLEAN ||
+                        displayedHealth == MagneticHealth.UNAVAILABLE ||
+                        (current.magneticHealth == MagneticHealth.CAUTION && displayedHealth == MagneticHealth.JAMMED)
+                    )
             ) {
                 dismissedSuggestion = null
             }
@@ -1207,7 +1212,7 @@ class QiblaViewModel internal constructor(
     private fun computeRawSuggestion(state: QiblaUiState): QiblaSuggestion? {
         if (state.isPanPinOpen || !state.hasSelectedLocation) return null
         if (state.mode == QiblaMode.AUTO_ROTATE_MAP &&
-            state.magneticHealth == MagneticHealth.JAMMED &&
+            (state.magneticHealth == MagneticHealth.CAUTION || state.magneticHealth == MagneticHealth.JAMMED) &&
             !state.debugBypassCone
         ) {
             return QiblaSuggestion.SWITCH_TO_MANUAL_MAP

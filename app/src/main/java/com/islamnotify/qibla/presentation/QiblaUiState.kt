@@ -246,7 +246,9 @@ data class QiblaUiState(
             },
             isCurrent = mode == QiblaMode.AUTO_ROTATE_MAP,
         )
-        val recommendManual = !hasMagnetometer || magneticHealth == MagneticHealth.JAMMED
+        val recommendManual = !hasMagnetometer ||
+            magneticHealth == MagneticHealth.CAUTION ||
+            magneticHealth == MagneticHealth.JAMMED
         val manualMapOption = QiblaMethodOptionState(
             mode = QiblaMode.MANUAL_MAP,
             enabled = true,

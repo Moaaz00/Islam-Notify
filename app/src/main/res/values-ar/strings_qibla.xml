@@ -138,6 +138,7 @@
     <string name="qibla_badge_no_sensor">لا يوجد مستشعر بوصلة</string>
     <string name="qibla_badge_sun_too_high">الشمس مرتفعة جداً</string>
     <string name="qibla_badge_daytime_only">نهاراً فقط</string>
+    <string name="qibla_suggest_caution_title">احتمال تشويش قريب — جرّب مطابقة الخريطة</string>
     <string name="qibla_suggest_metal_title">معدن قريب — قد تخطئ البوصلة</string>
     <string name="qibla_suggest_align_map_cta">مطابقة الخريطة</string>
     <string name="qibla_suggest_offline_title">بدون إنترنت — قد تقل تفاصيل الخريطة</string>

@@ -620,8 +620,9 @@ class QiblaViewModelTest {
     }
 
     @Test
-    fun `caution health stays in auto rotate with honest amber cone and no green glow`() {
-        val vm = createVm(FakeSensorSource())
+    fun `caution health stays in auto rotate with amber cone, suggests manual map, and re-arms cleanly`() {
+        var now = 10_000L
+        val vm = createVm(clockMillis = { now })
         vm.setLocation(cairo, "Cairo")
         val qibla = vm.uiState.value.qiblaBearingDeg!!
         driveHeadingUntilSettled(vm, qibla)
@@ -636,13 +637,52 @@ class QiblaViewModelTest {
             gyroMagMismatchDeg = null,
             reasons = listOf("Field deviation"),
         )
-        repeat(30) { vm.onMagneticHealthReport(caution) }
+        repeat(30) {
+            now += 100L
+            vm.onMagneticHealthReport(caution)
+        }
         assertEquals(QiblaMode.AUTO_ROTATE_MAP, vm.uiState.value.mode)
         assertEquals(MagneticHealth.CAUTION, vm.uiState.value.magneticHealth)
         assertTrue(vm.uiState.value.showLiveConfidenceCone)
         assertFalse(vm.uiState.value.isAligned)
         assertEquals(TurnCueKind.COMPASS_CAUTION, resolveTurnCue(vm.uiState.value))
+        assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, vm.uiState.value.suggestion)
+
+        val cautionOptions = vm.uiState.value.methodOptions().associateBy { it.mode }
+        assertEquals(QiblaMethodBadge.RECOMMENDED_NOW, cautionOptions.getValue(QiblaMode.MANUAL_MAP).badge)
+        assertTrue(cautionOptions.getValue(QiblaMode.MANUAL_MAP).isHighlighted)
+
+        // Dismissing in CAUTION stays dismissed while remaining in CAUTION
+        vm.dismissSuggestion()
         assertNull(vm.uiState.value.suggestion)
+        now += 1_000L
+        vm.onMagneticHealthReport(caution)
+        assertNull(vm.uiState.value.suggestion)
+
+        // Escalating CAUTION -> JAMMED re-arms the stronger red suggestion
+        now += QiblaViewModel.HEALTH_MIN_DWELL_COOLDOWN_MS
+        vm.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
+        now += QiblaViewModel.HEALTH_ESCALATION_HOLD_MS
+        vm.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
+        assertEquals(MagneticHealth.JAMMED, vm.uiState.value.magneticHealth)
+        assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, vm.uiState.value.suggestion)
+
+        // Dismissing and stepping away to CLEAN clears dismissed state so future CAUTION re-surfaces
+        vm.dismissSuggestion()
+        assertNull(vm.uiState.value.suggestion)
+        now += QiblaViewModel.HEALTH_MIN_DWELL_COOLDOWN_MS
+        vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+        now += QiblaViewModel.HEALTH_RECOVERY_HOLD_MS
+        vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+        assertEquals(MagneticHealth.CLEAN, vm.uiState.value.magneticHealth)
+        assertNull(vm.uiState.value.suggestion)
+
+        now += QiblaViewModel.HEALTH_MIN_DWELL_COOLDOWN_MS
+        vm.onMagneticHealthReport(caution)
+        now += QiblaViewModel.HEALTH_ESCALATION_HOLD_MS
+        vm.onMagneticHealthReport(caution)
+        assertEquals(MagneticHealth.CAUTION, vm.uiState.value.magneticHealth)
+        assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, vm.uiState.value.suggestion)
     }
 
     @Test

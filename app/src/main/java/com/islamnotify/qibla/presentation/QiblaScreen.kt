@@ -500,6 +500,7 @@ fun QiblaScreen(
                                                         Spacer(Modifier.height(10.dp))
                                                         QiblaSuggestionCard(
                                                             suggestion = activeSuggestion,
+                                                            magneticHealth = uiState.magneticHealth,
                                                             onSelectMethod = onSelectMethod,
                                                             onDismiss = onDismissSuggestion,
                                                         )
@@ -1406,16 +1407,24 @@ private fun QuietGpsChip(
 @Composable
 private fun QiblaSuggestionCard(
     suggestion: QiblaSuggestion,
+    magneticHealth: MagneticHealth,
     onSelectMethod: (QiblaMode) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val palette = rememberQiblaPalette()
-    val isMetal = suggestion == QiblaSuggestion.SWITCH_TO_MANUAL_MAP
-    val bgColor = if (isMetal) palette.terraSoft else palette.cautionSoft
-    val accentColor = if (isMetal) palette.terra else palette.caution
+    val isJammed = suggestion == QiblaSuggestion.SWITCH_TO_MANUAL_MAP &&
+        magneticHealth == MagneticHealth.JAMMED
+    val isCautionMetal = suggestion == QiblaSuggestion.SWITCH_TO_MANUAL_MAP &&
+        magneticHealth == MagneticHealth.CAUTION
+    val bgColor = if (isJammed) palette.terraSoft else palette.cautionSoft
+    val accentColor = if (isJammed) palette.terra else palette.caution
 
     val messageRes = when (suggestion) {
-        QiblaSuggestion.SWITCH_TO_MANUAL_MAP -> R.string.qibla_suggest_metal_title
+        QiblaSuggestion.SWITCH_TO_MANUAL_MAP -> if (isCautionMetal) {
+            R.string.qibla_suggest_caution_title
+        } else {
+            R.string.qibla_suggest_metal_title
+        }
         QiblaSuggestion.OFFLINE_USE_SHADOW,
         QiblaSuggestion.OFFLINE_USE_COMPASS,
         QiblaSuggestion.OFFLINE_LIMITED_MAP,
