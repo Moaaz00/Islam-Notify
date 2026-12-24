@@ -139,17 +139,6 @@ data class QiblaUiState(
     val hasCompassLocation: Boolean
         get() = !isCompassLocationRefreshing && hasSelectedLocation && compassReferenceLocation != null
 
-    val isCompassPinTooFar: Boolean
-        get() {
-            if (!locationState.isLocationManuallyPinned) return false
-            val fix = locationState.gpsFix ?: return false
-            val pin = locationState.selectedLocation ?: return false
-            val accuracyMeters = fix.accuracyMeters?.takeIf { it.isFinite() && it >= 0f } ?: 0f
-            val bearing = bearingResult as? QiblaBearingResult.Bearing
-            val toleranceKm = maxOf(if (bearing?.isNearKaaba == true) 0.05 else 25.0, accuracyMeters / 1000.0)
-            return AngleMath.haversineDistanceKm(fix.point, pin) > toleranceKm
-        }
-
     private val hasCurrentCompassField: Boolean
         get() = compassReferenceLocation != null && compassFieldLocation == compassReferenceLocation
 
@@ -174,9 +163,10 @@ data class QiblaUiState(
 
     val basicCompassHealth: MagneticHealth
         get() = when {
-            !hasMagnetometer || !hasCompassLocation || isCompassPinTooFar || !hasCurrentCompassField ||
+            !hasMagnetometer || !hasCompassLocation || !hasCurrentCompassField ||
                 compassFieldHealth == MagneticHealth.UNAVAILABLE -> MagneticHealth.UNAVAILABLE
-            magneticHealth == MagneticHealth.JAMMED -> MagneticHealth.JAMMED
+            magneticHealth == MagneticHealth.JAMMED || compassFieldHealth == MagneticHealth.JAMMED ->
+                MagneticHealth.JAMMED
             !hasCurrentCompassHeading -> MagneticHealth.UNAVAILABLE
             compassHeadingHealth == MagneticHealth.JAMMED -> MagneticHealth.JAMMED
             magneticHealth == MagneticHealth.CAUTION || compassFieldHealth != MagneticHealth.CLEAN ||
@@ -186,9 +176,9 @@ data class QiblaUiState(
         }
 
     val canShowBasicCompassDirection: Boolean
-        get() = (basicCompassHealth == MagneticHealth.CLEAN || basicCompassHealth == MagneticHealth.CAUTION) &&
-            compassFieldHealth != MagneticHealth.JAMMED && !isTooTilted &&
-            compassLocationErrorDeg < 45.0
+        get() = hasMagnetometer && hasCompassLocation && hasCurrentCompassHeading &&
+            hasCurrentCompassField && compassFieldHealth != MagneticHealth.UNAVAILABLE &&
+            !isTooTilted && compassLocationErrorDeg < 45.0
 
     /** Whether a magnetic compass can confirm alignment. */
     val isLiveHeadingTrustworthy: Boolean

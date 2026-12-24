@@ -133,12 +133,12 @@
     <string name="qibla_badge_recommended">موصى به الآن</string>
     <string name="qibla_badge_works_near_metal">يعمل قرب المعادن</string>
     <string name="qibla_badge_works_offline">يعمل بدون إنترنت</string>
-    <string name="qibla_badge_metal_nearby">ثقة منخفضة</string>
+    <string name="qibla_badge_metal_nearby">معدن قريب</string>
     <string name="qibla_badge_no_sensor">لا يوجد مستشعر بوصلة</string>
     <string name="qibla_badge_sun_too_high">الشمس مرتفعة جداً</string>
     <string name="qibla_badge_daytime_only">نهاراً فقط</string>
-    <string name="qibla_suggest_caution_title">قراءة البوصلة غير مؤكدة. جرّب مطابقة الخريطة.</string>
-    <string name="qibla_suggest_metal_title">قراءة البوصلة غير موثوقة. جرّب مطابقة الخريطة.</string>
+    <string name="qibla_suggest_caution_title">احتمال تشويش قريب — جرّب مطابقة الخريطة</string>
+    <string name="qibla_suggest_metal_title">معدن قريب — قد تخطئ البوصلة</string>
     <string name="qibla_suggest_align_map_cta">مطابقة الخريطة</string>
     <string name="qibla_suggest_offline_title">بدون إنترنت — قد تقل تفاصيل الخريطة</string>
     <string name="qibla_suggest_use_shadow_cta">استخدم ظل الشمس</string>
@@ -148,11 +148,16 @@
     <!-- Stage 6: Honest Compass (Offline Night / Uncached Backup) -->
     <string name="qibla_compass_offline_cd">بوصلة القبلة مع نطاق الثقة</string>
     <string name="qibla_compass_caution_pill">ثقة منخفضة</string>
-    <string name="qibla_compass_jammed_pill">قراءة البوصلة غير موثوقة</string>
+    <string name="qibla_compass_jammed_pill">تشويش قريب من معادن</string>
     <string name="qibla_compass_unavailable_pill">لا يوجد مستشعر بوصلة</string>
-    <string name="qibla_compass_interference_guidance">أبقِ الهاتف أفقياً وانزع الملحقات المغناطيسية وابتعد عن المعادن.</string>
+    <string name="qibla_compass_interference_guidance">انزع الغطاء المغناطيسي أو ابتعد خطوتين عن الجدران والمعادن</string>
     <string name="qibla_compass_unavailable_notice">هذا الهاتف لا يحتوي على مستشعر بوصلة — استخدم ضبط الخريطة أو ضوء الشمس.</string>
-    <string name="qibla_compass_jammed_meta">استخدم مطابقة الخريطة أو ظل الشمس لتحديد الاتجاه.</string>
+    <string name="qibla_compass_clean_meta">النطاق الأخضر الضيّق يعني قراءة مستقرة</string>
+    <string name="qibla_compass_clean_meta_city">%1$s · %2$d° من الشمال الحقيقي · قراءة مستقرة</string>
+    <string name="qibla_compass_caution_meta">النطاق البرتقالي العريض يعني قراءة غير مؤكدة</string>
+    <string name="qibla_compass_caution_meta_city">%1$s · %2$d° من الشمال الحقيقي · قراءة غير مؤكدة</string>
+    <string name="qibla_compass_jammed_meta">نطاق عريض جداً — تجنّب الاعتماد عليه الآن</string>
+    <string name="qibla_compass_jammed_meta_city">%1$s · %2$d° من الشمال الحقيقي · قراءة مشوّشة</string>
 
     <!-- Stage 6: Fallback Tutorials -->
     <string name="qibla_tut_shadow_title">مطابقة الظل</string>
@@ -167,13 +172,12 @@
     <string name="qibla_tut_compass_s1_title">انزع الأغطية المغناطيسية</string>
     <string name="qibla_tut_compass_s1_body">الأغطية والحلقات المغناطيسية تنحرف بقراءة البوصلة.</string>
     <string name="qibla_tut_compass_s2_title">ابتعد عن المعادن</string>
-    <string name="qibla_tut_compass_s2_body">ابتعد عن السماعات والأثاث المعدني والجدران المسلحة، وأبقِ الهاتف أفقياً.</string>
-    <string name="qibla_tut_compass_s3_title">تحقّق من حالة البوصلة</string>
-    <string name="qibla_tut_compass_s3_body">يشير اللون البرتقالي إلى اتجاه تقريبي. إذا ظهر اللون الأحمر، استخدم مطابقة الخريطة أو ظل الشمس.</string>
+    <string name="qibla_tut_compass_s2_body">تحرّك خطوتين بعيداً عن الحواسيب والسماعات والجدران المسلحة.</string>
+    <string name="qibla_tut_compass_s3_title">اعتمد على النطاق الأخضر الضيّق</string>
+    <string name="qibla_tut_compass_s3_body">اتبع السهم بثقة فقط عندما يكون النطاق ضيّقاً وأخضر اللون.</string>
     <string name="qibla_compass_waiting">جارٍ التحقق من البوصلة</string>
     <string name="qibla_compass_location_needed">يلزم تحديد موقعك الحالي</string>
     <string name="qibla_compass_location_guidance">اختر موقعك الحالي أو أكّده لاستخدام البوصلة.</string>
     <string name="qibla_compass_checking_guidance">أبقِ الهاتف أفقياً أثناء التحقق من القراءة. إذا بقيت البوصلة غير متاحة، جرّب مطابقة الخريطة أو ظل الشمس.</string>
     <string name="qibla_compass_location_accuracy">دقة الموقع غير كافية هنا. حدّد موقعك على الخريطة.</string>
-    <string name="qibla_compass_estimated_alignment">أنت على اتجاه القبلة بحسب تقدير البوصلة</string>
 </resources>

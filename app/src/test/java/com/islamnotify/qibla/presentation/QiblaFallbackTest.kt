@@ -32,6 +32,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -266,7 +268,7 @@ class QiblaFallbackTest {
         assertEquals(0, haptics.size)
         assertEquals(QiblaFallbackMath.CAUTION_CONE_HALF_ANGLE_DEG, vm.uiState.value.confidenceConeHalfAngleDeg, 1e-4f)
 
-        // A severe disturbance withdraws the arrow and prevents alignment.
+        // Sustained JAMMED: keeps red arrow & wide terracotta cone visible, NEVER aligned, NO haptic
         repeat(QiblaViewModel.HEALTH_ESCALATION_SAMPLE_COUNT) {
             vm.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
         }
@@ -275,8 +277,8 @@ class QiblaFallbackTest {
         assertFalse(vm.uiState.value.isAligned)
         assertEquals(0, haptics.size)
         assertEquals(TurnCueKind.COMPASS_JAMMED, resolveTurnCue(vm.uiState.value))
-        assertNull(vm.uiState.value.relativeArrowDeg)
-        assertEquals(0f, vm.uiState.value.confidenceConeHalfAngleDeg, 1e-4f)
+        assertNotNull(vm.uiState.value.relativeArrowDeg)
+        assertEquals(QiblaFallbackMath.JAMMED_CONE_HALF_ANGLE_DEG, vm.uiState.value.confidenceConeHalfAngleDeg, 1e-4f)
 
         job.cancel()
     }
@@ -398,7 +400,7 @@ class QiblaFallbackTest {
     }
 
     @Test
-    fun `heading uncertainty overrides clean field without showing a red arrow`() {
+    fun `heading uncertainty overrides clean field and keeps red arrow visible when unreliable`() {
         val vm = createVm(nowMillis = utc("2026-06-21T22:00:00Z"))
         vm.setLocation(cairo)
         vm.selectMethod(QiblaMode.HONEST_COMPASS)
@@ -415,12 +417,14 @@ class QiblaFallbackTest {
         vm.dismissSuggestion()
         vm.onHeadingReading(heading(bearing).copy(accuracy = HeadingAccuracy.UNRELIABLE))
         assertEquals(TurnCueKind.COMPASS_JAMMED, resolveTurnCue(vm.uiState.value))
-        assertNull(vm.uiState.value.relativeArrowDeg)
+        assertNotNull(vm.uiState.value.relativeArrowDeg)
+        assertEquals(QiblaFallbackMath.JAMMED_CONE_HALF_ANGLE_DEG, vm.uiState.value.confidenceConeHalfAngleDeg, 1e-4f)
+        assertFalse(vm.uiState.value.isAligned)
         assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, vm.uiState.value.suggestion)
     }
 
     @Test
-    fun `single bad field sample suppresses direction and nearby good samples do not flash green`() {
+    fun `single bad field sample shows jammed cone and nearby good samples do not flash green`() {
         var elapsed = 0L
         val vm = createVm(nowMillis = utc("2026-06-21T22:00:00Z"), elapsedMillis = { elapsed })
         vm.setLocation(cairo)
@@ -435,12 +439,14 @@ class QiblaFallbackTest {
         elapsed += 20
         vm.onMagneticHealthReport(healthReport(MagneticHealth.JAMMED))
         assertFalse(vm.uiState.value.isAligned)
-        assertNull(vm.uiState.value.relativeArrowDeg)
+        assertEquals(TurnCueKind.COMPASS_JAMMED, resolveTurnCue(vm.uiState.value))
+        assertNotNull(vm.uiState.value.relativeArrowDeg)
+        assertEquals(QiblaFallbackMath.JAMMED_CONE_HALF_ANGLE_DEG, vm.uiState.value.confidenceConeHalfAngleDeg, 1e-4f)
         elapsed += 100
         vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
         vm.onHeadingReading(heading(bearing))
         assertFalse(vm.uiState.value.isAligned)
-        assertNull(vm.uiState.value.relativeArrowDeg)
+        assertNotNull(vm.uiState.value.relativeArrowDeg)
 
         elapsed += 400
         vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
@@ -512,18 +518,20 @@ class QiblaFallbackTest {
     }
 
     @Test
-    fun `a distant pin cannot confirm alignment over the phone's current GPS position`() {
+    fun `manual pin is allowed in Basic Compass using device GPS for geomagnetic reference`() {
         val vm = createVm(nowMillis = utc("2026-06-21T22:00:00Z"))
         val london = GeoPoint(51.5074, -0.1278)
         vm.setLocation(london, isManuallyPinned = true)
         vm.onGpsFix(LocationFix(cairo, accuracyMeters = 20f))
         vm.selectMethod(QiblaMode.HONEST_COMPASS)
+        assertEquals(cairo, vm.uiState.value.compassReferenceLocation)
         repeat(QiblaViewModel.INITIAL_HEALTH_CONFIRM_SAMPLES) {
             vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
         }
         vm.onHeadingReading(heading(vm.uiState.value.qiblaBearingDeg!!))
-        assertEquals(TurnCueKind.COMPASS_LOCATION_NEEDED, resolveTurnCue(vm.uiState.value))
-        assertNull(vm.uiState.value.relativeArrowDeg)
+        assertNotEquals(TurnCueKind.COMPASS_LOCATION_NEEDED, resolveTurnCue(vm.uiState.value))
+        assertNotNull(vm.uiState.value.relativeArrowDeg)
+        assertEquals(0.0, vm.uiState.value.relativeArrowDeg!!, 1e-9)
     }
 
     @Test

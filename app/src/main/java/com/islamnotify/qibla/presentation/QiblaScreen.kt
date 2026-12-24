@@ -807,10 +807,7 @@ private fun QiblaStatusPill(uiState: QiblaUiState) {
             palette.goodSoft,
             palette.good.copy(alpha = 0.28f),
             palette.good,
-            stringResource(
-                if (uiState.mode == QiblaMode.HONEST_COMPASS) R.string.qibla_compass_estimated_alignment
-                else R.string.qibla_facing,
-            ),
+            stringResource(R.string.qibla_facing),
         )
         TurnCueKind.TURN_LEFT -> Quad(
             MaterialTheme.colorScheme.surface,
@@ -970,8 +967,7 @@ internal fun resolveTurnCue(uiState: QiblaUiState): TurnCueKind {
     val health = if (isBasic) uiState.basicCompassHealth else uiState.magneticHealth
     return when {
         isBasic && uiState.isCompassLocationRefreshing -> TurnCueKind.COMPASS_WAITING
-        isBasic && (!uiState.hasCompassLocation || uiState.isCompassPinTooFar) ->
-            TurnCueKind.COMPASS_LOCATION_NEEDED
+        isBasic && !uiState.hasCompassLocation -> TurnCueKind.COMPASS_LOCATION_NEEDED
         isBasic && (uiState.bearingResult == QiblaBearingResult.AtKaaba ||
             uiState.bearingResult == QiblaBearingResult.Antipodal) &&
             uiState.compassLocationErrorDeg > QiblaViewModel.ALIGN_ENTER_TOLERANCE_DEG -> TurnCueKind.COMPASS_CAUTION
@@ -1349,8 +1345,7 @@ private fun QiblaLensStage(
                                 uiState.mode == QiblaMode.HONEST_COMPASS &&
                                     uiState.hasMagnetometer &&
                                     uiState.hasCurrentCompassHeading &&
-                                    uiState.hasCompassLocation &&
-                                    !uiState.isCompassPinTooFar
+                                    uiState.hasCompassLocation
                                 ) ||
                             uiState.isManualGuideActive
                         )
@@ -1674,18 +1669,15 @@ private fun QiblaPromptCard(uiState: QiblaUiState) {
         isBasic && cue == TurnCueKind.COMPASS_UNAVAILABLE ->
             stringResource(R.string.qibla_compass_unavailable_notice)
         isBasic && cue == TurnCueKind.TILTED -> stringResource(R.string.qibla_hold_flat)
-        isBasic && cue == TurnCueKind.COMPASS_JAMMED ->
-            stringResource(R.string.qibla_compass_jammed_meta)
         isBasic && cue == TurnCueKind.COMPASS_CAUTION && uiState.compassLocationErrorDeg > QiblaViewModel.ALIGN_ENTER_TOLERANCE_DEG ->
             stringResource(R.string.qibla_compass_location_accuracy)
-        isBasic && cue == TurnCueKind.COMPASS_CAUTION ->
+        isBasic && (cue == TurnCueKind.COMPASS_CAUTION || cue == TurnCueKind.COMPASS_JAMMED) ->
             stringResource(R.string.qibla_compass_interference_guidance)
         uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 1 ->
             stringResource(R.string.qibla_manual_step_1_title)
         uiState.mode == QiblaMode.MANUAL_MAP && !uiState.isManualGuideActive ->
             if (uiState.hasRealGyroscope) stringResource(R.string.qibla_manual_step_2_locked_title)
             else stringResource(R.string.qibla_manual_step_2_no_gyro_title)
-        isBasic && cue == TurnCueKind.ALIGNED -> stringResource(R.string.qibla_compass_estimated_alignment)
         uiState.isAligned -> stringResource(R.string.qibla_auto_aligned_title)
         arrowDeg == null -> stringResource(R.string.qibla_compass_unavailable_notice)
         arrowDeg >= 0.0 -> stringResource(R.string.qibla_auto_turn_right_title)
@@ -1693,6 +1685,33 @@ private fun QiblaPromptCard(uiState: QiblaUiState) {
     }
 
     val meta = when {
+        uiState.mode == QiblaMode.HONEST_COMPASS &&
+            uiState.hasMagnetometer &&
+            uiState.basicCompassHealth == MagneticHealth.CLEAN -> {
+            if (city != null && bearingDegInt != null) {
+                stringResource(R.string.qibla_compass_clean_meta_city, city, bearingDegInt)
+            } else {
+                stringResource(R.string.qibla_compass_clean_meta)
+            }
+        }
+        uiState.mode == QiblaMode.HONEST_COMPASS &&
+            uiState.hasMagnetometer &&
+            uiState.basicCompassHealth == MagneticHealth.CAUTION -> {
+            if (city != null && bearingDegInt != null) {
+                stringResource(R.string.qibla_compass_caution_meta_city, city, bearingDegInt)
+            } else {
+                stringResource(R.string.qibla_compass_caution_meta)
+            }
+        }
+        uiState.mode == QiblaMode.HONEST_COMPASS &&
+            uiState.hasMagnetometer &&
+            uiState.basicCompassHealth == MagneticHealth.JAMMED -> {
+            if (city != null && bearingDegInt != null) {
+                stringResource(R.string.qibla_compass_jammed_meta_city, city, bearingDegInt)
+            } else {
+                stringResource(R.string.qibla_compass_jammed_meta)
+            }
+        }
         uiState.mode == QiblaMode.MANUAL_MAP && uiState.manualStep == 1 && bearingDegInt != null -> {
             if (city != null) stringResource(R.string.qibla_manual_step_1_meta_city, city, bearingDegInt)
             else stringResource(R.string.qibla_manual_step_1_meta, bearingDegInt)

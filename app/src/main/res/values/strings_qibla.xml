@@ -133,12 +133,12 @@
     <string name="qibla_badge_recommended">Recommended now</string>
     <string name="qibla_badge_works_near_metal">Works near metal</string>
     <string name="qibla_badge_works_offline">Works offline</string>
-    <string name="qibla_badge_metal_nearby">Low confidence</string>
+    <string name="qibla_badge_metal_nearby">Metal nearby</string>
     <string name="qibla_badge_no_sensor">No compass sensor</string>
     <string name="qibla_badge_sun_too_high">Sun too high</string>
     <string name="qibla_badge_daytime_only">Daytime only</string>
-    <string name="qibla_suggest_caution_title">Compass reading uncertain. Try Align with Map.</string>
-    <string name="qibla_suggest_metal_title">Compass reading unreliable. Try Align with Map.</string>
+    <string name="qibla_suggest_caution_title">Possible interference nearby — try map alignment</string>
+    <string name="qibla_suggest_metal_title">Metal nearby — compass may be inaccurate</string>
     <string name="qibla_suggest_align_map_cta">Align with Map</string>
     <string name="qibla_suggest_offline_title">Offline — map details may be limited</string>
     <string name="qibla_suggest_use_shadow_cta">Use Sun Shadow</string>
@@ -148,11 +148,16 @@
     <!-- Stage 6: Honest Compass (Offline Night / Uncached Backup) -->
     <string name="qibla_compass_offline_cd">Offline Qibla compass with confidence cone</string>
     <string name="qibla_compass_caution_pill">Low confidence</string>
-    <string name="qibla_compass_jammed_pill">Compass unreliable</string>
+    <string name="qibla_compass_jammed_pill">Near metal or magnets</string>
     <string name="qibla_compass_unavailable_pill">No compass sensor</string>
-    <string name="qibla_compass_interference_guidance">Hold the phone flat, remove magnetic accessories, and move away from metal.</string>
+    <string name="qibla_compass_interference_guidance">Remove magnetic case or step 2 paces away from walls/metal</string>
     <string name="qibla_compass_unavailable_notice">This phone has no compass sensor — use map alignment or sunlight.</string>
-    <string name="qibla_compass_jammed_meta">Use map alignment or Sun Shadow for the direction.</string>
+    <string name="qibla_compass_clean_meta">Narrow green cone means steady reading</string>
+    <string name="qibla_compass_clean_meta_city">%1$s · %2$d° True North · Steady reading</string>
+    <string name="qibla_compass_caution_meta">Wide amber cone means uncertain reading</string>
+    <string name="qibla_compass_caution_meta_city">%1$s · %2$d° True North · Wide cone, uncertain</string>
+    <string name="qibla_compass_jammed_meta">Very wide cone — wait before praying</string>
+    <string name="qibla_compass_jammed_meta_city">%1$s · %2$d° True North · Reading disturbed</string>
 
     <!-- Stage 6: Fallback Tutorials -->
     <string name="qibla_tut_shadow_title">Shadow Match</string>
@@ -167,13 +172,12 @@
     <string name="qibla_tut_compass_s1_title">Remove magnetic cases</string>
     <string name="qibla_tut_compass_s1_body">Magnetic flaps, rings, and wallets pull the needle off course.</string>
     <string name="qibla_tut_compass_s2_title">Step away from metal</string>
-    <string name="qibla_tut_compass_s2_body">Move away from speakers, metal furniture, and reinforced walls. Hold the phone flat.</string>
-    <string name="qibla_tut_compass_s3_title">Check the compass status</string>
-    <string name="qibla_tut_compass_s3_body">Amber means the arrow is approximate. If the compass shows red, use Align with Map or Sun Shadow.</string>
+    <string name="qibla_tut_compass_s2_body">Move 2 paces away from laptops, speakers, furniture, or concrete walls.</string>
+    <string name="qibla_tut_compass_s3_title">Trust a narrow green cone</string>
+    <string name="qibla_tut_compass_s3_body">Only follow the arrow confidently when the shaded cone is narrow and green.</string>
     <string name="qibla_compass_waiting">Checking compass</string>
     <string name="qibla_compass_location_needed">Current location needed</string>
     <string name="qibla_compass_location_guidance">Choose or confirm your current location to use the compass.</string>
     <string name="qibla_compass_checking_guidance">Hold your phone flat while the compass checks the reading. If it stays unavailable, try map alignment or Sun Shadow.</string>
     <string name="qibla_compass_location_accuracy">Location is too imprecise here. Set your position on the map.</string>
-    <string name="qibla_compass_estimated_alignment">Estimated alignment with Qibla</string>
 </resources>
