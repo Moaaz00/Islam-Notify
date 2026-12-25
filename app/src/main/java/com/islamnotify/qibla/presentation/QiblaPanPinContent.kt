@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -76,14 +77,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.islamnotify.R
 import com.islamnotify.main.presentation.MainFont
 import com.islamnotify.main.presentation.tightTextStyle
 import com.islamnotify.qibla.data.location.QiblaSearchResult
+import com.islamnotify.qibla.domain.math.AngleMath
 import com.islamnotify.qibla.domain.model.GeoPoint
 import com.islamnotify.qibla.domain.model.LocationFix
+import java.text.NumberFormat
+import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * North-up **Pan the Map** (Pin Mode) section with Search-on-Submit, fixed center Uber-style
@@ -116,7 +122,6 @@ internal fun QiblaPanPinSection(
     ) -> Unit,
 ) {
     val palette = rememberQiblaPalette()
-    val focusManager = LocalFocusManager.current
     val pendingTarget = uiState.pendingPinLocation
         ?: uiState.locationState.selectedLocation
         ?: uiState.locationState.gpsFix?.point
@@ -146,32 +151,19 @@ internal fun QiblaPanPinSection(
             lineHeight = 17.sp,
         )
 
-        // Unified calm amber hint when GPS needs attention (no-permission/unavailable feedback,
-        // near-Kaaba weak GPS, indoor weak GPS, or approximate permission only).
-        val locationHintText = when {
-            uiState.panPinGpsFeedback == ManualLocationRefreshStatus.REFRESHING ->
+        // Active feedback only when the user taps the GPS button and location cannot be fetched.
+        // Passive GPS accuracy banners are intentionally omitted on this screen because the user
+        // is already adjusting their pin with the live GPS accuracy halo visible on the map.
+        val locationHintText = when (uiState.panPinGpsFeedback) {
+            ManualLocationRefreshStatus.REFRESHING ->
                 stringResource(R.string.qibla_mm_loc_refreshing)
-            uiState.panPinGpsFeedback == ManualLocationRefreshStatus.NO_PERMISSION ->
+            ManualLocationRefreshStatus.NO_PERMISSION ->
                 stringResource(R.string.qibla_mm_loc_no_permission)
-            uiState.panPinGpsFeedback == ManualLocationRefreshStatus.TIMEOUT ->
+            ManualLocationRefreshStatus.TIMEOUT ->
                 stringResource(R.string.qibla_mm_loc_timeout)
-            uiState.panPinGpsFeedback == ManualLocationRefreshStatus.UNAVAILABLE ->
+            ManualLocationRefreshStatus.UNAVAILABLE ->
                 stringResource(R.string.qibla_mm_loc_unavailable)
-            uiState.locationAccuracyTier == LocationAccuracyTier.BEARING_UNRELIABLE ->
-                stringResource(R.string.qibla_gps_kaaba_hint)
-            uiState.showWeakGpsHintInPanPin -> {
-                val accuracy = uiState.locationState.gpsFix?.accuracyMeters
-                    ?.takeIf { it.isFinite() && it > 0f }
-                    ?.toInt()
-                if (accuracy != null) {
-                    stringResource(R.string.qibla_gps_weak_hint_meters, accuracy)
-                } else {
-                    stringResource(R.string.qibla_gps_weak_hint)
-                }
-            }
-            uiState.showApproximateLocationHintInPanPin ->
-                stringResource(R.string.qibla_gps_approx_hint)
-            else -> null
+            ManualLocationRefreshStatus.IDLE, ManualLocationRefreshStatus.APPROXIMATE_ONLY -> null
         }
         AnimatedVisibility(
             visible = locationHintText != null,
@@ -201,170 +193,18 @@ internal fun QiblaPanPinSection(
 
         Spacer(Modifier.height(sectionGap))
 
-        // Search-on-Submit bar (never triggers geocoding per keystroke)
-        OutlinedTextField(
-            value = uiState.searchQuery,
-            onValueChange = onSearchQueryChanged,
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            placeholder = {
-                Text(
-                    text = stringResource(R.string.qibla_search_hint),
-                    fontFamily = MainFont,
-                    fontSize = 13.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            trailingIcon = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(end = 4.dp),
-                ) {
-                    if (uiState.searchQuery.isNotEmpty()) {
-                        IconButton(
-                            onClick = { onSearchQueryChanged("") },
-                            modifier = Modifier.size(40.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = stringResource(R.string.qibla_search_clear),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = {
-                            focusManager.clearFocus()
-                            onSubmitSearch()
-                        },
-                        enabled = uiState.searchQuery.isNotBlank() && !uiState.isSearching,
-                        modifier = Modifier.size(44.dp),
-                    ) {
-                        if (uiState.isSearching) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = stringResource(R.string.qibla_search_action),
-                                tint = if (uiState.searchQuery.isNotBlank()) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                }
-            },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(
-                onSearch = {
-                    focusManager.clearFocus()
-                    onSubmitSearch()
-                },
-            ),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-            ),
+        QiblaPlaceSearchSection(
+            query = uiState.searchQuery,
+            results = uiState.searchResults,
+            isSearching = uiState.isSearching,
+            hasSearched = uiState.hasSearched,
+            isOfflineFallback = uiState.isSearchOfflineFallback,
+            placeholderText = stringResource(R.string.qibla_search_hint),
+            noResultsText = stringResource(R.string.qibla_search_no_results),
+            onQueryChanged = onSearchQueryChanged,
+            onSubmitSearch = onSubmitSearch,
+            onResultSelected = onSearchResultSelected,
         )
-
-        // Collapsible search results card (capped height so map & buttons stay accessible on 320x568)
-        AnimatedVisibility(
-            visible = uiState.isSearching || uiState.searchResults.isNotEmpty() || uiState.hasSearched,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
-        ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                shadowElevation = 2.dp,
-            ) {
-                when {
-                    uiState.isSearching -> {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Text(
-                                text = stringResource(R.string.qibla_search_searching),
-                                fontFamily = MainFont,
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    uiState.searchResults.isNotEmpty() -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 168.dp)
-                                .verticalScroll(rememberScrollState()),
-                        ) {
-                            if (uiState.isSearchOfflineFallback) {
-                                Text(
-                                    text = stringResource(R.string.qibla_search_offline_badge),
-                                    color = palette.caution,
-                                    fontFamily = MainFont,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 2.dp),
-                                )
-                            }
-                            uiState.searchResults.forEachIndexed { index, result ->
-                                if (index > 0) {
-                                    HorizontalDivider(
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                                        thickness = 0.5.dp,
-                                    )
-                                }
-                                SearchResultRow(
-                                    result = result,
-                                    onClick = {
-                                        focusManager.clearFocus()
-                                        onSearchResultSelected(result)
-                                    },
-                                )
-                            }
-                        }
-                    }
-                    else -> {
-                        Text(
-                            text = stringResource(R.string.qibla_search_no_results),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontFamily = MainFont,
-                            fontSize = 12.5.sp,
-                            lineHeight = 17.sp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                        )
-                    }
-                }
-            }
-        }
 
         Spacer(Modifier.height(sectionGap))
 
@@ -500,9 +340,230 @@ internal fun QiblaPanPinSection(
     }
 }
 
+/**
+ * Shared Search-on-Submit bar + collapsible results dropdown used by both the unified Location
+ * Picker (`QiblaPanPinSection`) and Manual Map Step 2 (`Choose` landmark search).
+ */
+@Composable
+internal fun QiblaPlaceSearchSection(
+    query: String,
+    results: List<QiblaSearchResult>,
+    isSearching: Boolean,
+    hasSearched: Boolean,
+    isOfflineFallback: Boolean,
+    placeholderText: String,
+    noResultsText: String,
+    onQueryChanged: (String) -> Unit,
+    onSubmitSearch: () -> Unit,
+    onResultSelected: (QiblaSearchResult) -> Unit,
+    modifier: Modifier = Modifier,
+    fieldTestTag: String? = null,
+    resultsMaxHeight: Dp = 168.dp,
+    distanceOrigin: GeoPoint? = null,
+) {
+    val palette = rememberQiblaPalette()
+    val focusManager = LocalFocusManager.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChanged,
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (fieldTestTag != null) Modifier.testTag(fieldTestTag) else Modifier),
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            placeholder = {
+                Text(
+                    text = placeholderText,
+                    fontFamily = MainFont,
+                    fontSize = 13.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            trailingIcon = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(end = 4.dp),
+                ) {
+                    if (query.isNotEmpty()) {
+                        IconButton(
+                            onClick = { onQueryChanged("") },
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.qibla_search_clear),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            onSubmitSearch()
+                        },
+                        enabled = query.isNotBlank() && !isSearching,
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        if (isSearching) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = stringResource(R.string.qibla_search_action),
+                                tint = if (query.isNotBlank()) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(
+                onSearch = {
+                    focusManager.clearFocus()
+                    onSubmitSearch()
+                },
+            ),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            ),
+        )
+
+        AnimatedVisibility(
+            visible = isSearching || results.isNotEmpty() || hasSearched,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = 2.dp,
+            ) {
+                when {
+                    isSearching -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = stringResource(R.string.qibla_search_searching),
+                                fontFamily = MainFont,
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    results.isNotEmpty() -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = resultsMaxHeight)
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            if (isOfflineFallback) {
+                                Text(
+                                    text = stringResource(R.string.qibla_search_offline_badge),
+                                    color = palette.caution,
+                                    fontFamily = MainFont,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 2.dp),
+                                )
+                            }
+                            results.forEachIndexed { index, result ->
+                                if (index > 0) {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                                        thickness = 0.5.dp,
+                                    )
+                                }
+                                val distanceText = distanceOrigin
+                                    ?.takeIf { it.isValid() && result.point.isValid() }
+                                    ?.let { origin -> formatSearchDistance(origin, result.point, isRtl) }
+                                SearchResultRow(
+                                    result = result,
+                                    distanceText = distanceText,
+                                    onClick = {
+                                        focusManager.clearFocus()
+                                        onResultSelected(result)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    else -> {
+                        Text(
+                            text = noResultsText,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontFamily = MainFont,
+                            fontSize = 12.5.sp,
+                            lineHeight = 17.sp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun formatSearchDistance(origin: GeoPoint, target: GeoPoint, isRtl: Boolean): String {
+    val km = AngleMath.haversineDistanceKm(origin, target)
+    if (!km.isFinite() || km < 0.0) return ""
+    val locale = if (isRtl) Locale.forLanguageTag("ar-EG") else Locale.US
+    val meters = km * 1_000.0
+    return if (meters < 1_000.0) {
+        val roundedMeters = if (meters >= 100.0) {
+            ((meters / 10.0).roundToInt() * 10)
+        } else {
+            meters.roundToInt().coerceAtLeast(1)
+        }
+        val num = NumberFormat.getIntegerInstance(locale).format(roundedMeters)
+        stringResource(R.string.qibla_mm_distance_m, num)
+    } else {
+        val fmt = NumberFormat.getNumberInstance(locale).apply {
+            maximumFractionDigits = if (km < 10.0) 1 else 0
+            minimumFractionDigits = 0
+        }
+        stringResource(R.string.qibla_mm_distance_km, fmt.format(km))
+    }
+}
+
 @Composable
 private fun SearchResultRow(
     result: QiblaSearchResult,
+    distanceText: String? = null,
     onClick: () -> Unit,
 ) {
     Row(
@@ -539,6 +600,16 @@ private fun SearchResultRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+        if (!distanceText.isNullOrBlank()) {
+            Text(
+                text = distanceText,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontFamily = MainFont,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+            )
         }
     }
 }

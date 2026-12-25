@@ -138,29 +138,28 @@ class ManualMapReferenceTest {
     }
 
     @Test
-    fun `close landmark heuristic rejects inside gps uncertainty and cautions below 10m or 12x radius`() {
-        // ~5 m east -> accepted with caution when accuracy is null (corrected pin)
-        val fiveMetersEast = GeoPoint(0.0, 0.000045)
-        val pinEval = ManualMapReference.evaluateLandmarkTap(origin, fiveMetersEast, originGpsAccuracyMeters = null)
-            as LandmarkTapEvaluation.Accepted
-        assertTrue(pinEval.isCloseCaution)
-
-        // ~5 m east with 15 m GPS uncertainty -> rejected as inside uncertainty
-        val insideGps = ManualMapReference.evaluateLandmarkTap(origin, fiveMetersEast, originGpsAccuracyMeters = 15f)
+    fun `nearby visible landmarks are accepted without proximity nags while coincident points below 1m are rejected`() {
+        // ~0.5 m east -> rejected as coincident with user's exact spot
+        val halfMeterEast = GeoPoint(0.0, 0.0000045)
+        val coincident = ManualMapReference.evaluateLandmarkTap(origin, halfMeterEast, originGpsAccuracyMeters = null)
             as LandmarkTapEvaluation.Rejected
-        assertEquals(LandmarkRejectionReason.WITHIN_GPS_UNCERTAINTY, insideGps.reason)
+        assertEquals(LandmarkRejectionReason.COINCIDENT, coincident.reason)
 
-        // ~60 m east with 10 m GPS uncertainty -> accepted, caution because 60 < 12 * 10 (120 m)
+        // ~5 m east -> accepted cleanly with no caution even when GPS accuracy is 15 m
+        val fiveMetersEast = GeoPoint(0.0, 0.000045)
+        val nearbyPin = ManualMapReference.evaluateLandmarkTap(origin, fiveMetersEast, originGpsAccuracyMeters = null)
+            as LandmarkTapEvaluation.Accepted
+        assertFalse(nearbyPin.isCloseCaution)
+
+        val nearbyWithIndoorGps = ManualMapReference.evaluateLandmarkTap(origin, fiveMetersEast, originGpsAccuracyMeters = 15f)
+            as LandmarkTapEvaluation.Accepted
+        assertFalse(nearbyWithIndoorGps.isCloseCaution)
+
+        // ~60 m east with 45 m GPS -> accepted cleanly with no caution
         val sixtyMetersEast = GeoPoint(0.0, 0.00054)
-        val cautionRel = ManualMapReference.evaluateLandmarkTap(origin, sixtyMetersEast, originGpsAccuracyMeters = 10f)
+        val acrossStreet = ManualMapReference.evaluateLandmarkTap(origin, sixtyMetersEast, originGpsAccuracyMeters = 45f)
             as LandmarkTapEvaluation.Accepted
-        assertTrue(cautionRel.isCloseCaution)
-
-        // ~200 m east with 10 m GPS uncertainty -> accepted, no caution
-        val twoHundredMetersEast = GeoPoint(0.0, 0.0018)
-        val clearEval = ManualMapReference.evaluateLandmarkTap(origin, twoHundredMetersEast, originGpsAccuracyMeters = 10f)
-            as LandmarkTapEvaluation.Accepted
-        assertFalse(clearEval.isCloseCaution)
+        assertFalse(acrossStreet.isCloseCaution)
     }
 
     @Test

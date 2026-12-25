@@ -13,7 +13,6 @@ import com.islamnotify.qibla.data.map.QiblaMapConfig
 import com.islamnotify.qibla.data.network.QiblaConnectivityObserver
 import com.islamnotify.qibla.domain.QiblaModeResolver
 import com.islamnotify.qibla.domain.math.AngleMath
-import com.islamnotify.qibla.domain.math.LandmarkRejectionReason
 import com.islamnotify.qibla.domain.math.LandmarkTapEvaluation
 import com.islamnotify.qibla.domain.math.ManualMapReference
 import com.islamnotify.qibla.domain.math.QiblaCalculator
@@ -36,6 +35,8 @@ import com.islamnotify.qibla.domain.sensor.TiltGuard
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.ln
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -146,6 +147,7 @@ class QiblaViewModel internal constructor(
     private var pendingLabelOrigin: GeoPoint? = null
     private var lastGpsLabel: String? = null
     private var searchJob: Job? = null
+    private var manualLandmarkSearchJob: Job? = null
     private var manualRefreshJob: Job? = null
     private var reverseGeocodeJob: Job? = null
     private var locationLabelGeneration: Long = 0L
@@ -657,6 +659,8 @@ class QiblaViewModel internal constructor(
         gyroTurnTracker.reset()
         needsGyroAnchor = false
         hasReceivedGyroHeading = false
+        manualLandmarkSearchJob?.cancel()
+        manualLandmarkSearchJob = null
 
         _uiState.update { state ->
             val needsBasicHeading = targetMode == QiblaMode.HONEST_COMPASS &&
@@ -713,6 +717,11 @@ class QiblaViewModel internal constructor(
                 manualLandmarkWarning = if (targetMode != QiblaMode.MANUAL_MAP || enteringManual) null else state.manualLandmarkWarning,
                 manualMapRejectedKeptPrevious = if (targetMode != QiblaMode.MANUAL_MAP || enteringManual) false else state.manualMapRejectedKeptPrevious,
                 manualDidFlip180 = if (targetMode != QiblaMode.MANUAL_MAP || enteringManual) false else state.manualDidFlip180,
+                manualLandmarkSearchQuery = if (targetMode != QiblaMode.MANUAL_MAP || enteringManual) "" else state.manualLandmarkSearchQuery,
+                manualLandmarkSearchResults = if (targetMode != QiblaMode.MANUAL_MAP || enteringManual) emptyList() else state.manualLandmarkSearchResults,
+                isManualLandmarkSearching = if (targetMode != QiblaMode.MANUAL_MAP || enteringManual) false else state.isManualLandmarkSearching,
+                hasManualLandmarkSearched = if (targetMode != QiblaMode.MANUAL_MAP || enteringManual) false else state.hasManualLandmarkSearched,
+                isManualLandmarkSearchOfflineFallback = if (targetMode != QiblaMode.MANUAL_MAP || enteringManual) false else state.isManualLandmarkSearchOfflineFallback,
                 isManualMapOpenedFromCompass = if (enteringManual) state.mode == QiblaMode.HONEST_COMPASS else state.isManualMapOpenedFromCompass,
                 manualMapCameraMoveToken = if (enteringManual) state.manualMapCameraMoveToken + 1 else state.manualMapCameraMoveToken,
                 isManualMapExpanded = if (targetMode != QiblaMode.MANUAL_MAP) false else state.isManualMapExpanded,
@@ -748,6 +757,8 @@ class QiblaViewModel internal constructor(
         val current = _uiState.value
         if (current.isPanPinOpen) return
         hasPickedInitialMode = true
+        manualLandmarkSearchJob?.cancel()
+        manualLandmarkSearchJob = null
 
         savedModeBeforePanPin = current.mode
         savedManualStepBeforePanPin = current.manualStep
@@ -791,6 +802,10 @@ class QiblaViewModel internal constructor(
                 isSearching = false,
                 hasSearched = false,
                 isSearchOfflineFallback = false,
+                manualLandmarkSearchResults = emptyList(),
+                isManualLandmarkSearching = false,
+                hasManualLandmarkSearched = false,
+                isManualLandmarkSearchOfflineFallback = false,
                 isAligned = false,
             )
         }
@@ -1028,7 +1043,10 @@ class QiblaViewModel internal constructor(
                     isSearchOfflineFallback = false,
                 )
             } else {
-                current.copy(searchQuery = query)
+                current.copy(
+                    searchQuery = query,
+                    hasSearched = if (current.searchResults.isEmpty()) false else current.hasSearched,
+                )
             }
         }
     }
@@ -1079,7 +1097,7 @@ class QiblaViewModel internal constructor(
                 panPinDraftMode = LocationPickerDraftMode.ONE_TIME,
                 panPinDraftWillClearPin = false,
                 panPinGpsFeedback = ManualLocationRefreshStatus.IDLE,
-                searchQuery = result.name,
+                searchQuery = current.searchQuery.ifBlank { result.name },
                 searchResults = emptyList(),
                 isSearching = false,
                 hasSearched = false,
@@ -1612,6 +1630,10 @@ class QiblaViewModel internal constructor(
             val inAlign = current.manualMapScreen == ManualMapScreen.CHOOSE
             val brokeExact = inAlign && current.manualLandmarkPoint != null &&
                 abs(AngleMath.shortestAngleDelta(current.manualMapAngleDeg, 0.0)) > 0.5
+            if (brokeExact) {
+                manualLandmarkSearchJob?.cancel()
+                manualLandmarkSearchJob = null
+            }
             current.copy(
                 manualMapCameraBearingDeg = 0.0,
                 manualMapAngleDeg = if (inAlign) 0.0 else current.manualMapAngleDeg,
@@ -1622,6 +1644,11 @@ class QiblaViewModel internal constructor(
                 isManualCameraSettled = !inAlign || abs(AngleMath.shortestAngleDelta(current.manualMapCameraBearingDeg, 0.0)) <= CAMERA_SETTLE_TOLERANCE_DEG,
                 manualLandmarkPoint = if (brokeExact) null else current.manualLandmarkPoint,
                 isManualLandmarkAlignedToTop = if (brokeExact) false else current.isManualLandmarkAlignedToTop,
+                manualLandmarkSearchQuery = if (brokeExact) "" else current.manualLandmarkSearchQuery,
+                manualLandmarkSearchResults = if (brokeExact) emptyList() else current.manualLandmarkSearchResults,
+                isManualLandmarkSearching = if (brokeExact) false else current.isManualLandmarkSearching,
+                hasManualLandmarkSearched = if (brokeExact) false else current.hasManualLandmarkSearched,
+                isManualLandmarkSearchOfflineFallback = if (brokeExact) false else current.isManualLandmarkSearchOfflineFallback,
                 manualAlignmentMode = if (brokeExact) {
                     if (current.hasManualAlignmentInteraction) ManualAlignmentMode.MANUAL else ManualAlignmentMode.INITIAL
                 } else {
@@ -1902,6 +1929,11 @@ class QiblaViewModel internal constructor(
         manualLandmarkWarning = null,
         manualMapRejectedKeptPrevious = false,
         manualDidFlip180 = false,
+        manualLandmarkSearchQuery = "",
+        manualLandmarkSearchResults = emptyList(),
+        isManualLandmarkSearching = false,
+        hasManualLandmarkSearched = false,
+        isManualLandmarkSearchOfflineFallback = false,
         manualStep = 1,
         isManualGuideActive = false,
         isAligned = false,
@@ -2013,6 +2045,8 @@ class QiblaViewModel internal constructor(
      */
     fun exitManualAlignToExplore() {
         if (_uiState.value.mode != QiblaMode.MANUAL_MAP) return
+        manualLandmarkSearchJob?.cancel()
+        manualLandmarkSearchJob = null
         gyroTurnTracker.reset()
         needsGyroAnchor = false
         hasReceivedGyroHeading = false
@@ -2039,6 +2073,10 @@ class QiblaViewModel internal constructor(
                 isManualCameraSettled = true,
                 manualLandmarkWarning = null,
                 manualMapRejectedKeptPrevious = false,
+                manualLandmarkSearchResults = emptyList(),
+                isManualLandmarkSearching = false,
+                hasManualLandmarkSearched = false,
+                isManualLandmarkSearchOfflineFallback = false,
                 manualMapCameraMoveToken = current.manualMapCameraMoveToken + 1,
                 manualStep = 1,
                 isManualGuideActive = false,
@@ -2053,6 +2091,8 @@ class QiblaViewModel internal constructor(
      * Moves the map bearing along the shortest path — never `O`, the device fix, or a saved pin.
      */
     fun onManualLandmarkTapped(target: GeoPoint) {
+        manualLandmarkSearchJob?.cancel()
+        manualLandmarkSearchJob = null
         _uiState.update { current ->
             if (current.mode != QiblaMode.MANUAL_MAP ||
                 current.manualMapScreen != ManualMapScreen.CHOOSE ||
@@ -2064,14 +2104,13 @@ class QiblaViewModel internal constructor(
             val gpsAccuracy = current.manualMapFrozenOriginGpsAccuracyMeters
             when (val eval = ManualMapReference.evaluateLandmarkTap(origin, target, gpsAccuracy)) {
                 is LandmarkTapEvaluation.Rejected -> {
-                    val warning = if (eval.reason == LandmarkRejectionReason.WITHIN_GPS_UNCERTAINTY) {
-                        ManualLandmarkWarning.REJECTED_UNCERTAINTY
-                    } else {
-                        ManualLandmarkWarning.REJECTED_INVALID
-                    }
                     current.copy(
-                        manualLandmarkWarning = warning,
+                        manualLandmarkWarning = ManualLandmarkWarning.REJECTED_INVALID,
                         manualMapRejectedKeptPrevious = current.manualLandmarkPoint != null,
+                        manualLandmarkSearchResults = emptyList(),
+                        isManualLandmarkSearching = false,
+                        hasManualLandmarkSearched = false,
+                        isManualLandmarkSearchOfflineFallback = false,
                     )
                 }
                 is LandmarkTapEvaluation.Accepted -> {
@@ -2091,12 +2130,163 @@ class QiblaViewModel internal constructor(
                         manualAlignmentMode = ManualAlignmentMode.EXACT_POINT,
                         manualLandmarkPoint = target,
                         isManualLandmarkAlignedToTop = true,
-                        manualLandmarkWarning = if (eval.isCloseCaution) {
-                            ManualLandmarkWarning.TOO_CLOSE
-                        } else {
-                            null
-                        },
+                        manualLandmarkWarning = null,
                         manualMapRejectedKeptPrevious = false,
+                        manualLandmarkSearchQuery = "",
+                        manualLandmarkSearchResults = emptyList(),
+                        isManualLandmarkSearching = false,
+                        hasManualLandmarkSearched = false,
+                        isManualLandmarkSearchOfflineFallback = false,
+                        manualMapCameraMoveToken = current.manualMapCameraMoveToken + 1,
+                        isAligned = false,
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Updates the Step 2 (`Choose`) landmark search input locally — **never** triggers geocoding
+     * per keystroke and never disturbs an already-selected landmark alignment.
+     */
+    fun onManualLandmarkSearchQueryChanged(query: String) {
+        if (query.isBlank()) {
+            manualLandmarkSearchJob?.cancel()
+            manualLandmarkSearchJob = null
+        }
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP || current.manualMapScreen != ManualMapScreen.CHOOSE) {
+                return@update current
+            }
+            if (query.isBlank()) {
+                current.copy(
+                    manualLandmarkSearchQuery = query,
+                    manualLandmarkSearchResults = emptyList(),
+                    isManualLandmarkSearching = false,
+                    hasManualLandmarkSearched = false,
+                    isManualLandmarkSearchOfflineFallback = false,
+                )
+            } else {
+                current.copy(
+                    manualLandmarkSearchQuery = query,
+                    hasManualLandmarkSearched = if (current.manualLandmarkSearchResults.isEmpty()) {
+                        false
+                    } else {
+                        current.hasManualLandmarkSearched
+                    },
+                )
+            }
+        }
+    }
+
+    /**
+     * Executes a single search-on-submit request on Step 2 (`Choose`), biased toward the user's
+     * frozen standing origin `O` so nearby mosques, streets, and landmarks rank first.
+     */
+    fun submitManualLandmarkSearch() {
+        val current = _uiState.value
+        val query = current.manualLandmarkSearchQuery.trim()
+        if (current.mode != QiblaMode.MANUAL_MAP ||
+            current.manualMapScreen != ManualMapScreen.CHOOSE ||
+            query.isEmpty()
+        ) {
+            return
+        }
+        val biasPoint = (current.manualMapAlignedOrigin ?: current.effectiveManualOrigin)
+            ?.takeIf { it.isValid() }
+
+        manualLandmarkSearchJob?.cancel()
+        _uiState.update {
+            it.copy(
+                isManualLandmarkSearching = true,
+                hasManualLandmarkSearched = false,
+                isManualLandmarkSearchOfflineFallback = false,
+            )
+        }
+        manualLandmarkSearchJob = workScope.launch {
+            val results = searchRepository.search(query, biasPoint)
+            if (!isActive) return@launch
+            _uiState.update { state ->
+                if (state.mode != QiblaMode.MANUAL_MAP || state.manualMapScreen != ManualMapScreen.CHOOSE) {
+                    return@update state
+                }
+                state.copy(
+                    manualLandmarkSearchResults = results,
+                    isManualLandmarkSearching = false,
+                    hasManualLandmarkSearched = true,
+                    isManualLandmarkSearchOfflineFallback = results.isNotEmpty() && results.all { it.isOfflineFallback },
+                )
+            }
+        }
+    }
+
+    /**
+     * Selects a searched landmark [result] on Step 2 (`Choose`) and aligns the map from the frozen
+     * origin `O` toward [result.point] using the exact same validation as [onManualLandmarkTapped].
+     * Never modifies `O`, the device GPS fix, or any saved pin.
+     */
+    fun onManualLandmarkSearchResultSelected(result: QiblaSearchResult) {
+        if (!result.point.isValid()) return
+        manualLandmarkSearchJob?.cancel()
+        manualLandmarkSearchJob = null
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP ||
+                current.manualMapScreen != ManualMapScreen.CHOOSE ||
+                !current.isManualMapAligning
+            ) {
+                return@update current
+            }
+            val origin = current.manualMapAlignedOrigin?.takeIf { it.isValid() } ?: return@update current
+            val gpsAccuracy = current.manualMapFrozenOriginGpsAccuracyMeters
+            when (val eval = ManualMapReference.evaluateLandmarkTap(origin, result.point, gpsAccuracy)) {
+                is LandmarkTapEvaluation.Rejected -> {
+                    current.copy(
+                        manualLandmarkWarning = ManualLandmarkWarning.REJECTED_INVALID,
+                        manualMapRejectedKeptPrevious = current.manualLandmarkPoint != null,
+                        manualLandmarkSearchResults = emptyList(),
+                        isManualLandmarkSearching = false,
+                        hasManualLandmarkSearched = false,
+                        isManualLandmarkSearchOfflineFallback = false,
+                    )
+                }
+                is LandmarkTapEvaluation.Accepted -> {
+                    val nextH = eval.bearingDeg
+                    val nextZoom = computeLandmarkFitZoom(
+                        origin = origin,
+                        target = result.point,
+                        currentZoom = current.manualMapZoom,
+                    )
+                    val currentTarget = current.manualMapAlignCameraTarget ?: current.manualMapCameraTarget
+                    val bearingAligned = abs(AngleMath.shortestAngleDelta(current.manualMapCameraBearingDeg, nextH)) <= CAMERA_SETTLE_TOLERANCE_DEG
+                    val zoomAligned = abs(current.manualMapZoom - nextZoom) < 0.02
+                    val targetAligned = currentTarget != null &&
+                        abs(currentTarget.latitude - origin.latitude) < 1e-6 &&
+                        abs(currentTarget.longitude - origin.longitude) < 1e-6
+                    val alreadyAligned = bearingAligned && zoomAligned && targetAligned
+                    val nextCmd = current.manualMapPendingCommandId + 1
+                    current.copy(
+                        manualMapCameraTarget = origin,
+                        manualMapAlignCameraTarget = origin,
+                        manualMapZoom = nextZoom,
+                        manualMapAngleDeg = nextH,
+                        manualMapDesiredBearingDeg = nextH,
+                        manualMapCameraBearingDeg = nextH,
+                        manualMapPendingBearingTargetDeg = if (alreadyAligned) null else nextH,
+                        manualMapPendingAnimate = !alreadyAligned,
+                        manualMapPendingCommandId = nextCmd,
+                        isManualCameraSettled = alreadyAligned,
+                        manualMapSettledBearingDeg = if (alreadyAligned) nextH else current.manualMapSettledBearingDeg,
+                        hasManualAlignmentInteraction = true,
+                        manualAlignmentMode = ManualAlignmentMode.EXACT_POINT,
+                        manualLandmarkPoint = result.point,
+                        isManualLandmarkAlignedToTop = true,
+                        manualLandmarkWarning = null,
+                        manualMapRejectedKeptPrevious = false,
+                        manualLandmarkSearchQuery = current.manualLandmarkSearchQuery.ifBlank { result.name },
+                        manualLandmarkSearchResults = emptyList(),
+                        isManualLandmarkSearching = false,
+                        hasManualLandmarkSearched = false,
+                        isManualLandmarkSearchOfflineFallback = false,
                         manualMapCameraMoveToken = current.manualMapCameraMoveToken + 1,
                         isAligned = false,
                     )
@@ -2112,6 +2302,8 @@ class QiblaViewModel internal constructor(
      */
     fun onManualMapNudge(deltaDeg: Double) {
         if (!deltaDeg.isFinite()) return
+        manualLandmarkSearchJob?.cancel()
+        manualLandmarkSearchJob = null
         _uiState.update { current ->
             if (current.mode != QiblaMode.MANUAL_MAP ||
                 current.manualMapScreen != ManualMapScreen.CHOOSE
@@ -2138,6 +2330,11 @@ class QiblaViewModel internal constructor(
                 isManualLandmarkAlignedToTop = false,
                 manualLandmarkWarning = null,
                 manualMapRejectedKeptPrevious = false,
+                manualLandmarkSearchQuery = "",
+                manualLandmarkSearchResults = emptyList(),
+                isManualLandmarkSearching = false,
+                hasManualLandmarkSearched = false,
+                isManualLandmarkSearchOfflineFallback = false,
                 manualMapCameraMoveToken = current.manualMapCameraMoveToken + 1,
                 isAligned = false,
             )
@@ -2146,6 +2343,8 @@ class QiblaViewModel internal constructor(
 
     /** Flips the Manual Map bearing by `180°` during Screen 2 (`Choose`). */
     fun flipManualMap180() {
+        manualLandmarkSearchJob?.cancel()
+        manualLandmarkSearchJob = null
         _uiState.update { current ->
             if (current.mode != QiblaMode.MANUAL_MAP ||
                 current.manualMapScreen != ManualMapScreen.CHOOSE
@@ -2170,6 +2369,11 @@ class QiblaViewModel internal constructor(
                 manualLandmarkWarning = null,
                 manualMapRejectedKeptPrevious = false,
                 manualDidFlip180 = true,
+                manualLandmarkSearchQuery = "",
+                manualLandmarkSearchResults = emptyList(),
+                isManualLandmarkSearching = false,
+                hasManualLandmarkSearched = false,
+                isManualLandmarkSearchOfflineFallback = false,
                 manualMapCameraMoveToken = current.manualMapCameraMoveToken + 1,
                 isAligned = false,
             )
@@ -2208,12 +2412,18 @@ class QiblaViewModel internal constructor(
             if (!current.hasManualAlignmentInteraction) {
                 return@update current.copy(isManualChooseGuidanceDialogOpen = true)
             }
+            manualLandmarkSearchJob?.cancel()
+            manualLandmarkSearchJob = null
             current.copy(
                 manualMapAlignCameraTarget = current.manualMapCameraTarget ?: current.manualMapAlignCameraTarget,
                 isManualFaceActive = true,
                 isManualChooseGuidanceDialogOpen = false,
                 manualLandmarkWarning = null,
                 manualMapRejectedKeptPrevious = false,
+                manualLandmarkSearchResults = emptyList(),
+                isManualLandmarkSearching = false,
+                hasManualLandmarkSearched = false,
+                isManualLandmarkSearchOfflineFallback = false,
                 isAligned = false,
             )
         }
@@ -2254,10 +2464,16 @@ class QiblaViewModel internal constructor(
                     manualLandmarkWarning = ManualLandmarkWarning.INVALID_DIRECTION,
                 )
             }
+            manualLandmarkSearchJob?.cancel()
+            manualLandmarkSearchJob = null
             current.copy(
                 manualMapAlignCameraTarget = current.manualMapCameraTarget ?: current.manualMapAlignCameraTarget,
                 isManualChooseGuidanceDialogOpen = false,
                 isManualFaceActive = true,
+                manualLandmarkSearchResults = emptyList(),
+                isManualLandmarkSearching = false,
+                hasManualLandmarkSearched = false,
+                isManualLandmarkSearchOfflineFallback = false,
                 manualLandmarkWarning = null,
                 manualMapRejectedKeptPrevious = false,
                 isAligned = false,
@@ -2434,6 +2650,8 @@ class QiblaViewModel internal constructor(
             if (current.isManualMapAligning && current.manualMapScreen != ManualMapScreen.CHOOSE) {
                 return@update current
             }
+            manualLandmarkSearchJob?.cancel()
+            manualLandmarkSearchJob = null
             hasPickedInitialMode = true
             val nextH = AngleMath.normalizeDegrees(current.manualMapAngleDeg + deltaDeg)
             current.copy(
@@ -2448,6 +2666,11 @@ class QiblaViewModel internal constructor(
                 isManualLandmarkAlignedToTop = false,
                 manualLandmarkWarning = null,
                 manualMapRejectedKeptPrevious = false,
+                manualLandmarkSearchQuery = "",
+                manualLandmarkSearchResults = emptyList(),
+                isManualLandmarkSearching = false,
+                hasManualLandmarkSearched = false,
+                isManualLandmarkSearchOfflineFallback = false,
                 isManualCameraSettled = driveCamera,
                 manualMapCameraMoveToken = if (driveCamera && current.isManualMapAligning) {
                     current.manualMapCameraMoveToken + 1
@@ -3039,6 +3262,7 @@ class QiblaViewModel internal constructor(
     companion object {
         const val ALIGN_ENTER_TOLERANCE_DEG: Double = 8.0
         const val ALIGN_EXIT_TOLERANCE_DEG: Double = 12.0
+        const val WEAK_INDOOR_GPS_THRESHOLD_METERS: Float = 50f
         const val HEADING_SMOOTHING_ALPHA: Double = 0.22
         const val HEADING_DEADBAND_DEG: Double = 0.2
         const val TILT_ENTER_DWELL_MS: Long = 280L
@@ -3060,11 +3284,37 @@ class QiblaViewModel internal constructor(
         const val SHADOW_OVERHEAD_HYSTERESIS_DEG: Double = 0.5
         private const val SHADOW_HYSTERESIS_LOCATION_DEG: Double = 0.1
         const val SEARCH_RESULT_ZOOM: Double = 15.5
+        const val MANUAL_LANDMARK_SEARCH_MIN_ZOOM: Double = 10.5
         const val FALLBACK_PAN_PIN_ZOOM: Double = 4.5
         const val CAMERA_SETTLE_TOLERANCE_DEG: Double = 1.5
         private const val NAV_DEBOUNCE_MS: Long = 220L
         private const val CAMERA_SNAP_EPSILON_DEG: Double = 0.0002
         private const val LABEL_CLEAR_DISTANCE_DEG: Double = 0.11
         val DEFAULT_PAN_PIN_CENTER: GeoPoint = GeoPoint(latitude = 21.3891, longitude = 39.8579)
+
+        /**
+         * Computes a framing zoom level for Step 2 (`Choose`) when the user selects a searched
+         * landmark: keeps [currentZoom] if the landmark already fits inside the map viewport,
+         * zooms out smoothly if farther, and clamps the zoom-out floor to preserve street context.
+         */
+        internal fun computeLandmarkFitZoom(
+            origin: GeoPoint,
+            target: GeoPoint,
+            currentZoom: Double,
+            availableHalfHeightDp: Double = 100.0,
+        ): Double {
+            val safeCurrent = currentZoom.takeIf { it.isFinite() }
+                ?.coerceIn(QiblaMapConfig.MIN_ZOOM, QiblaMapConfig.MAX_ZOOM)
+                ?: QiblaMapConfig.MANUAL_MAP_INITIAL_ZOOM
+            if (!origin.isValid() || !target.isValid()) return safeCurrent
+            val distMeters = ManualMapReference.distanceMeters(origin, target)
+            if (!distMeters.isFinite() || distMeters <= 1.0) return safeCurrent
+            val cosLat = cos(Math.toRadians(origin.latitude)).coerceAtLeast(0.15)
+            val requiredMetersPerDp = distMeters / availableHalfHeightDp
+            val fitZoom = ln((156543.03392 * cosLat) / requiredMetersPerDp) / ln(2.0)
+            if (!fitZoom.isFinite()) return safeCurrent
+            val floor = minOf(safeCurrent, MANUAL_LANDMARK_SEARCH_MIN_ZOOM)
+            return minOf(safeCurrent, fitZoom).coerceIn(floor, safeCurrent)
+        }
     }
 }

@@ -93,8 +93,6 @@ enum class ManualAlignmentMode {
  * Non-blocking warning or rejection reason for a landmark tap or advancement check in Manual Map.
  */
 enum class ManualLandmarkWarning {
-    TOO_CLOSE,
-    REJECTED_UNCERTAINTY,
     REJECTED_INVALID,
     INVALID_ORIGIN,
     INVALID_DIRECTION,
@@ -220,6 +218,11 @@ data class QiblaUiState(
     val manualLandmarkWarning: ManualLandmarkWarning? = null,
     val manualMapRejectedKeptPrevious: Boolean = false,
     val manualDidFlip180: Boolean = false,
+    val manualLandmarkSearchQuery: String = "",
+    val manualLandmarkSearchResults: List<QiblaSearchResult> = emptyList(),
+    val isManualLandmarkSearching: Boolean = false,
+    val hasManualLandmarkSearched: Boolean = false,
+    val isManualLandmarkSearchOfflineFallback: Boolean = false,
     val isManualMapOpenedFromCompass: Boolean = false,
     val isHelpSheetOpen: Boolean = false,
     val helpInitialStepIndex: Int = 0,
@@ -380,7 +383,8 @@ data class QiblaUiState(
                 LocationAccuracyTier.BEARING_UNRELIABLE
             !hasFineLocationPermission && locationState.gpsFix != null ->
                 LocationAccuracyTier.APPROXIMATE
-            hasFineLocationPermission && locationState.gpsFix != null && locationState.isGpsWeak(25f) ->
+            hasFineLocationPermission && locationState.gpsFix != null &&
+                locationState.isGpsWeak(QiblaViewModel.WEAK_INDOOR_GPS_THRESHOLD_METERS) ->
                 LocationAccuracyTier.WEAK_INDOOR
             else -> LocationAccuracyTier.EXACT
         }
@@ -510,7 +514,7 @@ data class QiblaUiState(
             activeLocationMode == ActiveLocationMode.GPS &&
             hasFineLocationPermission &&
             locationState.gpsFix != null &&
-            locationState.isGpsWeak(25f)
+            locationState.isGpsWeak(QiblaViewModel.WEAK_INDOOR_GPS_THRESHOLD_METERS)
 
     /** `true` when the main lens should show a quiet approximate-location chip (coarse only). */
     val showApproximateLocationChip: Boolean
@@ -520,16 +524,13 @@ data class QiblaUiState(
             !hasFineLocationPermission &&
             locationState.gpsFix != null
 
-    /** `true` when Pan/Pin should show the calm indoor weak-GPS hint (fine permission granted). */
+    /** Passive GPS accuracy banners are intentionally omitted inside the Location Picker itself. */
     val showWeakGpsHintInPanPin: Boolean
-        get() = isPanPinOpen &&
-            hasFineLocationPermission &&
-            locationState.gpsFix != null &&
-            locationState.isGpsWeak(25f)
+        get() = false
 
-    /** `true` when Pan/Pin should clarify that only Approximate location permission is granted. */
+    /** Passive GPS accuracy banners are intentionally omitted inside the Location Picker itself. */
     val showApproximateLocationHintInPanPin: Boolean
-        get() = isPanPinOpen && !hasFineLocationPermission && locationState.gpsFix != null
+        get() = false
 
     /** Live availability & badge states for v1 methods inside the `Other ways` sheet. */
     fun methodOptions(): List<QiblaMethodOptionState> {

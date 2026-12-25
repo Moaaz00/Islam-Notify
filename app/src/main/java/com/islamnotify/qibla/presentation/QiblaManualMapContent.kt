@@ -80,6 +80,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.islamnotify.R
 import com.islamnotify.main.presentation.MainFont
 import com.islamnotify.main.presentation.tightTextStyle
+import com.islamnotify.qibla.data.location.QiblaSearchResult
 import com.islamnotify.qibla.data.map.QiblaMapConfig
 import com.islamnotify.qibla.domain.math.ManualMapReference
 import com.islamnotify.qibla.domain.math.ManualRelativeDirection
@@ -150,6 +151,9 @@ internal fun QiblaManualMapSection(
     onManualMapDrag: (Double) -> Unit,
     onManualMapNudge: (Double) -> Unit = onManualMapDrag,
     onLandmarkTapped: (GeoPoint) -> Unit = {},
+    onLandmarkSearchQueryChanged: (String) -> Unit = {},
+    onSubmitLandmarkSearch: () -> Unit = {},
+    onLandmarkSearchResultSelected: (QiblaSearchResult) -> Unit = {},
     onFlip180: () -> Unit = {},
     onChooseNextClicked: () -> Unit = {},
     onDismissChooseDialog: () -> Unit = {},
@@ -198,10 +202,10 @@ internal fun QiblaManualMapSection(
             ?: QiblaViewModel.DEFAULT_PAN_PIN_CENTER
     }
     val mapBearing = if (isLocation) uiState.manualMapCameraBearingDeg else uiState.manualMapAngleDeg
-    val mapHeight = if (uiState.isManualMapExpanded) {
-        (availableHeight - 150.dp).coerceAtLeast(300.dp)
-    } else {
-        (availableHeight * 0.46f).coerceIn(236.dp, 430.dp)
+    val mapHeight = when {
+        uiState.isManualMapExpanded -> (availableHeight - 150.dp).coerceAtLeast(300.dp)
+        isChoose -> (availableHeight * 0.40f).coerceIn(208.dp, 376.dp)
+        else -> (availableHeight * 0.46f).coerceIn(236.dp, 430.dp)
     }
     val (scaleMeters, scaleWidthDp) = computeMapScaleBar(
         latitudeDeg = cameraTarget.latitude,
@@ -258,6 +262,26 @@ internal fun QiblaManualMapSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 4.dp, bottom = 10.dp),
+            )
+        }
+
+        // Step 2 (`Choose`): Search-on-Submit landmark bar directly below steps bar and above the map
+        if (isChoose && !uiState.isManualMapExpanded) {
+            QiblaPlaceSearchSection(
+                query = uiState.manualLandmarkSearchQuery,
+                results = uiState.manualLandmarkSearchResults,
+                isSearching = uiState.isManualLandmarkSearching,
+                hasSearched = uiState.hasManualLandmarkSearched,
+                isOfflineFallback = uiState.isManualLandmarkSearchOfflineFallback,
+                placeholderText = stringResource(R.string.qibla_mm_landmark_search_hint),
+                noResultsText = stringResource(R.string.qibla_mm_landmark_search_no_results),
+                onQueryChanged = onLandmarkSearchQueryChanged,
+                onSubmitSearch = onSubmitLandmarkSearch,
+                onResultSelected = onLandmarkSearchResultSelected,
+                fieldTestTag = "qibla_mm_landmark_search_field",
+                resultsMaxHeight = 160.dp,
+                distanceOrigin = uiState.manualMapAlignedOrigin ?: uiState.effectiveManualOrigin,
+                modifier = Modifier.padding(bottom = 8.dp),
             )
         }
 
@@ -805,11 +829,9 @@ internal fun QiblaManualMapSection(
                 }
             }
 
-            // Inline rejection/warning overlay banner (Screen 2 / invalid recovery)
+            // Inline recovery banner (only for degenerate coincident/invalid origin or direction)
             if (!isFace && uiState.manualLandmarkWarning != null) {
                 val warnText = when (uiState.manualLandmarkWarning) {
-                    ManualLandmarkWarning.TOO_CLOSE -> stringResource(R.string.qibla_mm_landmark_close_warn)
-                    ManualLandmarkWarning.REJECTED_UNCERTAINTY -> stringResource(R.string.qibla_mm_landmark_uncertainty_warn)
                     ManualLandmarkWarning.REJECTED_INVALID -> stringResource(
                         if (uiState.manualMapRejectedKeptPrevious) R.string.qibla_mm_aim_too_close_kept
                         else R.string.qibla_mm_aim_too_close,
@@ -848,7 +870,7 @@ internal fun QiblaManualMapSection(
                     if (meters != null) {
                         stringResource(R.string.qibla_mm_weak_gps_hint, meters)
                     } else {
-                        stringResource(R.string.qibla_gps_weak_hint)
+                        stringResource(R.string.qibla_mm_weak_gps_hint_generic)
                     }
                 }
                 LocationAccuracyTier.APPROXIMATE ->

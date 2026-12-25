@@ -20,6 +20,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.islamnotify.R
 import com.islamnotify.qibla.data.map.QiblaMapConfig
+import com.islamnotify.qibla.data.location.QiblaSearchResult
 import com.islamnotify.qibla.domain.math.QiblaCalculator
 import com.islamnotify.qibla.domain.model.GeoPoint
 import com.islamnotify.qibla.domain.model.LocationFix
@@ -333,5 +334,45 @@ class QiblaManualMapScreenTest {
         assertTrue(pickerOpened)
         rule.onNodeWithText(str(R.string.qibla_mm_edit_position)).assertIsDisplayed()
         rule.onNodeWithText("Pinned", substring = true).assertDoesNotExist()
+        rule.onNodeWithTag("qibla_mm_landmark_search_field").assertDoesNotExist()
+    }
+
+    @Test
+    fun step2Choose_showsLandmarkSearchAboveMapAndDispatchesSelection() {
+        val result = QiblaSearchResult(
+            name = "Al-Noor Mosque",
+            region = "Cairo, Egypt",
+            point = GeoPoint(30.0444, 31.2395),
+            isOfflineFallback = false,
+        )
+        var selectedResult: QiblaSearchResult? = null
+        val chooseState = QiblaUiState(
+            mode = QiblaMode.MANUAL_MAP,
+            hasMagnetometer = true,
+            locationState = QiblaLocationState(selectedLocation = origin, isLocationManuallyPinned = true),
+            bearingResult = bearing,
+            manualMapStage = ManualMapStage.ALIGN,
+            isManualMapAligning = true,
+            manualMapAlignedOrigin = origin,
+            manualLandmarkSearchQuery = "Al-Noor",
+            manualLandmarkSearchResults = listOf(result),
+            hasManualLandmarkSearched = true,
+            manualMapLoadState = ManualMapLoadState.LOADED,
+        )
+        rule.setContent {
+            IslamNotifyTheme {
+                QiblaScreen(
+                    uiState = chooseState,
+                    onManualLandmarkSearchResultSelected = { selectedResult = it },
+                    manualMapContent = { _, _, _, _, _, _, _, _, _, _, _, _, modifier ->
+                        Box(modifier = modifier.background(Color.LightGray))
+                    },
+                )
+            }
+        }
+
+        rule.onNodeWithTag("qibla_mm_landmark_search_field").assertIsDisplayed()
+        rule.onNodeWithText("Al-Noor Mosque").assertIsDisplayed().performClick()
+        assertEquals(result, selectedResult)
     }
 }

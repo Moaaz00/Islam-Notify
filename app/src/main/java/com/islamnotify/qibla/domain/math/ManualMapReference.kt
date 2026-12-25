@@ -18,7 +18,6 @@ enum class LandmarkRejectionReason {
     COINCIDENT,
     ANTIPODAL,
     DEGENERATE,
-    WITHIN_GPS_UNCERTAINTY,
 }
 
 /**
@@ -77,17 +76,11 @@ object ManualMapReference {
     /** Mean Earth radius in meters (consistent with [AngleMath]). */
     private const val EARTH_RADIUS_METERS = 6_371_008.8
 
-    /** Minimum separation below which two points are treated as indistinguishable (1 cm). */
-    const val MIN_COINCIDENT_METERS: Double = 0.01
+    /** Minimum separation below which two points are treated as coincident (1 m). */
+    const val MIN_COINCIDENT_METERS: Double = 1.0
 
     /** Tolerance around exact antipodal separation (1 m). */
     const val ANTIPODAL_TOLERANCE_METERS: Double = 1.0
-
-    /** Field-test heuristic: warn when a tapped landmark is closer than 10 m. */
-    const val CLOSE_LANDMARK_MIN_METERS: Double = 10.0
-
-    /** Field-test heuristic: warn when a tapped landmark is closer than 12x GPS accuracy radius. */
-    const val CLOSE_LANDMARK_ACCURACY_MULTIPLIER: Double = 12.0
 
     /** Great-circle distance in meters between [a] and [b]. */
     fun distanceMeters(a: GeoPoint, b: GeoPoint): Double =
@@ -101,11 +94,12 @@ object ManualMapReference {
         computeInitialBearingOrReason(origin, target).first
 
     /**
-     * Evaluates an optional landmark tap [target] relative to confirmed origin [origin].
+     * Evaluates a user-selected landmark point [target] relative to confirmed origin [origin].
      *
-     * @param originGpsAccuracyMeters Pass the GPS horizontal uncertainty radius **only** when
-     *   [origin] is that raw device fix. Pass `null` for corrected/pinned origins or unknown accuracy.
+     * Rejects only mathematically degenerate pairs (invalid coordinates, poles, coincident `< 1 m`,
+     * or antipodal). Nearby visible landmarks are always accepted cleanly without proximity nags.
      */
+    @Suppress("UNUSED_PARAMETER")
     fun evaluateLandmarkTap(
         origin: GeoPoint,
         target: GeoPoint,
@@ -121,22 +115,10 @@ object ManualMapReference {
         }
 
         val distMeters = distanceMeters(origin, target)
-        val validAccuracy = originGpsAccuracyMeters?.takeIf { it.isFinite() && it > 0f }?.toDouble()
-        if (validAccuracy != null && distMeters <= validAccuracy) {
-            return LandmarkTapEvaluation.Rejected(
-                reason = LandmarkRejectionReason.WITHIN_GPS_UNCERTAINTY,
-                distanceMeters = distMeters,
-            )
-        }
-
-        val tooCloseAbsolute = distMeters < CLOSE_LANDMARK_MIN_METERS
-        val tooCloseRelative = validAccuracy != null &&
-            distMeters < CLOSE_LANDMARK_ACCURACY_MULTIPLIER * validAccuracy
-
         return LandmarkTapEvaluation.Accepted(
             bearingDeg = bearing,
             distanceMeters = distMeters,
-            isCloseCaution = tooCloseAbsolute || tooCloseRelative,
+            isCloseCaution = false,
         )
     }
 

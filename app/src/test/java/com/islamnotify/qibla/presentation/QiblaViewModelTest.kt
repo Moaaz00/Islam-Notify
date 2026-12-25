@@ -929,6 +929,7 @@ class QiblaViewModelTest {
         assertTrue(vm.uiState.value.isPanPinOpen)
         assertEquals(alexandria, vm.uiState.value.pendingPinLocation)
         assertEquals("Alexandria", vm.uiState.value.pendingPinLabel)
+        assertEquals("Search bar keeps user's typed query", "Alex", vm.uiState.value.searchQuery)
         assertTrue(vm.uiState.value.panPinCameraMoveToken > tokenBeforeSelect)
         assertTrue(vm.uiState.value.searchResults.isEmpty())
         assertTrue(locationRepo.savedPins.isEmpty())
@@ -976,25 +977,28 @@ class QiblaViewModelTest {
     }
 
     @Test
-    fun `weak gps shows quiet chip without yanking into pan pin`() {
+    fun `weak gps uses 50m threshold and omits passive accuracy banners inside location picker`() {
         val vm = createVm()
-        vm.onGpsFix(LocationFix(cairo, accuracyMeters = 60f), hasFineLocationPermission = true)
+        // 40m indoor GPS is below 50m threshold -> EXACT (no noisy indoor warning)
+        vm.onGpsFix(LocationFix(cairo, accuracyMeters = 40f), hasFineLocationPermission = true)
         assertEquals(QiblaMode.HONEST_COMPASS, vm.uiState.value.mode)
-        assertTrue(vm.uiState.value.showWeakGpsChip)
-        assertFalse(vm.uiState.value.showApproximateLocationChip)
-        assertFalse(vm.uiState.value.showWeakGpsHintInPanPin)
-
-        vm.openPanPin()
-        assertTrue(vm.uiState.value.showWeakGpsHintInPanPin)
+        assertEquals(LocationAccuracyTier.EXACT, vm.uiState.value.locationAccuracyTier)
         assertFalse(vm.uiState.value.showWeakGpsChip)
 
-        vm.onGpsFix(LocationFix(cairo, accuracyMeters = 10f), hasFineLocationPermission = true)
+        // 60m indoor GPS exceeds 50m threshold -> WEAK_INDOOR on Step 1, silent inside Picker
+        vm.onGpsFix(LocationFix(cairo, accuracyMeters = 60f), hasFineLocationPermission = true)
+        assertEquals(LocationAccuracyTier.WEAK_INDOOR, vm.uiState.value.locationAccuracyTier)
+        assertTrue(vm.uiState.value.showWeakGpsChip)
+        assertFalse(vm.uiState.value.showApproximateLocationChip)
+
+        vm.openPanPin()
         assertFalse(vm.uiState.value.showWeakGpsHintInPanPin)
         assertFalse(vm.uiState.value.showApproximateLocationHintInPanPin)
 
         vm.onGpsFix(LocationFix(cairo, accuracyMeters = 1200f), hasFineLocationPermission = false)
+        assertEquals(LocationAccuracyTier.APPROXIMATE, vm.uiState.value.locationAccuracyTier)
         assertFalse(vm.uiState.value.showWeakGpsHintInPanPin)
-        assertTrue(vm.uiState.value.showApproximateLocationHintInPanPin)
+        assertFalse(vm.uiState.value.showApproximateLocationHintInPanPin)
 
         vm.cancelPanPin()
         assertTrue(vm.uiState.value.showApproximateLocationChip)

@@ -78,12 +78,13 @@ class QiblaManualMapViewModelTest {
     private fun createVm(
         hasMagnetometer: Boolean = false,
         repo: RecordingLocationRepo = RecordingLocationRepo(),
+        searchRepo: QiblaLocationSearchRepository = object : QiblaLocationSearchRepository {
+            override suspend fun search(query: String): List<QiblaSearchResult> = emptyList()
+        },
     ): QiblaViewModel = QiblaViewModel(
         sensorSource = NoMagSensorSource(hasMag = hasMagnetometer),
         locationRepository = repo,
-        searchRepository = object : QiblaLocationSearchRepository {
-            override suspend fun search(query: String): List<QiblaSearchResult> = emptyList()
-        },
+        searchRepository = searchRepo,
         overrideScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
         clockMillis = { 10_000L },
         elapsedMillis = { 10_000L },
@@ -230,17 +231,17 @@ class QiblaManualMapViewModelTest {
         assertTrue(vm.uiState.value.isManualCameraSettled)
         assertEquals(northLandmark, vm.uiState.value.manualLandmarkPoint)
 
-        // Rejected tap (within 20m GPS uncertainty) preserves previous selection & marks kept
-        val tooClose = GeoPoint(30.04445, 31.2357)
-        vm.onManualLandmarkTapped(tooClose)
-        assertEquals(ManualLandmarkWarning.REJECTED_UNCERTAINTY, vm.uiState.value.manualLandmarkWarning)
+        // Coincident tap directly on own origin (< 1m) is rejected and preserves previous selection
+        vm.onManualLandmarkTapped(origin)
+        assertEquals(ManualLandmarkWarning.REJECTED_INVALID, vm.uiState.value.manualLandmarkWarning)
         assertTrue(vm.uiState.value.manualMapRejectedKeptPrevious)
         assertEquals(northLandmark, vm.uiState.value.manualLandmarkPoint)
 
-        // Later GPS fix with tighter accuracy must NOT affect frozen origin uncertainty
-        vm.onGpsFix(LocationFix(origin, accuracyMeters = 2f, provenance = LocationProvenance.LIVE))
-        vm.onManualLandmarkTapped(tooClose)
-        assertEquals(ManualLandmarkWarning.REJECTED_UNCERTAINTY, vm.uiState.value.manualLandmarkWarning)
+        // Nearby visible landmark ~15m away is accepted cleanly with no "too close" warning
+        val nearbyAcrossStreet = GeoPoint(30.04455, 31.2357)
+        vm.onManualLandmarkTapped(nearbyAcrossStreet)
+        assertNull(vm.uiState.value.manualLandmarkWarning)
+        assertEquals(nearbyAcrossStreet, vm.uiState.value.manualLandmarkPoint)
     }
 
     @Test
@@ -440,5 +441,145 @@ class QiblaManualMapViewModelTest {
         vm.onManualMapLoadSucceeded()
         assertEquals(ManualMapLoadState.LOADED, vm.uiState.value.manualMapLoadState)
         assertNotNull(vm.uiState.value.manualDraftLocation)
+    }
+
+    @Test
+    fun `step 2 landmark search is submit-only, biases to frozen origin, aligns without moving origin, and frames distant landmark`() {
+        val farEastLandmark = GeoPoint(30.0444, 31.2565) // ~2.0 km east of origin
+        val recordedCalls = mutableListOf<Pair<String, GeoPoint?>>()
+        val searchRepo = object : QiblaLocationSearchRepository {
+            override suspend fun search(query: String): List<QiblaSearchResult> = emptyList()
+            override suspend fun search(query: String, biasPoint: GeoPoint?): List<QiblaSearchResult> {
+                recordedCalls += query to biasPoint
+                return listOf(
+                    QiblaSearchResult(
+                        name = "الشروق",
+                        region = "محافظة القاهرة، مصر",
+                        point = farEastLandmark,
+                        isOfflineFallback = false,
+                    ),
+                )
+            }
+        }
+        val repo = RecordingLocationRepo()
+        val vm = createVm(hasMagnetometer = false, repo = repo, searchRepo = searchRepo)
+        vm.setLocation(origin, "Cairo", isManuallyPinned = true)
+        vm.enterManualAlignFromCurrentView()
+        assertEquals(ManualMapScreen.CHOOSE, vm.uiState.value.manualMapScreen)
+
+        // Typing must NEVER trigger geocoding
+        vm.onManualLandmarkSearchQueryChanged("مسجد آل حسن")
+        assertTrue(recordedCalls.isEmpty())
+        assertFalse(vm.uiState.value.hasManualAlignmentInteraction)
+
+        // Submit invokes repository once with frozen origin as biasPoint
+        vm.submitManualLandmarkSearch()
+        assertEquals(listOf("مسجد آل حسن" to origin), recordedCalls)
+        assertEquals(1, vm.uiState.value.manualLandmarkSearchResults.size)
+        assertTrue(vm.uiState.value.hasManualLandmarkSearched)
+
+        // Selecting searched landmark aligns bearing toward landmark, keeps typed query in search bar, and NEVER moves origin
+        val selected = vm.uiState.value.manualLandmarkSearchResults.single()
+        vm.onManualLandmarkSearchResultSelected(selected)
+
+        val after = vm.uiState.value
+        assertEquals(origin, after.manualMapAlignedOrigin)
+        assertEquals(origin, after.locationState.selectedLocation)
+        assertEquals(farEastLandmark, after.manualLandmarkPoint)
+        assertEquals(90.0, after.manualMapAngleDeg, 1.0)
+        assertTrue(after.hasManualAlignmentInteraction)
+        assertEquals(ManualAlignmentMode.EXACT_POINT, after.manualAlignmentMode)
+        assertEquals("Search bar preserves user's typed query instead of swapping to city", "مسجد آل حسن", after.manualLandmarkSearchQuery)
+        assertNull(after.manualLandmarkWarning)
+        assertTrue(after.manualLandmarkSearchResults.isEmpty())
+        assertTrue("2 km landmark should zoom out smoothly from 15.8 to frame both O and L", after.manualMapZoom < 14.0)
+        assertTrue(after.manualMapZoom >= QiblaViewModel.MANUAL_LANDMARK_SEARCH_MIN_ZOOM)
+        assertTrue("Origin pin on disk must never be modified by landmark search", repo.savedPins.isEmpty())
+        assertTrue("Pan/Pin search state must stay isolated", after.searchQuery.isEmpty())
+    }
+
+    @Test
+    fun `step 2 landmark search accepts nearby visible landmark without warning and rejects coincident point`() {
+        val vm = createVm(hasMagnetometer = false)
+        vm.onGpsFix(LocationFix(origin, accuracyMeters = 45f, provenance = LocationProvenance.LIVE))
+        vm.enterManualAlignFromCurrentView()
+
+        // Nearby 15m mosque is accepted cleanly without any "too close" warning
+        val nearbyPoint = GeoPoint(origin.latitude + 0.00014, origin.longitude)
+        vm.onManualLandmarkSearchQueryChanged("مسجد قريب")
+        vm.onManualLandmarkSearchResultSelected(
+            QiblaSearchResult("الشروق", "القاهرة", nearbyPoint, isOfflineFallback = false),
+        )
+        assertNull(vm.uiState.value.manualLandmarkWarning)
+        assertEquals(nearbyPoint, vm.uiState.value.manualLandmarkPoint)
+        assertEquals("مسجد قريب", vm.uiState.value.manualLandmarkSearchQuery)
+        val prevAngle = vm.uiState.value.manualMapAngleDeg
+
+        // Degenerate coincident point (literally user's own exact coordinate) is rejected and preserves previous alignment
+        vm.onManualLandmarkSearchResultSelected(
+            QiblaSearchResult("Same Spot", "Cairo", origin, isOfflineFallback = false),
+        )
+        val state = vm.uiState.value
+        assertEquals(ManualLandmarkWarning.REJECTED_INVALID, state.manualLandmarkWarning)
+        assertTrue(state.manualMapRejectedKeptPrevious)
+        assertEquals(nearbyPoint, state.manualLandmarkPoint)
+        assertEquals(prevAngle, state.manualMapAngleDeg, 1e-6)
+    }
+
+    @Test
+    fun `step 2 landmark search clears stale query on nudge or flip and ignores stale async results after leaving Choose`() = runBlocking {
+        val gate = kotlinx.coroutines.CompletableDeferred<List<QiblaSearchResult>>()
+        val searchRepo = object : QiblaLocationSearchRepository {
+            override suspend fun search(query: String): List<QiblaSearchResult> = emptyList()
+            override suspend fun search(query: String, biasPoint: GeoPoint?): List<QiblaSearchResult> = gate.await()
+        }
+        val vm = createVm(hasMagnetometer = false, searchRepo = searchRepo)
+        vm.setLocation(origin, "Cairo", isManuallyPinned = true)
+        vm.enterManualAlignFromCurrentView()
+
+        // Select a landmark, then nudge -> stale query clears cleanly
+        vm.onManualLandmarkSearchResultSelected(
+            QiblaSearchResult("Cairo Tower", "Cairo", northLandmark, isOfflineFallback = false),
+        )
+        assertEquals("Cairo Tower", vm.uiState.value.manualLandmarkSearchQuery)
+        vm.onManualMapNudge(5.0)
+        assertEquals("", vm.uiState.value.manualLandmarkSearchQuery)
+        assertNull(vm.uiState.value.manualLandmarkPoint)
+
+        // Start async search, then leave Step 2 before it returns -> stale results must be ignored
+        vm.onManualLandmarkSearchQueryChanged("Al-Azhar")
+        vm.submitManualLandmarkSearch()
+        assertTrue(vm.uiState.value.isManualLandmarkSearching)
+
+        vm.exitManualAlignToExplore()
+        assertFalse(vm.uiState.value.isManualLandmarkSearching)
+        gate.complete(listOf(QiblaSearchResult("Al-Azhar", "Cairo", eastLandmark, isOfflineFallback = false)))
+        kotlinx.coroutines.yield()
+
+        assertTrue(vm.uiState.value.manualLandmarkSearchResults.isEmpty())
+        assertFalse(vm.uiState.value.hasManualLandmarkSearched)
+    }
+
+    @Test
+    fun `computeLandmarkFitZoom keeps nearby zoom, zooms out for farther landmarks, and clamps safely`() {
+        // Nearby 120m landmark at zoom 15.8 -> keeps 15.8 (never zooms in)
+        val nearby = GeoPoint(origin.latitude + 0.001, origin.longitude)
+        assertEquals(15.8, QiblaViewModel.computeLandmarkFitZoom(origin, nearby, 15.8), 1e-6)
+
+        // 2 km landmark at zoom 15.8 -> zooms out smoothly between floor and 15.8
+        val medium = GeoPoint(origin.latitude, origin.longitude + 0.02)
+        val medZoom = QiblaViewModel.computeLandmarkFitZoom(origin, medium, 15.8)
+        assertTrue(medZoom in QiblaViewModel.MANUAL_LANDMARK_SEARCH_MIN_ZOOM..14.0)
+
+        // 50 km landmark -> clamped at MANUAL_LANDMARK_SEARCH_MIN_ZOOM
+        val distant = GeoPoint(origin.latitude + 0.45, origin.longitude)
+        assertEquals(
+            QiblaViewModel.MANUAL_LANDMARK_SEARCH_MIN_ZOOM,
+            QiblaViewModel.computeLandmarkFitZoom(origin, distant, 15.8),
+            1e-6,
+        )
+
+        // Already zoomed out below floor (e.g. 9.0) -> keeps 9.0 without throwing
+        assertEquals(9.0, QiblaViewModel.computeLandmarkFitZoom(origin, distant, 9.0), 1e-6)
     }
 }
