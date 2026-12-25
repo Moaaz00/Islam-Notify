@@ -111,7 +111,37 @@ enum class ManualMapLoadState {
 }
 
 /**
- * Result state for an explicit foreground-only location refresh inside Manual Map.
+ * Active unified location mode shared across Compass, Manual Map, and all fallback modes.
+ */
+enum class ActiveLocationMode {
+    GPS,
+    PINNED,
+    ONE_TIME,
+    NONE,
+}
+
+/**
+ * Draft mode selected inside the unified Location Picker before the user confirms or cancels.
+ */
+enum class LocationPickerDraftMode {
+    GPS,
+    PINNED,
+    ONE_TIME,
+}
+
+/**
+ * Single unified GPS accuracy tier shared across Compass, Manual Map, and Location Picker.
+ */
+enum class LocationAccuracyTier {
+    EXACT,
+    WEAK_INDOOR,
+    APPROXIMATE,
+    BEARING_UNRELIABLE,
+    UNAVAILABLE,
+}
+
+/**
+ * Result state for an explicit foreground-only location refresh (e.g., tapping GPS in Location Picker).
  */
 enum class ManualLocationRefreshStatus {
     IDLE,
@@ -135,6 +165,7 @@ data class QiblaUiState(
     val isAligned: Boolean = false,
     val isTooTilted: Boolean = false,
     val magneticHealth: MagneticHealth = MagneticHealth.CLEAN,
+    val isInitialLocationLoading: Boolean = false,
     val isCompassLocationRefreshing: Boolean = false,
     val compassHeadingLocation: GeoPoint? = null,
     val compassFieldLocation: GeoPoint? = null,
@@ -194,10 +225,13 @@ data class QiblaUiState(
     val helpInitialStepIndex: Int = 0,
     val isMethodPickerOpen: Boolean = false,
     val suggestion: QiblaSuggestion? = null,
-    // Stage 5: Pan/Pin mode + Search-on-Submit state
+    // Stage 5: Unified Location Picker (Pan/Pin + Pin/Unpin + GPS + Search-on-Submit)
     val isPanPinOpen: Boolean = false,
     val pendingPinLocation: GeoPoint? = null,
     val pendingPinLabel: String? = null,
+    val panPinDraftMode: LocationPickerDraftMode = LocationPickerDraftMode.GPS,
+    val panPinDraftWillClearPin: Boolean = false,
+    val panPinGpsFeedback: ManualLocationRefreshStatus = ManualLocationRefreshStatus.IDLE,
     val panPinZoom: Double = QiblaMapConfig.DEFAULT_ZOOM,
     val panPinCameraMoveToken: Int = 0,
     val isPinDragging: Boolean = false,
@@ -220,10 +254,32 @@ data class QiblaUiState(
             else -> ManualMapScreen.CHOOSE
         }
 
-    /** Effective Manual Map Qibla origin (`O`): session override > saved pin/GPS selection. */
-    val effectiveManualOrigin: GeoPoint?
+    /** Single source of truth for the active location across ALL Qibla modes (`oneTime > savedPin > liveGps`). */
+    val activeLocationPoint: GeoPoint?
         get() = sessionOriginOverride?.takeIf { it.isValid() }
             ?: locationState.selectedLocation?.takeIf { it.isValid() }
+
+    /** Single source of truth for the active location mode across ALL Qibla modes. */
+    val activeLocationMode: ActiveLocationMode
+        get() = when {
+            sessionOriginOverride?.isValid() == true -> ActiveLocationMode.ONE_TIME
+            locationState.isLocationManuallyPinned && locationState.selectedLocation?.isValid() == true ->
+                ActiveLocationMode.PINNED
+            locationState.selectedLocation?.isValid() == true -> ActiveLocationMode.GPS
+            else -> ActiveLocationMode.NONE
+        }
+
+    /** Single source of truth for the resolved city/place name across ALL Qibla modes. */
+    val activeLocationLabel: String?
+        get() = when (activeLocationMode) {
+            ActiveLocationMode.ONE_TIME -> sessionOriginLabel?.trim()?.takeIf { it.isNotEmpty() }
+            ActiveLocationMode.PINNED, ActiveLocationMode.GPS -> locationLabel?.trim()?.takeIf { it.isNotEmpty() }
+            ActiveLocationMode.NONE -> null
+        }
+
+    /** Effective Manual Map Qibla origin (`O`): delegates directly to the unified [activeLocationPoint]. */
+    val effectiveManualOrigin: GeoPoint?
+        get() = activeLocationPoint
 
     /** Explicit provenance of [effectiveManualOrigin] (never inferred solely from null accuracy). */
     val effectiveManualOriginProvenance: LocationProvenance?
@@ -281,13 +337,14 @@ data class QiblaUiState(
     val isSunTooHigh: Boolean
         get() = shadowGuidance is ShadowGuidance.SunTooHighOverhead
 
-    /** The field model is anchored to the device, or the user's pin when GPS is absent. */
+    /** The field model is anchored to the device GPS, or the user's pinned/one-time spot when GPS is absent. */
     val compassReferenceLocation: GeoPoint?
         get() = locationState.gpsFix?.point
+            ?: sessionOriginOverride?.takeIf { it.isValid() }
             ?: locationState.selectedLocation?.takeIf { locationState.isLocationManuallyPinned }
 
     val hasCompassLocation: Boolean
-        get() = !isCompassLocationRefreshing && hasSelectedLocation && compassReferenceLocation != null
+        get() = !isInitialLocationLoading && !isCompassLocationRefreshing && hasSelectedLocation && compassReferenceLocation != null
 
     private val hasCurrentCompassField: Boolean
         get() = compassReferenceLocation != null && compassFieldLocation == compassReferenceLocation
@@ -298,7 +355,9 @@ data class QiblaUiState(
     /** Approximate bearing uncertainty from the reported horizontal position accuracy. */
     val compassLocationErrorDeg: Double
         get() {
-            if (locationState.isLocationManuallyPinned) return 0.0
+            if (activeLocationMode == ActiveLocationMode.PINNED || activeLocationMode == ActiveLocationMode.ONE_TIME) {
+                return 0.0
+            }
             val accuracy = locationState.gpsFix?.accuracyMeters?.takeIf { it.isFinite() && it >= 0f }
             if (bearingResult == QiblaBearingResult.AtKaaba || bearingResult == QiblaBearingResult.Antipodal) {
                 return if (accuracy != null && accuracy <= 1f) 0.0 else 180.0
@@ -309,6 +368,21 @@ data class QiblaUiState(
             val crossTrackMeters = sin(distanceRadians) * 6_371_008.8
             if (accuracy >= crossTrackMeters) return 180.0
             return Math.toDegrees(asin(accuracy / crossTrackMeters))
+        }
+
+    /** Unified GPS accuracy tier shared across Compass, Manual Map, and Location Picker. */
+    val locationAccuracyTier: LocationAccuracyTier
+        get() = when {
+            activeLocationMode == ActiveLocationMode.PINNED ||
+                activeLocationMode == ActiveLocationMode.ONE_TIME -> LocationAccuracyTier.EXACT
+            activeLocationMode == ActiveLocationMode.NONE -> LocationAccuracyTier.UNAVAILABLE
+            compassLocationErrorDeg > QiblaViewModel.ALIGN_ENTER_TOLERANCE_DEG ->
+                LocationAccuracyTier.BEARING_UNRELIABLE
+            !hasFineLocationPermission && locationState.gpsFix != null ->
+                LocationAccuracyTier.APPROXIMATE
+            hasFineLocationPermission && locationState.gpsFix != null && locationState.isGpsWeak(25f) ->
+                LocationAccuracyTier.WEAK_INDOOR
+            else -> LocationAccuracyTier.EXACT
         }
 
     /** True when the sole reason [basicCompassHealth] is CAUTION is location uncertainty (not magnetic interference). */
@@ -332,10 +406,18 @@ data class QiblaUiState(
             else -> MagneticHealth.CLEAN
         }
 
-    val canShowBasicCompassDirection: Boolean
+    /**
+     * True when Basic Compass has a valid live heading & field to render on the dial.
+     * Remains `true` while tilted so the arrow, confidence cone, and cardinal ring stay calmly
+     * frozen underneath the frosted tilt overlay instead of unmounting or snapping North.
+     */
+    val hasLiveBasicCompassDial: Boolean
         get() = hasMagnetometer && hasCompassLocation && hasCurrentCompassHeading &&
             hasCurrentCompassField && compassFieldHealth != MagneticHealth.UNAVAILABLE &&
-            !isTooTilted && compassLocationErrorDeg < 45.0
+            compassLocationErrorDeg < 45.0
+
+    val canShowBasicCompassDirection: Boolean
+        get() = hasLiveBasicCompassDial && !isTooTilted
 
     /** Whether a magnetic compass can confirm alignment. */
     val isLiveHeadingTrustworthy: Boolean
@@ -377,7 +459,7 @@ data class QiblaUiState(
     val confidenceConeHalfAngleDeg: Float
         get() = QiblaFallbackMath.computeConfidenceConeHalfAngleDeg(
             health = when {
-                mode == QiblaMode.HONEST_COMPASS && !canShowBasicCompassDirection -> MagneticHealth.UNAVAILABLE
+                mode == QiblaMode.HONEST_COMPASS && !hasLiveBasicCompassDial -> MagneticHealth.UNAVAILABLE
                 mode == QiblaMode.HONEST_COMPASS -> basicCompassHealth
                 hasMagnetometer -> magneticHealth
                 else -> MagneticHealth.UNAVAILABLE
@@ -397,7 +479,7 @@ data class QiblaUiState(
             mode == QiblaMode.PAN_PIN -> 0.0
             mode == QiblaMode.MANUAL_MAP && !isManualGuideActive -> manualMapAngleDeg
             mode == QiblaMode.SHADOW_MATCH -> qiblaBearingDeg ?: 0.0
-            mode == QiblaMode.HONEST_COMPASS && !canShowBasicCompassDirection -> 0.0
+            mode == QiblaMode.HONEST_COMPASS && !hasLiveBasicCompassDial -> 0.0
             else -> headingDeg
         }
 
@@ -408,23 +490,24 @@ data class QiblaUiState(
      */
     val relativeArrowDeg: Double?
         get() = when {
-            mode == QiblaMode.HONEST_COMPASS && !canShowBasicCompassDirection -> null
+            mode == QiblaMode.HONEST_COMPASS && !hasLiveBasicCompassDial -> null
             else -> qiblaBearingDeg?.let { AngleMath.shortestAngleDelta(activeHeadingDeg, it) }
         }
 
-    /** `true` when the user has a valid selected location for rendering the map lens. */
+    /** `true` when the user has a valid active location (one-time, pinned, or GPS). */
     val hasSelectedLocation: Boolean
-        get() = locationState.selectedLocation?.isValid() == true
+        get() = activeLocationPoint != null
 
     /** `true` when a GPS fix exists alongside a manual pin, allowing one-tap recentering. */
     val canRecenterOnGps: Boolean
-        get() = locationState.gpsFix != null && locationState.isLocationManuallyPinned
+        get() = locationState.gpsFix != null &&
+            (locationState.isLocationManuallyPinned || sessionOriginOverride?.isValid() == true)
 
     /** `true` when the main lens should show a quiet weak-GPS chip (fine permission granted). */
     val showWeakGpsChip: Boolean
         get() = !isPanPinOpen &&
             hasSelectedLocation &&
-            !locationState.isLocationManuallyPinned &&
+            activeLocationMode == ActiveLocationMode.GPS &&
             hasFineLocationPermission &&
             locationState.gpsFix != null &&
             locationState.isGpsWeak(25f)
@@ -433,7 +516,7 @@ data class QiblaUiState(
     val showApproximateLocationChip: Boolean
         get() = !isPanPinOpen &&
             hasSelectedLocation &&
-            !locationState.isLocationManuallyPinned &&
+            activeLocationMode == ActiveLocationMode.GPS &&
             !hasFineLocationPermission &&
             locationState.gpsFix != null
 

@@ -2,10 +2,16 @@ package com.islamnotify.qibla.presentation
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +34,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -348,7 +355,12 @@ fun HonestCompassDialContent(
     val tickColor = if (isDark) Color(0xFF7B857B).copy(alpha = 0.45f) else Color(0xFF7D7B6E).copy(alpha = 0.35f)
 
     val health = uiState.basicCompassHealth
-    val hasSensor = uiState.hasMagnetometer && health != MagneticHealth.UNAVAILABLE
+    val isLoading = uiState.hasMagnetometer && (
+        uiState.isInitialLocationLoading ||
+            uiState.isCompassLocationRefreshing ||
+            (uiState.hasCompassLocation && !uiState.hasLiveBasicCompassDial && uiState.compassLocationErrorDeg < 45.0)
+        )
+    val hasSensor = uiState.hasMagnetometer && health != MagneticHealth.UNAVAILABLE && !isLoading
     val effectiveAligned = uiState.isAligned && uiState.isLiveHeadingTrustworthy
 
     val targetConeColor = when {
@@ -374,7 +386,7 @@ fun HonestCompassDialContent(
         label = "honestArrowColor",
     )
     val coneHalfAngle by animateFloatAsState(
-        targetValue = uiState.confidenceConeHalfAngleDeg,
+        targetValue = if (isLoading) 0f else uiState.confidenceConeHalfAngleDeg,
         animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
         label = "honestConeHalfAngle",
     )
@@ -460,6 +472,11 @@ fun HonestCompassDialContent(
                     lineHeight = 17.sp,
                 )
             }
+        } else if (isLoading) {
+            CompassLoadingDialContent(
+                lensSize = lensSize,
+                accentColor = palette.goodGlow,
+            )
         } else {
             if (arrowRotation != null) {
                 QiblaArrowOverlay(
@@ -471,6 +488,88 @@ fun HonestCompassDialContent(
             }
             UserCenterDot(isAligned = effectiveAligned)
         }
+    }
+}
+
+/**
+ * Calm breathing halo + orbital sweep around the centered 3D Kaaba medallion while the compass
+ * initializes or acquires fresh sensors after resume. Respects reduced-motion settings.
+ */
+@Composable
+private fun CompassLoadingDialContent(
+    lensSize: Dp,
+    accentColor: Color,
+) {
+    val animationsEnabled = remember { areSystemAnimationsEnabled() }
+    val ringSize = (lensSize * 0.46f).coerceIn(88.dp, 124.dp)
+    val medallionSize = (lensSize * 0.23f).coerceIn(44.dp, 58.dp)
+
+    val (breathScale, breathAlpha, orbitAngle) = if (animationsEnabled) {
+        val infinite = rememberInfiniteTransition(label = "compassLoadingDial")
+        val scale by infinite.animateFloat(
+            initialValue = 0.93f,
+            targetValue = 1.05f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "loadingBreathScale",
+        )
+        val alpha by infinite.animateFloat(
+            initialValue = 0.42f,
+            targetValue = 0.78f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "loadingBreathAlpha",
+        )
+        val angle by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "loadingOrbitAngle",
+        )
+        Triple(scale, alpha, angle)
+    } else {
+        Triple(1f, 0.55f, 0f)
+    }
+
+    Box(contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier
+                .size(ringSize)
+                .graphicsLayer {
+                    scaleX = breathScale
+                    scaleY = breathScale
+                    alpha = breathAlpha
+                }
+                .border(1.5.dp, accentColor.copy(alpha = 0.35f), CircleShape),
+        )
+        Canvas(
+            modifier = Modifier
+                .size(ringSize)
+                .graphicsLayer { rotationZ = orbitAngle },
+        ) {
+            val strokePx = 2.6.dp.toPx()
+            val inset = strokePx / 2f
+            drawArc(
+                color = accentColor,
+                startAngle = -90f,
+                sweepAngle = 82f,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = Size(size.width - strokePx, size.height - strokePx),
+                style = Stroke(width = strokePx, cap = StrokeCap.Round),
+            )
+        }
+        KaabaMedallion(
+            size = medallionSize,
+            isAligned = false,
+        )
     }
 }
 

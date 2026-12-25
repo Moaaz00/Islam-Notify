@@ -1,7 +1,9 @@
 package com.islamnotify.qibla.data.location
 
+import com.islamnotify.qibla.domain.model.GeoPoint
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -84,5 +86,19 @@ class OfflineCityMatcherTest {
         assertTrue(OfflineCityMatcher.match(cities, "zzzznonexistentcity999").isEmpty())
         assertTrue(OfflineCityMatcher.match(cities, "   ").isEmpty())
         assertTrue(OfflineCityMatcher.match(cities, "").isEmpty())
+    }
+
+    @Test
+    fun `findNearestCity resolves English and Arabic city names and returns null in remote ocean`() {
+        val cities = loadBundledCities()
+        val nearCairo = GeoPoint(30.06, 31.25)
+        val nearMecca = GeoPoint(21.43, 39.83)
+        val midPacific = GeoPoint(0.0, -150.0)
+
+        assertEquals("Cairo", OfflineCityMatcher.findNearestCity(cities, nearCairo, preferArabic = false))
+        assertEquals("القاهرة", OfflineCityMatcher.findNearestCity(cities, nearCairo, preferArabic = true))
+        assertEquals("مكة المكرمة", OfflineCityMatcher.findNearestCity(cities, nearMecca, preferArabic = true))
+        assertNull(OfflineCityMatcher.findNearestCity(cities, midPacific, preferArabic = false))
+        assertNull(OfflineCityMatcher.findNearestCity(cities, GeoPoint(Double.NaN, 31.0)))
     }
 }

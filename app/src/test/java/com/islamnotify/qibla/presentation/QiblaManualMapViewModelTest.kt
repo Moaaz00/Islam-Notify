@@ -363,7 +363,7 @@ class QiblaManualMapViewModelTest {
     }
 
     @Test
-    fun `draft edit cancel, session override without persist, explicit save, and leave clears override`() {
+    fun `draft edit cancel, session override without persist, explicit save, and shared override across modes`() {
         val repo = RecordingLocationRepo()
         val vm = createVm(hasMagnetometer = true, repo = repo)
         vm.setLocation(origin, isManuallyPinned = true)
@@ -383,8 +383,10 @@ class QiblaManualMapViewModelTest {
         assertEquals(shifted, vm.uiState.value.effectiveManualOrigin)
         assertTrue(repo.savedPins.isEmpty())
 
+        // Unified Location Model: switching to Compass keeps the shared one-time location active!
         vm.selectMethod(QiblaMode.HONEST_COMPASS)
-        assertNull(vm.uiState.value.sessionOriginOverride)
+        assertEquals(shifted, vm.uiState.value.sessionOriginOverride)
+        assertEquals(shifted, vm.uiState.value.activeLocationPoint)
         assertEquals(origin, vm.uiState.value.locationState.selectedLocation)
 
         vm.selectMethod(QiblaMode.MANUAL_MAP)

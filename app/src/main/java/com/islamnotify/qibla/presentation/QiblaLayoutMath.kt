@@ -23,6 +23,7 @@ object QiblaLayoutMath {
     const val MIN_RING_SIDE_CLEARANCE_DP: Float = 10f
 
     const val MIN_LENS_SIZE_DP: Float = 176f
+    const val MIN_COMPASS_LENS_SIZE_DP: Float = 152f
     const val MAX_LENS_SIZE_DP: Float = 272f
 
     const val MIN_PAN_PIN_MAP_HEIGHT_DP: Float = 220f
@@ -33,6 +34,94 @@ object QiblaLayoutMath {
 
     /** Font scale at or above which action buttons stack vertically to avoid label truncation. */
     const val BUTTON_STACK_FONT_SCALE_THRESHOLD: Float = 1.25f
+
+    /** Sheet height below which compact vertical rhythm is used. */
+    const val COMPACT_HEIGHT_THRESHOLD_DP: Float = 560f
+
+    /**
+     * Deterministic height for a single action button inside the Compass guidance footer,
+     * scaling cleanly up to `2.0f` accessibility font scale while keeping at least `48 dp`.
+     */
+    fun computeCompassFooterButtonHeightDp(fontScale: Float): Float {
+        val safeScale = fontScale.coerceIn(1f, 2.0f)
+        return maxOf(48f, (13.5f * 1.45f * safeScale) + 20f)
+    }
+
+    /**
+     * Deterministic footer slot height inside `QiblaCompassGuidanceCard` (identical across
+     * Loading, Normal, Aligned, Tilted, Amber, Red, and Offline states).
+     */
+    fun computeCompassFooterHeightDp(
+        stackActions: Boolean,
+        fontScale: Float,
+    ): Float {
+        val singleBtn = computeCompassFooterButtonHeightDp(fontScale)
+        return if (stackActions) singleBtn * 2f + 8f else singleBtn
+    }
+
+    /**
+     * Deterministic fixed height for `QiblaCompassGuidanceCard` depending strictly on viewport
+     * geometry & font scale (never on compass state), guaranteeing 0px layout jumps across state
+     * transitions while preventing text/button clipping up to `2.0f` font scale and keeping short
+     * screens comfortable.
+     */
+    fun computeCompassGuidanceCardHeightDp(
+        isCompactHeight: Boolean,
+        stackActions: Boolean,
+        fontScale: Float,
+    ): Float {
+        val safeScale = fontScale.coerceIn(1f, 2.0f)
+        val verticalPadding = if (isCompactHeight && !stackActions && safeScale <= 1.1f) 18f else 24f
+        val footerGap = if (isCompactHeight && !stackActions && safeScale <= 1.1f) 6f else 8f
+        val footerHeight = computeCompassFooterHeightDp(stackActions, safeScale)
+        val copyHeight = when {
+            stackActions -> (20f * 2f + 17f * 2f) * safeScale + 10f
+            safeScale >= 1.15f -> (20f * 2f + 17f * 2f) * safeScale + 6f
+            isCompactHeight -> 60f * safeScale
+            else -> 68f * safeScale
+        }
+        return verticalPadding + copyHeight + footerGap + footerHeight
+    }
+
+    /**
+     * Computes the circular Compass dial diameter so that short screens (`360×640`, `320×568`)
+     * keep the status pill, dial, guidance card, and bottom dock above the fold whenever feasible,
+     * while never shrinking below [MIN_COMPASS_LENS_SIZE_DP] or exceeding [computeLensSizeDp].
+     */
+    fun computeCompassLensSizeDp(
+        sheetWidthDp: Float,
+        sheetHeightDp: Float,
+        fontScale: Float,
+    ): Float {
+        val standardMax = computeLensSizeDp(sheetWidthDp, sheetHeightDp)
+        val isCompactHeight = sheetHeightDp < COMPACT_HEIGHT_THRESHOLD_DP
+        val stackActions = shouldStackActionButtons(sheetWidthDp, fontScale)
+        val safeScale = fontScale.coerceIn(1f, 2.0f)
+        val sectionGap = if (isCompactHeight) 8f else 12f
+        val sheetVerticalPadding = if (isCompactHeight) 20f else 28f
+        val statusPillHeight = 20f + 14f * safeScale
+        val cardHeight = computeCompassGuidanceCardHeightDp(isCompactHeight, stackActions, safeScale)
+        val dockHeight = if (stackActions) {
+            maxOf(56f, 38f * safeScale + 18f) * 2f + 8f
+        } else {
+            maxOf(56f, 38f * safeScale + 18f)
+        }
+        val availableStageHeight = sheetHeightDp -
+            sheetVerticalPadding -
+            statusPillHeight -
+            cardHeight -
+            dockHeight -
+            (sectionGap * 3f) -
+            8f
+        val heightFitLens = availableStageHeight - STAGE_HEIGHT_EXTRA_DP
+        return minOf(standardMax, heightFitLens).coerceIn(MIN_COMPASS_LENS_SIZE_DP, standardMax)
+    }
+
+    fun computeCompassLensSize(
+        sheetWidth: Dp,
+        sheetHeight: Dp,
+        fontScale: Float,
+    ): Dp = computeCompassLensSizeDp(sheetWidth.value, sheetHeight.value, fontScale).dp
 
     /**
      * Computes the circular map lens diameter in `dp` so the outer [computeCardinalRingSizeDp]

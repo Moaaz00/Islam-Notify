@@ -1,5 +1,6 @@
 package com.islamnotify.qibla.data.location
 
+import com.islamnotify.qibla.domain.math.AngleMath
 import com.islamnotify.qibla.domain.model.GeoPoint
 import java.util.Locale
 import kotlinx.serialization.Serializable
@@ -24,6 +25,7 @@ data class OfflineCity(
  */
 object OfflineCityMatcher {
     const val DEFAULT_MAX_RESULTS: Int = 5
+    const val DEFAULT_REVERSE_MAX_DISTANCE_KM: Double = 150.0
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -97,6 +99,36 @@ object OfflineCityMatcher {
             .sortedWith(compareBy<RankedMatch>({ it.rank }, { it.nameLength }, { it.originalIndex }))
             .take(limit)
             .map { it.result }
+    }
+
+    /**
+     * Finds the nearest bundled city within [maxDistanceKm] of [point], returning its localized
+     * display name (Arabic when [preferArabic] is true and available, otherwise English) or `null`
+     * if [point] is invalid, [cities] is empty, or no city is within [maxDistanceKm].
+     */
+    fun findNearestCity(
+        cities: List<OfflineCity>,
+        point: GeoPoint,
+        maxDistanceKm: Double = DEFAULT_REVERSE_MAX_DISTANCE_KM,
+        preferArabic: Boolean = false,
+    ): String? {
+        if (!point.isValid() || cities.isEmpty() || !maxDistanceKm.isFinite() || maxDistanceKm <= 0.0) {
+            return null
+        }
+        var bestCity: OfflineCity? = null
+        var bestDistanceKm = Double.POSITIVE_INFINITY
+        for (city in cities) {
+            val cityPoint = GeoPoint(city.lat, city.lng)
+            if (!cityPoint.isValid()) continue
+            val dist = AngleMath.haversineDistanceKm(point, cityPoint)
+            if (dist <= maxDistanceKm && dist < bestDistanceKm) {
+                bestDistanceKm = dist
+                bestCity = city
+            }
+        }
+        val winner = bestCity ?: return null
+        val useArabic = preferArabic && winner.nameAr.isNotBlank()
+        return (if (useArabic) winner.nameAr else winner.name).trim().takeIf { it.isNotEmpty() }
     }
 
     /** Normalizes Latin case and common Arabic letter/diacritic variants for forgiving matching. */

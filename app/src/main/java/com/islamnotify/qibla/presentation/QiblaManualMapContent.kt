@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -175,13 +176,13 @@ internal fun QiblaManualMapSection(
     ) -> Unit,
 ) {
     val palette = rememberQiblaPalette()
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val outerLayoutDirection = LocalLayoutDirection.current
+    val isRtl = outerLayoutDirection == LayoutDirection.Rtl
     val screen = uiState.manualMapScreen
     val isLocation = screen == ManualMapScreen.LOCATION
     val isChoose = screen == ManualMapScreen.CHOOSE
     val isFace = screen == ManualMapScreen.FACE
     val isQibla = screen == ManualMapScreen.QIBLA
-    val isDraftEditing = isLocation && uiState.isManualDraftEditing
     val mapShape = RoundedCornerShape(21.dp)
 
     val cameraTarget = when {
@@ -302,22 +303,6 @@ internal fun QiblaManualMapSection(
                 TurnTowardPlaceIllustration(
                     modifier = Modifier.fillMaxSize(),
                 )
-            }
-
-            // Screen 1 Draft crosshair
-            if (isDraftEditing) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val cx = size.width / 2f
-                    val cy = size.height / 2f
-                    val arm = 14.dp.toPx()
-                    drawCircle(color = Color.White.copy(alpha = 0.8f), radius = 14.dp.toPx(), center = Offset(cx, cy))
-                    drawCircle(color = Color(0xFF344637), radius = 14.dp.toPx(), center = Offset(cx, cy), style = Stroke(2.dp.toPx()))
-                    drawCircle(color = Color(0xFF253E36), radius = 3.dp.toPx(), center = Offset(cx, cy))
-                    drawLine(Color(0xFF344637), Offset(cx - 20.dp.toPx(), cy), Offset(cx - 9.dp.toPx(), cy), 2.4.dp.toPx(), StrokeCap.Round)
-                    drawLine(Color(0xFF344637), Offset(cx + 9.dp.toPx(), cy), Offset(cx + 20.dp.toPx(), cy), 2.4.dp.toPx(), StrokeCap.Round)
-                    drawLine(Color(0xFF344637), Offset(cx, cy - 20.dp.toPx()), Offset(cx, cy - 9.dp.toPx()), 2.4.dp.toPx(), StrokeCap.Round)
-                    drawLine(Color(0xFF344637), Offset(cx, cy + 9.dp.toPx()), Offset(cx, cy + 20.dp.toPx()), 2.4.dp.toPx(), StrokeCap.Round)
-                }
             }
 
             // Screen 2 (`Choose`) & Screen 4 (`Qibla`) passive geographic overlays (NEVER mirrored in RTL!)
@@ -479,37 +464,40 @@ internal fun QiblaManualMapSection(
             if (!isFace) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        // Top-left: Edit location pill (Screen 1) OR North-up compass button (Screen 2) OR Lock badge (Screen 4)
+                        // Top-left: Edit location pill (Screen 1 -> opens unified Location Picker) OR North-up button (Screen 2) OR Lock badge (Screen 4)
                         when {
-                            isLocation && !isDraftEditing && !uiState.isManualMapExpanded -> {
-                                Surface(
-                                    onClick = onStartDraftEdit,
-                                    modifier = Modifier
-                                        .align(Alignment.TopStart)
-                                        .padding(12.dp)
-                                        .heightIn(min = 44.dp),
-                                    shape = RoundedCornerShape(24.dp),
-                                    color = Color(0xFFFFFEFA),
-                                    shadowElevation = 3.dp,
-                                    border = BorderStroke(0.5.dp, Color(0x14343921)),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            isLocation && !uiState.isManualMapExpanded -> {
+                                CompositionLocalProvider(LocalLayoutDirection provides outerLayoutDirection) {
+                                    Surface(
+                                        onClick = onEditPositionClick,
+                                        modifier = Modifier
+                                            .align(Alignment.TopStart)
+                                            .padding(12.dp)
+                                            .heightIn(min = 44.dp)
+                                            .testTag("qibla_mm_location_pill"),
+                                        shape = RoundedCornerShape(24.dp),
+                                        color = Color(0xFFFFFEFA),
+                                        shadowElevation = 3.dp,
+                                        border = BorderStroke(0.5.dp, Color(0x14343921)),
                                     ) {
-                                        SimpleVectorIcon(
-                                            kind = GuideIconKind.EDIT,
-                                            tint = Color(0xFF2D4136),
-                                            modifier = Modifier.size(17.dp),
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.qibla_mm_edit_position),
-                                            color = Color(0xFF2D4136),
-                                            fontFamily = MainFont,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            SimpleVectorIcon(
+                                                kind = GuideIconKind.EDIT,
+                                                tint = Color(0xFF2D4136),
+                                                modifier = Modifier.size(17.dp),
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.qibla_mm_edit_position),
+                                                color = Color(0xFF2D4136),
+                                                fontFamily = MainFont,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -568,7 +556,7 @@ internal fun QiblaManualMapSection(
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
-                                    .padding(start = 12.dp, top = if (isDraftEditing) 12.dp else 64.dp),
+                                    .padding(start = 12.dp, top = 64.dp),
                             ) {
                                 MapScaleBar(meters = scaleMeters, widthDp = scaleWidthDp.dp)
                             }
@@ -657,8 +645,8 @@ internal fun QiblaManualMapSection(
                             }
                         }
 
-                        // Bottom-left Expand/Shrink button (Screen 1 only, not while editing)
-                        if (isLocation && !isDraftEditing) {
+                        // Bottom-left Expand/Shrink button (Screen 1 only)
+                        if (isLocation) {
                             val expandCd = stringResource(
                                 if (uiState.isManualMapExpanded) R.string.qibla_mm_collapse_cd
                                 else R.string.qibla_mm_expand_cd,
@@ -684,8 +672,8 @@ internal fun QiblaManualMapSection(
                             }
                         }
 
-                        // Bottom-right Recenter button (Screens 1 & 2, not while editing)
-                        if ((isLocation || isChoose) && !isDraftEditing) {
+                        // Bottom-right Recenter button (Screens 1 & 2, viewport only)
+                        if (isLocation || isChoose) {
                             Surface(
                                 onClick = {
                                     if (isChoose || uiState.locationState.gpsFix != null) onShowMyPosition()
@@ -791,7 +779,7 @@ internal fun QiblaManualMapSection(
             }
 
             // Optional inspected road name pill on Screen 1 exploration only
-            val showInspectedRoad = isLocation && !isDraftEditing && !uiState.isManualMapExpanded &&
+            val showInspectedRoad = isLocation && !uiState.isManualMapExpanded &&
                 (uiState.inspectedRoadName != null || uiState.hasInspectedUnnamedRoad)
             if (showInspectedRoad) {
                 Surface(
@@ -848,21 +836,61 @@ internal fun QiblaManualMapSection(
             }
         }
 
+        // Unified calm GPS accuracy hint below map on Screen 1 when GPS accuracy affects map/bearing
+        val mapAccuracyHintText = if (isLocation && !uiState.isManualMapExpanded) {
+            when (uiState.locationAccuracyTier) {
+                LocationAccuracyTier.BEARING_UNRELIABLE ->
+                    stringResource(R.string.qibla_mm_kaaba_gps_hint)
+                LocationAccuracyTier.WEAK_INDOOR -> {
+                    val meters = uiState.locationState.gpsFix?.accuracyMeters
+                        ?.takeIf { it.isFinite() && it > 0f }
+                        ?.roundToInt()
+                    if (meters != null) {
+                        stringResource(R.string.qibla_mm_weak_gps_hint, meters)
+                    } else {
+                        stringResource(R.string.qibla_gps_weak_hint)
+                    }
+                }
+                LocationAccuracyTier.APPROXIMATE ->
+                    stringResource(R.string.qibla_mm_approx_gps_hint)
+                LocationAccuracyTier.EXACT, LocationAccuracyTier.UNAVAILABLE -> null
+            }
+        } else {
+            null
+        }
+        if (mapAccuracyHintText != null) {
+            Surface(
+                onClick = onEditPositionClick,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = palette.cautionSoft,
+                border = BorderStroke(1.dp, palette.caution.copy(alpha = 0.30f)),
+            ) {
+                Text(
+                    text = mapAccuracyHintText,
+                    color = palette.caution,
+                    fontFamily = MainFont,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+        }
+
         // Copy block (hidden when map is expanded)
         if (!uiState.isManualMapExpanded) {
             Spacer(Modifier.height(10.dp))
             ManualGuideCopyBlock(
                 uiState = uiState,
-                isDraftEditing = isDraftEditing,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 104.dp)
+                    .heightIn(min = 96.dp)
                     .padding(horizontal = 4.dp),
             )
-            if (isLocation && !isDraftEditing) {
-                ManualProvenanceRow(uiState = uiState, onRefreshLocation = onRefreshDeviceLocation)
-                Spacer(Modifier.height(4.dp))
-            }
         } else {
             Spacer(Modifier.height(12.dp))
         }
@@ -885,64 +913,6 @@ internal fun QiblaManualMapSection(
                         fontSize = 17.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
-                }
-            }
-            isDraftEditing -> {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Button(
-                        onClick = onUseDraftForSession,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp),
-                        shape = RoundedCornerShape(18.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.qibla_mm_draft_apply),
-                            fontFamily = MainFont,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OutlinedButton(
-                            onClick = onCancelDraftEdit,
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.qibla_cancel),
-                                color = MaterialTheme.colorScheme.onBackground,
-                                fontFamily = MainFont,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = onSaveDraftAsPin,
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.qibla_mm_save_location),
-                                color = MaterialTheme.colorScheme.primary,
-                                fontFamily = MainFont,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
                 }
             }
             isQibla -> {
@@ -1208,14 +1178,12 @@ private fun ManualGuideProgressBar(
 @Composable
 private fun ManualGuideCopyBlock(
     uiState: QiblaUiState,
-    isDraftEditing: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val (titleRes, bodyRes, tipRes) = when {
-        isDraftEditing -> Triple(R.string.qibla_mm_draft_title, R.string.qibla_mm_draft_prompt, null)
         uiState.manualMapScreen == ManualMapScreen.LOCATION -> {
-            val prov = uiState.effectiveManualOriginProvenance
-            val isManual = prov == LocationProvenance.MANUAL_PIN || prov == LocationProvenance.SESSION_OVERRIDE
+            val isManual = uiState.activeLocationMode == ActiveLocationMode.PINNED ||
+                uiState.activeLocationMode == ActiveLocationMode.ONE_TIME
             Triple(
                 R.string.qibla_mm_loc_title,
                 when {
@@ -1405,79 +1373,6 @@ private fun ManualChooseGuidanceDialog(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ManualProvenanceRow(
-    uiState: QiblaUiState,
-    onRefreshLocation: () -> Unit,
-) {
-    val palette = rememberQiblaPalette()
-    val statusText = when (uiState.manualLocationRefreshStatus) {
-        ManualLocationRefreshStatus.REFRESHING -> stringResource(R.string.qibla_mm_loc_refreshing)
-        ManualLocationRefreshStatus.NO_PERMISSION -> stringResource(R.string.qibla_mm_loc_no_permission)
-        ManualLocationRefreshStatus.APPROXIMATE_ONLY -> stringResource(R.string.qibla_mm_loc_approx_only)
-        ManualLocationRefreshStatus.TIMEOUT -> stringResource(R.string.qibla_mm_loc_timeout)
-        ManualLocationRefreshStatus.UNAVAILABLE -> stringResource(R.string.qibla_mm_loc_unavailable)
-        ManualLocationRefreshStatus.IDLE -> null
-    }
-    if (statusText != null) {
-        Surface(
-            shape = CircleShape,
-            color = palette.cautionSoft,
-            border = BorderStroke(0.5.dp, palette.caution.copy(alpha = 0.3f)),
-        ) {
-            Text(
-                text = statusText,
-                color = palette.caution,
-                fontFamily = MainFont,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            )
-        }
-        return
-    }
-    val prov = uiState.effectiveManualOriginProvenance ?: return
-    val provLabel = stringResource(
-        when (prov) {
-            LocationProvenance.LIVE -> R.string.qibla_mm_prov_live
-            LocationProvenance.CACHED -> R.string.qibla_mm_prov_cached
-            LocationProvenance.SAVED -> R.string.qibla_mm_prov_saved
-            LocationProvenance.MANUAL_PIN -> R.string.qibla_mm_prov_pin
-            LocationProvenance.SESSION_OVERRIDE -> R.string.qibla_mm_prov_session
-            LocationProvenance.CITY_CENTER -> R.string.qibla_mm_prov_saved
-            LocationProvenance.DEFAULT_FALLBACK -> R.string.qibla_mm_prov_saved
-        },
-    )
-    val gps = uiState.locationState.gpsFix
-    val accLabel = if (prov != LocationProvenance.MANUAL_PIN && prov != LocationProvenance.SESSION_OVERRIDE) {
-        gps?.accuracyMeters?.takeIf { it.isFinite() && it > 0f }?.roundToInt()?.let { meters ->
-            stringResource(R.string.qibla_mm_prov_accuracy, meters)
-        }
-    } else {
-        null
-    }
-    val combined = listOfNotNull(provLabel, accLabel).joinToString(" · ")
-    Surface(
-        onClick = onRefreshLocation,
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Text(
-            text = combined,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontFamily = MainFont,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            style = tightTextStyle,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-        )
     }
 }
 

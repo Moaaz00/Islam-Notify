@@ -16,11 +16,28 @@
     <string name="qibla_turn_left">Turn left</string>
     <string name="qibla_turn_right">Turn right</string>
     <string name="qibla_hold_flat">Hold phone flat</string>
+    <string name="qibla_tilt_overlay_subtitle">Compass pauses until level</string>
+    <string name="qibla_tilt_card_title">Lay your phone flat, screen up</string>
+    <string name="qibla_tilt_card_subtitle">The compass resumes automatically once level.</string>
+    <string name="qibla_tilt_strip">Waiting for phone to lie flat…</string>
 
     <!-- Auto-rotate / Compass prompts -->
     <string name="qibla_auto_aligned_title">You are facing Qibla</string>
-    <string name="qibla_auto_turn_left_title">Turn left until the arrow points up</string>
-    <string name="qibla_auto_turn_right_title">Turn right until the arrow points up</string>
+    <string name="qibla_auto_aligned_subtitle">Hold steady — you can begin your prayer.</string>
+    <string name="qibla_auto_turn_left_title">Turn slowly left toward the pointer</string>
+    <string name="qibla_auto_turn_right_title">Turn slowly right toward the pointer</string>
+    <string name="qibla_compass_turn_subtitle">Hold phone flat, away from metal &amp; magnets.</string>
+    <string name="qibla_compass_strip_steady_city">Compass steady · %1$s · %2$d°</string>
+    <string name="qibla_compass_strip_steady_bearing">Compass steady · %1$d°</string>
+    <string name="qibla_compass_strip_steady">Compass steady</string>
+    <string name="qibla_compass_strip_aligned_city">Aligned with Qibla · %1$s · %2$d°</string>
+    <string name="qibla_compass_strip_aligned_bearing">Aligned with Qibla · %1$d°</string>
+    <string name="qibla_compass_strip_aligned">Aligned with Qibla</string>
+    <string name="qibla_compass_strip_unavailable">Use Map works without a compass</string>
+    <string name="qibla_loc_tap_to_change">Tap to change</string>
+    <string name="qibla_loc_gps_fallback">My location</string>
+    <string name="qibla_loc_generic_fallback">Location</string>
+    <string name="qibla_loc_pin_exact_sub">Pin exact spot</string>
     <string name="qibla_meta_city_bearing">%1$s · Kaaba angle: %2$d°</string>
     <string name="qibla_meta_bearing_only">Kaaba angle: %1$d°</string>
     <string name="qibla_meta_at_kaaba">You are at the Kaaba</string>
@@ -100,6 +117,12 @@
     <string name="qibla_gps_weak_hint">GPS is weak indoors — slide the map onto your building.</string>
     <string name="qibla_gps_weak_hint_meters">GPS is weak indoors (~%1$d m off) — slide the map onto your building.</string>
     <string name="qibla_gps_approx_hint">Using approximate location — slide the map onto your building.</string>
+    <string name="qibla_gps_kaaba_hint">Near Kaaba: slide the map onto your exact spot for accuracy.</string>
+    <string name="qibla_mm_weak_gps_hint">Indoor GPS is ~%1$d m wide — tap your location to adjust if needed.</string>
+    <string name="qibla_mm_approx_gps_hint">Approximate location — tap your location to adjust on the map.</string>
+    <string name="qibla_mm_kaaba_gps_hint">Near Kaaba — tap your location to pinpoint your exact spot.</string>
+    <string name="qibla_pin_location_cd">Pin location</string>
+    <string name="qibla_unpin_location_cd">Unpin location</string>
     <string name="qibla_gps_chip_weak">GPS ~%1$d m off · Change location</string>
     <string name="qibla_gps_chip_approx">Approximate location · Change location</string>
     <string name="qibla_gps_btn_note_weak">GPS ~%1$d m off</string>
@@ -143,6 +166,7 @@
     <string name="qibla_suggest_caution_title">Something nearby may be affecting your compass. Try Use Map for a clearer result.</string>
     <string name="qibla_suggest_metal_title">Metal, walls, or magnets nearby are affecting the compass. Try calibrating in a figure-8 or switch to Use Map.</string>
     <string name="qibla_suggest_align_map_cta">Use Map</string>
+    <string name="qibla_verify_map_cta">Verify on Map</string>
     <string name="qibla_calibrate_cta">Calibrate</string>
     <string name="qibla_suggest_offline_title">Offline — map details may not load.</string>
     <string name="qibla_suggest_use_shadow_cta">Use Sun Shadow</string>
@@ -151,13 +175,21 @@
 
     <!-- Compass (default v1 mode) -->
     <string name="qibla_compass_offline_cd">Qibla compass</string>
-    <string name="qibla_compass_caution_pill">Uncertain reading</string>
-    <string name="qibla_compass_jammed_pill">Compass interfered</string>
+    <string name="qibla_compass_caution_pill">Uncertain accuracy</string>
+    <string name="qibla_compass_jammed_pill">Magnetic interference</string>
     <string name="qibla_compass_unavailable_pill">No compass sensor</string>
+    <string name="qibla_compass_caution_card_title">Nearby metal may affect accuracy</string>
+    <string name="qibla_compass_caution_card_subtitle">Step away from magnets, calibrate, or check on the map.</string>
+    <string name="qibla_compass_caution_offline_subtitle">Step away from metal or magnetic cases, then calibrate.</string>
+    <string name="qibla_compass_jammed_card_title">Strong magnetic interference</string>
+    <string name="qibla_compass_jammed_card_subtitle">Move away from metal or cases, calibrate, or use the map.</string>
+    <string name="qibla_compass_jammed_offline_subtitle">Remove magnetic cases, move 2 steps from metal, and calibrate.</string>
     <string name="qibla_compass_caution_guidance">Hold your phone flat and step away from metal or magnetic cases.</string>
     <string name="qibla_compass_interference_guidance">Remove magnetic cases and move a couple of steps away from walls or metal.</string>
     <string name="qibla_compass_offline_interference_tip">Move away from metal or magnetic cases, then hold your phone flat.</string>
     <string name="qibla_compass_unavailable_notice">This phone doesn\'t have a compass. Use the map to find Qibla.</string>
+    <string name="qibla_compass_loading_card_title">Preparing compass &amp; location</string>
+    <string name="qibla_compass_loading_card_subtitle">Hold your phone flat for a moment.</string>
     <string name="qibla_compass_clean_meta">Ready · Hold phone flat</string>
     <string name="qibla_compass_clean_meta_city">%1$s · Kaaba angle: %2$d°</string>
     <string name="qibla_compass_caution_meta">Hold flat and move away from metal</string>
@@ -184,9 +216,10 @@
     <string name="qibla_tut_compass_s4_title">Line up with the top pointer</string>
     <string name="qibla_tut_compass_s4_body">Hold your phone flat and turn slowly until the Kaaba arrow meets the pointer at the top.</string>
     <string name="qibla_tut_compass_tip">If the arrow feels off, open Other ways and choose Use Map.</string>
-    <string name="qibla_compass_waiting">Getting ready…</string>
+    <string name="qibla_compass_waiting">Finding direction…</string>
     <string name="qibla_compass_location_needed">Location needed</string>
     <string name="qibla_compass_location_guidance">Set your location to find Qibla.</string>
+    <string name="qibla_compass_location_subtitle">Pick your city or place a pin on the map.</string>
     <string name="qibla_compass_checking_guidance">Hold your phone flat for a moment.</string>
     <string name="qibla_compass_location_accuracy">Your location isn\'t accurate enough here. Pick your exact spot on the map.</string>
 

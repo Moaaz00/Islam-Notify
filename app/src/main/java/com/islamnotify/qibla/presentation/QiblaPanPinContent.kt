@@ -60,8 +60,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -99,6 +102,7 @@ internal fun QiblaPanPinSection(
     onPanPinCameraTargetChanged: (GeoPoint) -> Unit,
     onPanPinDragStateChanged: (Boolean) -> Unit,
     onMovePendingPinToGps: () -> Unit,
+    onTogglePinned: () -> Unit = {},
     onConfirmLocation: () -> Unit,
     onCancel: () -> Unit,
     panPinMapContent: @Composable (
@@ -142,9 +146,19 @@ internal fun QiblaPanPinSection(
             lineHeight = 17.sp,
         )
 
-        // Calm amber hint when indoor GPS is weak (> 25m accuracy with Fine permission) OR when
-        // only Approximate location permission was granted.
+        // Unified calm amber hint when GPS needs attention (no-permission/unavailable feedback,
+        // near-Kaaba weak GPS, indoor weak GPS, or approximate permission only).
         val locationHintText = when {
+            uiState.panPinGpsFeedback == ManualLocationRefreshStatus.REFRESHING ->
+                stringResource(R.string.qibla_mm_loc_refreshing)
+            uiState.panPinGpsFeedback == ManualLocationRefreshStatus.NO_PERMISSION ->
+                stringResource(R.string.qibla_mm_loc_no_permission)
+            uiState.panPinGpsFeedback == ManualLocationRefreshStatus.TIMEOUT ->
+                stringResource(R.string.qibla_mm_loc_timeout)
+            uiState.panPinGpsFeedback == ManualLocationRefreshStatus.UNAVAILABLE ->
+                stringResource(R.string.qibla_mm_loc_unavailable)
+            uiState.locationAccuracyTier == LocationAccuracyTier.BEARING_UNRELIABLE ->
+                stringResource(R.string.qibla_gps_kaaba_hint)
             uiState.showWeakGpsHintInPanPin -> {
                 val accuracy = uiState.locationState.gpsFix?.accuracyMeters
                     ?.takeIf { it.isFinite() && it > 0f }
@@ -387,24 +401,87 @@ internal fun QiblaPanPinSection(
                 modifier = Modifier.align(Alignment.Center),
             )
 
-            // Jump pan camera back to the blue GPS dot when available
-            if (uiState.locationState.gpsFix != null) {
-                Surface(
-                    onClick = onMovePendingPinToGps,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(10.dp)
-                        .size(44.dp),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    shadowElevation = 3.dp,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
+            // Icon-only Pin / Unpin circular button on the opposite corner from the GPS button
+            val isDraftPinned = uiState.panPinDraftMode == LocationPickerDraftMode.PINNED
+            val pinCd = stringResource(
+                if (isDraftPinned) R.string.qibla_unpin_location_cd
+                else R.string.qibla_pin_location_cd,
+            )
+            Surface(
+                onClick = onTogglePinned,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(10.dp)
+                    .size(48.dp)
+                    .testTag("qibla_picker_pin_btn")
+                    .semantics { contentDescription = pinCd },
+                shape = CircleShape,
+                color = if (isDraftPinned) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.surface
+                },
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (isDraftPinned) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant
+                    },
+                ),
+                shadowElevation = 3.dp,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (isDraftPinned) {
+                        UnpinThumbtackIcon(
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    } else {
+                        ThumbtackPinIcon(
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+
+            // Clean icon-only GPS button on the bottom-end corner (opaque active blue surface when in GPS draft)
+            val hasGps = uiState.locationState.gpsFix != null
+            val isDraftGps = uiState.panPinDraftMode == LocationPickerDraftMode.GPS && hasGps
+            val isRefreshingGps = uiState.panPinGpsFeedback == ManualLocationRefreshStatus.REFRESHING
+            val surfaceColor = MaterialTheme.colorScheme.surface
+            val isDarkSurface = surfaceColor.luminance() < 0.5f
+            val gpsBlue = if (isDarkSurface) Color(0xFF60A5FA) else Color(0xFF1A73E8)
+            val gpsActiveContainer = gpsBlue.copy(alpha = if (isDarkSurface) 0.22f else 0.14f)
+                .compositeOver(surfaceColor)
+            Surface(
+                onClick = onMovePendingPinToGps,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(10.dp)
+                    .size(48.dp)
+                    .testTag("qibla_picker_gps_btn"),
+                shape = CircleShape,
+                color = if (isDraftGps) gpsActiveContainer else surfaceColor,
+                border = BorderStroke(
+                    width = if (isDraftGps) 1.5.dp else 1.dp,
+                    color = if (isDraftGps) gpsBlue else MaterialTheme.colorScheme.outlineVariant,
+                ),
+                shadowElevation = 3.dp,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (isRefreshingGps) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = gpsBlue,
+                        )
+                    } else {
                         Icon(
                             painter = painterResource(R.drawable.ic_my_location),
                             contentDescription = stringResource(R.string.qibla_jump_to_gps_cd),
-                            tint = Color(0xFF1A73E8),
+                            tint = if (hasGps) gpsBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -473,7 +550,7 @@ private fun NorthUpBadge(modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.semantics { contentDescription = cd },
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         shadowElevation = 2.dp,
     ) {
@@ -578,6 +655,89 @@ private fun CenterTeardropPin(
                 center = Offset(cx, h * 0.36f),
             )
         }
+    }
+}
+
+@Composable
+internal fun ThumbtackPinIcon(
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val s = size.minDimension / 24f
+        val stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val body = Path().apply {
+            moveTo(8f * s, 3f * s)
+            lineTo(16f * s, 3f * s)
+            cubicTo(17.1f * s, 3f * s, 17.5f * s, 4.4f * s, 16.7f * s, 5.2f * s)
+            lineTo(15f * s, 6.8f * s)
+            lineTo(15f * s, 11f * s)
+            lineTo(18.2f * s, 13.6f * s)
+            cubicTo(18.7f * s, 14f * s, 19f * s, 14.6f * s, 19f * s, 15.2f * s)
+            lineTo(19f * s, 16f * s)
+            lineTo(5f * s, 16f * s)
+            lineTo(5f * s, 15.2f * s)
+            cubicTo(5f * s, 14.6f * s, 5.3f * s, 14f * s, 5.8f * s, 13.6f * s)
+            lineTo(9f * s, 11f * s)
+            lineTo(9f * s, 6.8f * s)
+            lineTo(7.3f * s, 5.2f * s)
+            cubicTo(6.5f * s, 4.4f * s, 6.9f * s, 3f * s, 8f * s, 3f * s)
+            close()
+        }
+        drawPath(body, color = tint, style = stroke)
+        drawLine(
+            color = tint,
+            start = Offset(12f * s, 16f * s),
+            end = Offset(12f * s, 21.5f * s),
+            strokeWidth = 2.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+@Composable
+internal fun UnpinThumbtackIcon(
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val s = size.minDimension / 24f
+        val stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        // Diagonal slash across thumbtack
+        drawLine(
+            color = tint,
+            start = Offset(3.5f * s, 3.5f * s),
+            end = Offset(20.5f * s, 20.5f * s),
+            strokeWidth = 2.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+        // Pin stem
+        drawLine(
+            color = tint,
+            start = Offset(12f * s, 16f * s),
+            end = Offset(12f * s, 21.5f * s),
+            strokeWidth = 2.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+        // Upper right cap
+        val topRight = Path().apply {
+            moveTo(9.5f * s, 3f * s)
+            lineTo(16f * s, 3f * s)
+            cubicTo(17.1f * s, 3f * s, 17.5f * s, 4.4f * s, 16.7f * s, 5.2f * s)
+            lineTo(15f * s, 6.8f * s)
+            lineTo(15f * s, 10.2f * s)
+        }
+        drawPath(topRight, color = tint, style = stroke)
+        // Lower left base
+        val lowerLeft = Path().apply {
+            moveTo(9f * s, 9.8f * s)
+            lineTo(9f * s, 11f * s)
+            lineTo(5.8f * s, 13.6f * s)
+            cubicTo(5.3f * s, 14f * s, 5f * s, 14.6f * s, 5f * s, 15.2f * s)
+            lineTo(5f * s, 16f * s)
+            lineTo(15.5f * s, 16f * s)
+        }
+        drawPath(lowerLeft, color = tint, style = stroke)
     }
 }
 

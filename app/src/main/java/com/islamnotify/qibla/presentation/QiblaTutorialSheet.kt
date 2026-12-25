@@ -489,30 +489,33 @@ private fun TutorialIllustration(
             QiblaMode.HONEST_COMPASS -> {
                 when (stepIndex) {
                     0 -> {
-                        // Step 1: Remove magnetic case/clasp pulling away from phone
-                        val shift = motion * 22.dp.toPx()
-                        val phoneRectTopLeft = Offset(cx - 50.dp.toPx() - shift * 0.35f, cy - 38.dp.toPx())
+                        // Step 1: Remove magnetic case/clasp pulling away from phone (geometrically centered)
+                        val shift = motion * 18.dp.toPx()
+                        val phoneW = 48.dp.toPx()
+                        val phoneH = 78.dp.toPx()
+                        val phoneCenterX = cx - 34.dp.toPx() - shift * 0.3f
+                        val phoneRectTopLeft = Offset(phoneCenterX - phoneW / 2f, cy - phoneH / 2f)
                         drawRoundRect(
                             color = surface,
                             topLeft = phoneRectTopLeft,
-                            size = Size(50.dp.toPx(), 78.dp.toPx()),
+                            size = Size(phoneW, phoneH),
                             cornerRadius = CornerRadius(10.dp.toPx()),
                         )
                         drawRoundRect(
                             color = primary,
                             topLeft = phoneRectTopLeft,
-                            size = Size(50.dp.toPx(), 78.dp.toPx()),
+                            size = Size(phoneW, phoneH),
                             cornerRadius = CornerRadius(10.dp.toPx()),
                             style = Stroke(2.2.dp.toPx()),
                         )
                         // Unmistakable U-shaped horseshoe magnet with silver pole tips + slash, pulling away
-                        val magCenter = Offset(cx + 32.dp.toPx() + shift, cy)
+                        val magCenter = Offset(cx + 34.dp.toPx() + shift * 0.55f, cy)
                         val magnetW = 24.dp.toPx()
                         val magnetArmH = 16.dp.toPx()
                         val magnetTop = magCenter.y - 14.dp.toPx()
                         val magnetStroke = 6.5.dp.toPx()
                         val tipColor = Color(0xFFBDC3C7)
-                        drawCircle(palette.terraSoft.copy(alpha = 0.7f), radius = 25.dp.toPx(), center = magCenter)
+                        drawCircle(palette.terraSoft.copy(alpha = 0.7f), radius = 24.dp.toPx(), center = magCenter)
                         // Left & right arms pointing down (classic horseshoe magnet silhouette)
                         drawLine(
                             color = palette.terra,
@@ -556,26 +559,28 @@ private fun TutorialIllustration(
                         // Crisp "keep away" diagonal slash across the magnet badge
                         drawLine(
                             color = palette.terra.copy(alpha = 0.85f),
-                            start = Offset(magCenter.x - 18.dp.toPx(), magCenter.y + 18.dp.toPx()),
-                            end = Offset(magCenter.x + 18.dp.toPx(), magCenter.y - 18.dp.toPx()),
+                            start = Offset(magCenter.x - 17.dp.toPx(), magCenter.y + 17.dp.toPx()),
+                            end = Offset(magCenter.x + 17.dp.toPx(), magCenter.y - 17.dp.toPx()),
                             strokeWidth = 2.6.dp.toPx(),
                             cap = StrokeCap.Round,
                         )
                     }
                     1 -> {
-                        // Step 2: Step 2 paces away from metal/laptop bar
+                        // Step 2: Step 2 paces away from metal/laptop bar (geometrically balanced around cx)
+                        val wallLeft = cx - 72.dp.toPx()
+                        val wallW = 18.dp.toPx()
                         drawRoundRect(
                             color = outline.copy(alpha = 0.7f),
-                            topLeft = Offset(cx - 94.dp.toPx(), cy - 36.dp.toPx()),
-                            size = Size(18.dp.toPx(), 72.dp.toPx()),
+                            topLeft = Offset(wallLeft, cy - 38.dp.toPx()),
+                            size = Size(wallW, 76.dp.toPx()),
                             cornerRadius = CornerRadius(4.dp.toPx()),
                         )
                         // Spacing dashed arrow
-                        val endX = cx + 18.dp.toPx() + motion * 32.dp.toPx()
+                        val endX = cx + 22.dp.toPx() + motion * 30.dp.toPx()
                         drawLine(
                             color = palette.caution,
-                            start = Offset(cx - 66.dp.toPx(), cy),
-                            end = Offset(endX - 18.dp.toPx(), cy),
+                            start = Offset(wallLeft + wallW + 10.dp.toPx(), cy),
+                            end = Offset(endX - 24.dp.toPx(), cy),
                             strokeWidth = 2.4.dp.toPx(),
                             pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())),
                             cap = StrokeCap.Round,
@@ -634,9 +639,9 @@ private fun TutorialIllustration(
                         )
                     }
                     else -> {
-                        // Step 4: Kaaba arrow turns smoothly to line up with the fixed top phone pointer
-                        val r = 56.dp.toPx()
-                        val center = Offset(cx, cy + 8.dp.toPx())
+                        // Step 4: Kaaba arrow turns smoothly to line up with the fixed top phone pointer (centered)
+                        val r = 54.dp.toPx()
+                        val center = Offset(cx, cy + 2.dp.toPx())
                         drawCircle(surface, radius = r, center = center)
                         drawCircle(
                             color = if (motion > 0.85f) palette.goodGlow else outline,
@@ -660,14 +665,14 @@ private fun TutorialIllustration(
                             drawLine(
                                 color = palette.good,
                                 start = center,
-                                end = Offset(cx, center.y - 26.dp.toPx()),
+                                end = Offset(cx, center.y - 25.dp.toPx()),
                                 strokeWidth = 4.5.dp.toPx(),
                                 cap = StrokeCap.Round,
                             )
-                            drawCircle(Color(0xFFFDFCF9), radius = 14.dp.toPx(), center = Offset(cx, center.y - 38.dp.toPx()))
-                            drawCircle(outline, radius = 14.dp.toPx(), center = Offset(cx, center.y - 38.dp.toPx()), style = Stroke(1.2.dp.toPx()))
+                            drawCircle(Color(0xFFFDFCF9), radius = 14.dp.toPx(), center = Offset(cx, center.y - 37.dp.toPx()))
+                            drawCircle(outline, radius = 14.dp.toPx(), center = Offset(cx, center.y - 37.dp.toPx()), style = Stroke(1.2.dp.toPx()))
                             drawIsometricKaaba(
-                                origin = Offset(cx - 10.dp.toPx(), center.y - 48.dp.toPx()),
+                                origin = Offset(cx - 10.dp.toPx(), center.y - 47.dp.toPx()),
                                 canvasSize = 20.dp.toPx(),
                             )
                         }

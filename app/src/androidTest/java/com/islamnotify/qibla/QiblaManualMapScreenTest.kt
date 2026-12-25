@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -298,5 +299,39 @@ class QiblaManualMapScreenTest {
         rule.onNodeWithText(str(R.string.qibla_mm_retry)).performClick()
         assertTrue(retried)
         rule.onNodeWithText(str(R.string.qibla_mm_next_step)).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun step1EditLocationPill_keepsEditLabelAndOpensUnifiedPicker() {
+        var pickerOpened = false
+        val state = QiblaUiState(
+            mode = QiblaMode.MANUAL_MAP,
+            hasMagnetometer = true,
+            locationState = QiblaLocationState(
+                selectedLocation = origin,
+                isLocationManuallyPinned = true,
+                gpsFix = LocationFix(origin, 12f, provenance = LocationProvenance.LIVE),
+            ),
+            locationLabel = "Cairo",
+            bearingResult = bearing,
+            manualMapStage = ManualMapStage.EXPLORE,
+            manualMapLoadState = ManualMapLoadState.LOADED,
+        )
+        rule.setContent {
+            IslamNotifyTheme {
+                QiblaScreen(
+                    uiState = state,
+                    onChangeLocationClick = { pickerOpened = true },
+                    manualMapContent = { _, _, _, _, _, _, _, _, _, _, _, _, modifier ->
+                        Box(modifier = modifier.background(Color.LightGray))
+                    },
+                )
+            }
+        }
+
+        rule.onNodeWithTag("qibla_mm_location_pill").assertIsDisplayed().performClick()
+        assertTrue(pickerOpened)
+        rule.onNodeWithText(str(R.string.qibla_mm_edit_position)).assertIsDisplayed()
+        rule.onNodeWithText("Pinned", substring = true).assertDoesNotExist()
     }
 }

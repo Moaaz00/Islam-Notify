@@ -73,4 +73,45 @@ class QiblaLayoutMathTest {
         assertTrue(tall in QiblaLayoutMath.MIN_PAN_PIN_MAP_HEIGHT_DP..QiblaLayoutMath.MAX_PAN_PIN_MAP_HEIGHT_DP)
         assertTrue(tall >= compact && compact >= small)
     }
+
+    @Test
+    fun `compass layout scales cleanly for short screens and up to 2_0x font scale without clipping`() {
+        val viewports = listOf(
+            Triple(320f, 400f, 1.0f), // tiny short screen
+            Triple(360f, 470f, 1.0f), // classic compact 640dp phone with bottom nav
+            Triple(360f, 580f, 1.0f), // standard 800dp phone
+            Triple(412f, 690f, 1.0f), // large Pixel-class phone
+            Triple(360f, 580f, 1.5f), // large accessibility text
+            Triple(360f, 580f, 2.0f), // maximum Android 14+ accessibility text
+            Triple(320f, 480f, 1.8f), // narrow + huge text
+        )
+
+        for ((width, height, scale) in viewports) {
+            val isCompact = height < QiblaLayoutMath.COMPACT_HEIGHT_THRESHOLD_DP
+            val stack = QiblaLayoutMath.shouldStackActionButtons(width, scale)
+            val lens = QiblaLayoutMath.computeCompassLensSizeDp(width, height, scale)
+            val cardHeight = QiblaLayoutMath.computeCompassGuidanceCardHeightDp(isCompact, stack, scale)
+            val footerHeight = QiblaLayoutMath.computeCompassFooterHeightDp(stack, scale)
+            val singleBtn = QiblaLayoutMath.computeCompassFooterButtonHeightDp(scale)
+
+            assertTrue("lens $lens below min for ${width}x$height@$scale", lens >= QiblaLayoutMath.MIN_COMPASS_LENS_SIZE_DP)
+            assertTrue("lens $lens above max for ${width}x$height@$scale", lens <= QiblaLayoutMath.MAX_LENS_SIZE_DP)
+            assertTrue("button $singleBtn below 48dp touch target", singleBtn >= 48f)
+            if (stack) {
+                assertTrue("stacked footer $footerHeight must hold 2 buttons + gap", footerHeight >= singleBtn * 2f + 8f - 0.1f)
+            }
+            val minCopyRoom = (if (stack || scale >= 1.15f) 74f else 56f) * scale
+            assertTrue(
+                "card $cardHeight too tight for copy ($minCopyRoom) + footer ($footerHeight) at scale $scale",
+                cardHeight >= minCopyRoom + footerHeight + 24f,
+            )
+        }
+
+        // Standard 360x800 phone (sheet ~580dp) at 1.0x fits completely above the fold without scroll
+        val standardLens = QiblaLayoutMath.computeCompassLensSizeDp(360f, 580f, 1.0f)
+        val standardStage = QiblaLayoutMath.computeStageHeightDp(standardLens)
+        val standardCard = QiblaLayoutMath.computeCompassGuidanceCardHeightDp(false, false, 1.0f)
+        val totalStandard = 28f + 34f + standardStage + standardCard + 56f + 36f + 8f
+        assertTrue("Standard 360x800 phone must fit above fold (was $totalStandard dp)", totalStandard <= 580f + 1f)
+    }
 }
