@@ -10,8 +10,6 @@ import com.islamnotify.qibla.domain.model.MagneticHealth
 import com.islamnotify.qibla.domain.model.QiblaBearingResult
 import com.islamnotify.qibla.domain.model.QiblaLocationState
 import com.islamnotify.qibla.domain.model.QiblaMode
-import com.islamnotify.qibla.domain.model.ShadowGuidance
-import com.islamnotify.qibla.domain.sensor.HeadingProviderType
 import kotlin.math.asin
 import kotlin.math.sin
 
@@ -20,16 +18,13 @@ import kotlin.math.sin
  * ("Suggest & Assist, Never Hijack").
  */
 enum class QiblaSuggestion {
-    /** Sustained magnetic interference while in Live Compass (offers Align with Map). */
+    /** Sustained magnetic interference or sensor timeout while in Compass (offers Align with Map). */
     SWITCH_TO_MANUAL_MAP,
 
-    /** Offline while in a map mode during sunny daytime (offers Sun Shadow). */
-    OFFLINE_USE_SHADOW,
-
-    /** Offline while in a map mode at night with a magnetometer (offers Simple Compass). */
+    /** Offline while in a map mode with a magnetometer (offers Simple Compass). */
     OFFLINE_USE_COMPASS,
 
-    /** Offline while in a map mode with no usable sun and no magnetometer. */
+    /** Offline while in a map mode with no magnetometer. */
     OFFLINE_LIMITED_MAP,
 }
 
@@ -38,14 +33,11 @@ enum class QiblaSuggestion {
  */
 enum class QiblaMethodBadge {
     READY,
-    READY_SUNNY,
     RECOMMENDED_NOW,
     WORKS_NEAR_METAL,
     WORKS_OFFLINE,
     METAL_NEARBY,
     NO_COMPASS_SENSOR,
-    SUN_TOO_HIGH,
-    DAYTIME_ONLY,
 }
 
 /**
@@ -145,6 +137,7 @@ enum class ManualLocationRefreshStatus {
     IDLE,
     REFRESHING,
     NO_PERMISSION,
+    LOCATION_OFF,
     APPROXIMATE_ONLY,
     TIMEOUT,
     UNAVAILABLE,
@@ -154,7 +147,7 @@ enum class ManualLocationRefreshStatus {
  * Immutable UI state for the unified Qibla screen shell (Model A: Suggest & Assist, Never Hijack).
  */
 data class QiblaUiState(
-    val mode: QiblaMode = QiblaMode.AUTO_ROTATE_MAP,
+    val mode: QiblaMode = QiblaMode.HONEST_COMPASS,
     val locationState: QiblaLocationState = QiblaLocationState(),
     val locationLabel: String? = null,
     val bearingResult: QiblaBearingResult? = null,
@@ -244,8 +237,7 @@ data class QiblaUiState(
     val hasSearched: Boolean = false,
     val isSearchOfflineFallback: Boolean = false,
     val hasFineLocationPermission: Boolean = false,
-    // Stage 6: Offline fallbacks (Shadow Match + Honest Compass)
-    val shadowGuidance: ShadowGuidance? = null,
+    val hasCompassSensorTimedOut: Boolean = false,
     val hasMapTilesOrInternet: Boolean = true,
 ) {
     /** Single derived visible screen of the four-screen Manual Map guide. */
@@ -332,14 +324,6 @@ data class QiblaUiState(
     val qiblaBearingDeg: Double?
         get() = (effectiveManualBearingResult as? QiblaBearingResult.Bearing)?.degreesFromTrueNorth
 
-    /** `true` when sunlight produces a usable cast shadow (`0° < elevation <= 80°`). */
-    val isSunUsable: Boolean
-        get() = shadowGuidance is ShadowGuidance.Usable
-
-    /** `true` when the sun is nearly overhead (`elevation > 80°`), making shadows too short. */
-    val isSunTooHigh: Boolean
-        get() = shadowGuidance is ShadowGuidance.SunTooHighOverhead
-
     /** The field model is anchored to the device GPS, or the user's pinned/one-time spot when GPS is absent. */
     val compassReferenceLocation: GeoPoint?
         get() = locationState.gpsFix?.point
@@ -350,10 +334,18 @@ data class QiblaUiState(
         get() = !isInitialLocationLoading && !isCompassLocationRefreshing && hasSelectedLocation && compassReferenceLocation != null
 
     private val hasCurrentCompassField: Boolean
-        get() = compassReferenceLocation != null && compassFieldLocation == compassReferenceLocation
+        get() {
+            val ref = compassReferenceLocation ?: return false
+            val fieldLoc = compassFieldLocation ?: return false
+            return AngleMath.haversineDistanceKm(fieldLoc, ref) < QiblaViewModel.WMM_UPDATE_DISTANCE_THRESHOLD_KM
+        }
 
     val hasCurrentCompassHeading: Boolean
-        get() = compassReferenceLocation != null && compassHeadingLocation == compassReferenceLocation
+        get() {
+            val ref = compassReferenceLocation ?: return false
+            val headingLoc = compassHeadingLocation ?: return false
+            return AngleMath.haversineDistanceKm(headingLoc, ref) < QiblaViewModel.WMM_UPDATE_DISTANCE_THRESHOLD_KM
+        }
 
     /** Approximate bearing uncertainty from the reported horizontal position accuracy. */
     val compassLocationErrorDeg: Double
@@ -431,35 +423,7 @@ data class QiblaUiState(
             hasMagnetometer && magneticHealth == MagneticHealth.CLEAN
         }
 
-    /** `true` when Live Compass should render its honest amber/terracotta confidence cone. */
-    val showLiveConfidenceCone: Boolean
-        get() = mode == QiblaMode.AUTO_ROTATE_MAP &&
-            hasMagnetometer &&
-            magneticHealth != MagneticHealth.CLEAN
-
-    /**
-     * Angle (relative to screen top = Qibla `0°`) where the gray shadow guide line sits in
-     * [QiblaMode.SHADOW_MATCH]. `null` when sun is not usable or bearing is unavailable.
-     */
-    val shadowGuideAngleDeg: Double?
-        get() {
-            val bearing = qiblaBearingDeg ?: return null
-            val usable = shadowGuidance as? ShadowGuidance.Usable ?: return null
-            return QiblaFallbackMath.shadowGuideAngleDeg(bearing, usable.shadowAzimuthDegrees)
-        }
-
-    /**
-     * Angle (relative to screen top = Qibla `0°`) where the sun indicator sits in
-     * [QiblaMode.SHADOW_MATCH] (strictly opposite the shadow line).
-     */
-    val sunIconAngleDeg: Double?
-        get() {
-            val bearing = qiblaBearingDeg ?: return null
-            val usable = shadowGuidance as? ShadowGuidance.Usable ?: return null
-            return QiblaFallbackMath.sunIconAngleDeg(bearing, usable.sunAzimuthDegrees)
-        }
-
-    /** Translucent confidence cone half-angle in degrees for Honest Compass / interfered Live Compass. */
+    /** Translucent confidence cone half-angle in degrees for Honest Compass. */
     val confidenceConeHalfAngleDeg: Float
         get() = QiblaFallbackMath.computeConfidenceConeHalfAngleDeg(
             health = when {
@@ -475,14 +439,13 @@ data class QiblaUiState(
     /**
      * Heading currently displayed by the map camera and True North cardinal ring.
      *
-     * Strictly uses `0°` (North-up) in Pan/Pin mode, [manualMapAngleDeg] during manual alignment
-     * or locked Step 2, and [qiblaBearingDeg] in Shadow Match (so Qibla arrow points straight up).
+     * Strictly uses `0°` (North-up) in Pan/Pin mode and [manualMapAngleDeg] during manual
+     * alignment or locked Step 2.
      */
     val activeHeadingDeg: Double
         get() = when {
             mode == QiblaMode.PAN_PIN -> 0.0
             mode == QiblaMode.MANUAL_MAP && !isManualGuideActive -> manualMapAngleDeg
-            mode == QiblaMode.SHADOW_MATCH -> qiblaBearingDeg ?: 0.0
             mode == QiblaMode.HONEST_COMPASS && !hasLiveBasicCompassDial -> 0.0
             else -> headingDeg
         }

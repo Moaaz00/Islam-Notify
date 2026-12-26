@@ -11,12 +11,10 @@ import com.islamnotify.qibla.data.location.QiblaLocationSearchRepository
 import com.islamnotify.qibla.data.location.QiblaSearchResult
 import com.islamnotify.qibla.data.map.QiblaMapConfig
 import com.islamnotify.qibla.data.network.QiblaConnectivityObserver
-import com.islamnotify.qibla.domain.QiblaModeResolver
 import com.islamnotify.qibla.domain.math.AngleMath
 import com.islamnotify.qibla.domain.math.LandmarkTapEvaluation
 import com.islamnotify.qibla.domain.math.ManualMapReference
 import com.islamnotify.qibla.domain.math.QiblaCalculator
-import com.islamnotify.qibla.domain.math.SolarCalculator
 import com.islamnotify.qibla.domain.model.GeoPoint
 import com.islamnotify.qibla.domain.model.LocationFix
 import com.islamnotify.qibla.domain.model.LocationProvenance
@@ -24,15 +22,13 @@ import com.islamnotify.qibla.domain.model.MagneticHealth
 import com.islamnotify.qibla.domain.model.QiblaBearingResult
 import com.islamnotify.qibla.domain.model.QiblaLocationState
 import com.islamnotify.qibla.domain.model.QiblaMode
-import com.islamnotify.qibla.domain.model.QiblaModeInputs
-import com.islamnotify.qibla.domain.model.ShadowGuidance
-import com.islamnotify.qibla.domain.sensor.GyroTurnTracker
 import com.islamnotify.qibla.domain.sensor.HeadingAccuracy
 import com.islamnotify.qibla.domain.sensor.HeadingProviderType
 import com.islamnotify.qibla.domain.sensor.HeadingReading
 import com.islamnotify.qibla.domain.sensor.MagneticHealthReport
 import com.islamnotify.qibla.domain.sensor.TiltGuard
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.abs
 import kotlin.math.cos
@@ -58,11 +54,11 @@ import kotlinx.coroutines.sync.Mutex
 
 /**
  * ViewModel for the unified Qibla screen shell (**Model A: "Suggest & Assist, Never Hijack"**):
- * - Picks the smartest initial mode **ONCE** on launch (never starts on `AUTO_ROTATE_MAP` when
- *   `!hasMagnetometer`).
+ * - Picks the smartest initial mode **ONCE** on launch (`HONEST_COMPASS` when a magnetometer exists,
+ *   `MANUAL_MAP` otherwise).
  * - Once on a mode, **NEVER** forcibly swaps `mode` out from under the user mid-session.
- * - Surfaces calm, dismissible 1-tap suggestions for sustained magnetic interference or offline
- *   map state — while rendering an honest confidence cone directly inside Live Compass.
+ * - Surfaces calm, dismissible 1-tap suggestions for sustained magnetic interference, compass
+ *   timeout, or offline map state — while rendering an honest confidence cone inside Compass.
  * - Provides a single `selectMethod(...)` entry point wired to the `Other ways` bottom sheet.
  */
 @HiltViewModel
@@ -75,6 +71,7 @@ class QiblaViewModel internal constructor(
     private val connectivityObserver: QiblaConnectivityObserver? = null,
     private val appLocationSource: QiblaAppLocationSource? = null,
     private val elapsedMillis: () -> Long = clockMillis,
+    private val currentLanguageTag: () -> String = { Locale.getDefault().language },
 ) : ViewModel() {
 
     @Inject
@@ -95,8 +92,13 @@ class QiblaViewModel internal constructor(
         elapsedMillis = SystemClock::elapsedRealtime,
     )
 
+    private data class AnchoredGpsLabel(
+        val point: GeoPoint,
+        val label: String,
+        val languageTag: String,
+    )
+
     private val workScope: CoroutineScope = overrideScope ?: viewModelScope
-    private val gyroTurnTracker = GyroTurnTracker()
 
     // One-shot startup pick tracking: once true, NO background event may swap `mode`.
     private var hasPickedInitialMode: Boolean = false
@@ -109,6 +111,9 @@ class QiblaViewModel internal constructor(
     private var needsGyroAnchor: Boolean = false
     private var hasUserLocationMutation: Boolean = false
     private var hasCompletedInitialLocationRefresh: Boolean = false
+    private var gpsRefreshGeneration: Long = 0L
+    private var lastPersistedGpsPoint: GeoPoint? = null
+    private var lastPersistedGpsLabel: String? = null
     private val persistedLocationLoaded = CompletableDeferred<Unit>()
     private val appLocationRefresh = Mutex()
     private var internalSmoothedHeadingDeg: Double? = null
@@ -123,6 +128,8 @@ class QiblaViewModel internal constructor(
     private var sensorLocation: GeoPoint? = null
     private var tiltEnterStartMillis: Long? = null
     private var lastHeadingSampleElapsedMillis: Long? = null
+    private var hasObservedAdvancingClock: Boolean = false
+    private var lastAlignmentHapticMillis: Long = Long.MIN_VALUE
     private var lastAppLocationRefreshCompletedMillis: Long? = null
     private var hasPausedSession: Boolean = false
 
@@ -137,7 +144,6 @@ class QiblaViewModel internal constructor(
     private var initialHealthSampleCount: Int = 0
     private var dismissedSuggestion: QiblaSuggestion? = null
     private var offlineDebounceJob: Job? = null
-    private var lastShadowLocation: GeoPoint? = null
 
     // Saved snapshot so Cancel / Confirm in Pan/Pin restores prior mode cleanly without hijacking.
     private var savedModeBeforePanPin: QiblaMode? = null
@@ -145,7 +151,7 @@ class QiblaViewModel internal constructor(
     private var savedManualAngleBeforePanPin: Double = 0.0
     private var savedManualGuideBeforePanPin: Boolean = false
     private var pendingLabelOrigin: GeoPoint? = null
-    private var lastGpsLabel: String? = null
+    private var anchoredGpsLabel: AnchoredGpsLabel? = null
     private var searchJob: Job? = null
     private var manualLandmarkSearchJob: Job? = null
     private var manualRefreshJob: Job? = null
@@ -212,7 +218,6 @@ class QiblaViewModel internal constructor(
             if (!shouldApply) return
 
             val bearing = QiblaCalculator.calculate(point)
-            val shadow = computeShadowGuidanceFor(point, clockMillis())
             var appliedLocationState: QiblaLocationState? = null
             _uiState.update { current ->
                 if (hasUserLocationMutation) return@update current
@@ -224,11 +229,15 @@ class QiblaViewModel internal constructor(
                     isLocationManuallyPinned = persisted.state.isLocationManuallyPinned,
                 )
                 appliedLocationState = mergedLocation
+                if (!persisted.state.isLocationManuallyPinned) {
+                    lastPersistedGpsPoint = point
+                    lastPersistedGpsLabel = persisted.label
+                    recordGpsLabel(point, persisted.label)
+                }
                 val updated = current.copy(
                     locationState = mergedLocation,
                     locationLabel = persisted.label,
                     bearingResult = bearing,
-                    shadowGuidance = shadow,
                     isInitialLocationLoading = if (persisted.state.isLocationManuallyPinned) {
                         false
                     } else {
@@ -258,22 +267,65 @@ class QiblaViewModel internal constructor(
     }
 
     /**
-     * Collects heading, magnetic health, and optional pure-gyro azimuth streams concurrently.
+     * Collects heading and magnetic health streams concurrently.
      * Cancelling the caller coroutine cleanly unregisters all underlying sensor listeners.
      */
     suspend fun collectSensors() = coroutineScope {
         lastGameRotationAzimuthDeg = null
         resetCompassReadings()
+        setCompassSensorTimedOut(false)
+        var headingStreamEnded = false
+        var fieldStreamEnded = false
+        val hasMag = _uiState.value.hasMagnetometer
+        val collectStartMillis = elapsedMillis()
         try {
-            launch { sensorSource.headingReadings().collect(::onHeadingReading) }
-            launch { sensorSource.magneticHealthReports().collect(::onMagneticHealthReport) }
-            // Guide-only gameRotationAzimuthDegrees() collection intentionally removed in Trial 2B.
+            launch {
+                try {
+                    sensorSource.headingReadings().collect(::onHeadingReading)
+                } finally {
+                    if (currentCoroutineContext().isActive) {
+                        headingStreamEnded = true
+                        if (hasMag && (lastCompassHeadingMillis == null || lastCompassFieldMillis == null)) {
+                            setCompassSensorTimedOut(true)
+                        }
+                    }
+                }
+            }
+            launch {
+                try {
+                    sensorSource.magneticHealthReports().collect(::onMagneticHealthReport)
+                } finally {
+                    if (currentCoroutineContext().isActive) {
+                        fieldStreamEnded = true
+                        if (hasMag && (lastCompassHeadingMillis == null || lastCompassFieldMillis == null)) {
+                            setCompassSensorTimedOut(true)
+                        }
+                    }
+                }
+            }
             while (currentCoroutineContext().isActive) {
                 delay(COMPASS_FRESHNESS_CHECK_MS)
-                expireCompassReadings(elapsedMillis())
+                val now = elapsedMillis()
+                expireCompassReadings(now)
+                if (hasMag && !_uiState.value.hasCompassSensorTimedOut) {
+                    val hasLiveCompass = lastCompassHeadingMillis != null && lastCompassFieldMillis != null
+                    if (!hasLiveCompass &&
+                        (headingStreamEnded || fieldStreamEnded || (now - collectStartMillis) >= COMPASS_SENSOR_TIMEOUT_MS)
+                    ) {
+                        setCompassSensorTimedOut(true)
+                    }
+                }
             }
         } finally {
+            setCompassSensorTimedOut(false)
             resetCompassReadings()
+        }
+    }
+
+    private fun setCompassSensorTimedOut(timedOut: Boolean) {
+        _uiState.update { current ->
+            if (current.hasCompassSensorTimedOut == timedOut) return@update current
+            withUpdatedSuggestion(current.copy(hasCompassSensorTimedOut = timedOut))
         }
     }
 
@@ -323,8 +375,7 @@ class QiblaViewModel internal constructor(
 
     /**
      * Synchronous resume preparation invoked before starting sensor collectors on `ON_RESUME`.
-     * Clears stale transient tilt/error state, re-arms dismissed suggestions after a real pause,
-     * and refreshes shadow guidance immediately (instead of waiting 60 s for the next timer tick).
+     * Clears stale transient tilt/error state and re-arms dismissed suggestions after a real pause.
      */
     fun prepareSessionResume() {
         clearTiltDwellState()
@@ -341,7 +392,6 @@ class QiblaViewModel internal constructor(
             )
             withUpdatedSuggestion(cleared)
         }
-        refreshShadowGuidance(clockMillis())
     }
 
     /**
@@ -454,19 +504,35 @@ class QiblaViewModel internal constructor(
                 )
             }
         }
+        val requestGeneration = gpsRefreshGeneration
         try {
             val appFix = source.getLastKnownFixIfPermitted()
+            if (requestGeneration != gpsRefreshGeneration) return
             if (appFix != null) {
                 onGpsFix(appFix.fix, appFix.label, appFix.hasFineLocationPermission)
             } else {
+                val permissionRevoked = !source.hasAnyLocationPermission()
                 _uiState.update { current ->
+                    val shouldClearUnpinnedGps = permissionRevoked &&
+                        !current.locationState.isLocationManuallyPinned &&
+                        current.sessionOriginOverride?.isValid() != true
+                    val nextLocationState = if (shouldClearUnpinnedGps) {
+                        current.locationState.copy(gpsFix = null, selectedLocation = null)
+                    } else {
+                        current.locationState.copy(gpsFix = null)
+                    }
                     withUpdatedSuggestion(
                         current.copy(
-                            locationState = current.locationState.copy(gpsFix = null),
+                            locationState = nextLocationState,
+                            locationLabel = if (shouldClearUnpinnedGps) null else current.locationLabel,
+                            bearingResult = if (shouldClearUnpinnedGps) null else current.bearingResult,
                             hasFineLocationPermission = false,
                             isAligned = current.isAligned && current.mode != QiblaMode.HONEST_COMPASS,
                         ),
                     )
+                }
+                if (permissionRevoked) {
+                    anchoredGpsLabel = null
                 }
                 syncSensorLocation(_uiState.value.locationState, _uiState.value.sessionOriginOverride)
             }
@@ -489,31 +555,17 @@ class QiblaViewModel internal constructor(
     }
 
     /**
-     * Refreshes [QiblaUiState.shadowGuidance] periodically while the screen is visible.
-     */
-    suspend fun refreshShadowGuidancePeriodically(
-        intervalMillis: Long = SHADOW_REFRESH_INTERVAL_MS,
-    ) {
-        val safeIntervalMs = intervalMillis.coerceAtLeast(1_000L)
-        while (currentCoroutineContext().isActive) {
-            delay(safeIntervalMs)
-            refreshShadowGuidance(clockMillis())
-        }
-    }
-
-    /**
      * Sets the active location (e.g., from a saved location or fixture) and updates
-     * the Qibla bearing, shadow guidance, and geomagnetic model expectation.
+     * the Qibla bearing and geomagnetic model expectation.
      */
     fun setLocation(point: GeoPoint, label: String? = null, isManuallyPinned: Boolean = false) {
         if (!point.isValid()) return
         if (!isManuallyPinned) {
-            label?.trim()?.takeIf { it.isNotEmpty() }?.let { lastGpsLabel = it }
+            recordGpsLabel(point, label)
         }
         hasUserLocationMutation = true
         resetHealthDwellState()
         val newBearing = QiblaCalculator.calculate(point)
-        val newShadow = computeShadowGuidanceFor(point, clockMillis())
         var finalLocationState: QiblaLocationState? = null
         _uiState.update { current ->
             val updatedLocation = if (isManuallyPinned) {
@@ -529,7 +581,6 @@ class QiblaViewModel internal constructor(
                 locationState = updatedLocation,
                 locationLabel = label ?: current.locationLabel,
                 bearingResult = newBearing,
-                shadowGuidance = newShadow,
                 isInitialLocationLoading = false,
             )
             val nextMode = if (current.isPanPinOpen) QiblaMode.PAN_PIN else current.mode
@@ -560,14 +611,15 @@ class QiblaViewModel internal constructor(
         hasFineLocationPermission: Boolean? = null,
     ) {
         if (!fix.point.isValid()) return
-        label?.trim()?.takeIf { it.isNotEmpty() }?.let { lastGpsLabel = it }
+        gpsRefreshGeneration++
+        recordGpsLabel(fix.point, label)
         val wasLockedByUserSpot = _uiState.value.locationState.isLocationManuallyPinned ||
             _uiState.value.sessionOriginOverride?.isValid() == true
         val newBearing = if (!wasLockedByUserSpot) QiblaCalculator.calculate(fix.point) else null
-        val newShadow = if (!wasLockedByUserSpot) computeShadowGuidanceFor(fix.point, clockMillis()) else null
         var finalLocationState: QiblaLocationState? = null
         var finalSessionOverride: GeoPoint? = null
         var shouldResolveGpsLabel = false
+        var labelToPersist: String? = null
 
         _uiState.update { current ->
             val resolvedHasFine = hasFineLocationPermission ?: current.hasFineLocationPermission
@@ -582,19 +634,21 @@ class QiblaViewModel internal constructor(
                 )
             }
             val nextBearing = newBearing ?: QiblaCalculator.calculate(fix.point)
-            val nextShadow = newShadow ?: computeShadowGuidanceFor(fix.point, clockMillis())
+            val currentLang = currentLanguageTag()
             val resolvedLabel = label?.trim()?.takeIf { it.isNotEmpty() }
+                ?: validGpsLabelFor(fix.point)
                 ?: current.locationLabel?.takeIf {
-                    current.locationState.selectedLocation?.let { previous ->
-                        AngleMath.haversineDistanceKm(previous, fix.point) < 5.0
-                    } == true
+                    (anchoredGpsLabel == null || anchoredGpsLabel?.languageTag == currentLang) &&
+                        current.locationState.selectedLocation?.let { previous ->
+                            AngleMath.haversineDistanceKm(previous, fix.point) < GPS_LABEL_REUSE_RADIUS_KM
+                        } == true
                 }
+            labelToPersist = resolvedLabel
             shouldResolveGpsLabel = resolvedLabel == null
             val candidate = current.copy(
                 locationState = updatedLocation,
                 locationLabel = resolvedLabel,
                 bearingResult = nextBearing,
-                shadowGuidance = nextShadow,
                 hasFineLocationPermission = resolvedHasFine,
                 isInitialLocationLoading = false,
             )
@@ -614,8 +668,42 @@ class QiblaViewModel internal constructor(
             applyAlignmentHysteresis(withSuggestion, previousAligned = false, emitHaptic = false)
         }
         finalLocationState?.let { syncSensorLocation(it, finalSessionOverride) }
+        val isUnpinnedActiveGps = finalLocationState?.isLocationManuallyPinned == false &&
+            finalSessionOverride?.isValid() != true
+        if (isUnpinnedActiveGps) {
+            val prevPersisted = lastPersistedGpsPoint
+            val shouldPersist = prevPersisted == null ||
+                AngleMath.haversineDistanceKm(prevPersisted, fix.point) >= GPS_PERSIST_DISTANCE_THRESHOLD_KM ||
+                (labelToPersist != null && labelToPersist != lastPersistedGpsLabel)
+            if (shouldPersist) {
+                lastPersistedGpsPoint = fix.point
+                lastPersistedGpsLabel = labelToPersist
+                val persistLabel = labelToPersist
+                workScope.launch {
+                    locationRepository.saveGpsSelection(fix.point, persistLabel)
+                }
+            }
+        }
         if (shouldResolveGpsLabel) {
             resolveLocationLabelAsync(fix.point, ActiveLocationMode.GPS)
+        }
+    }
+
+    private fun recordGpsLabel(point: GeoPoint, label: String?) {
+        val trimmed = label?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        if (!point.isValid()) return
+        anchoredGpsLabel = AnchoredGpsLabel(
+            point = point,
+            label = trimmed,
+            languageTag = currentLanguageTag(),
+        )
+    }
+
+    private fun validGpsLabelFor(point: GeoPoint): String? {
+        val anchored = anchoredGpsLabel ?: return null
+        if (anchored.languageTag != currentLanguageTag()) return null
+        return anchored.label.takeIf {
+            AngleMath.haversineDistanceKm(anchored.point, point) <= GPS_LABEL_REUSE_RADIUS_KM
         }
     }
 
@@ -632,11 +720,10 @@ class QiblaViewModel internal constructor(
     }
 
     /**
-     * Switches cleanly to [targetMode] when allowed by v1 scope and hardware rules.
+     * Switches cleanly to [targetMode] when allowed by hardware rules.
      * - `HONEST_COMPASS`: default Compass mode; blocked ONLY when `!hasMagnetometer`.
      * - `MANUAL_MAP`: Use Map mode; always selectable (enters Step 1).
      * - `PAN_PIN`: delegates to [openPanPin].
-     * - `AUTO_ROTATE_MAP` and `SHADOW_MATCH` are deferred out of v1 and ignored.
      */
     fun selectMethod(targetMode: QiblaMode) {
         if (targetMode == QiblaMode.PAN_PIN) {
@@ -649,14 +736,12 @@ class QiblaViewModel internal constructor(
         val allowed = when (targetMode) {
             QiblaMode.HONEST_COMPASS -> current.hasMagnetometer
             QiblaMode.MANUAL_MAP -> true
-            QiblaMode.AUTO_ROTATE_MAP, QiblaMode.SHADOW_MATCH -> false
             QiblaMode.PAN_PIN -> true
         }
         if (!allowed) return
 
         hasPickedInitialMode = true
         dismissedSuggestion = null
-        gyroTurnTracker.reset()
         needsGyroAnchor = false
         hasReceivedGyroHeading = false
         manualLandmarkSearchJob?.cancel()
@@ -924,7 +1009,7 @@ class QiblaViewModel internal constructor(
         if (!current.isPanPinOpen) return
         val gpsPoint = current.locationState.gpsFix?.point?.takeIf { it.isValid() }
         if (gpsPoint != null) {
-            val gpsLabel = lastGpsLabel
+            val gpsLabel = validGpsLabelFor(gpsPoint)
             pendingLabelOrigin = gpsLabel?.let { gpsPoint }
             _uiState.update { state ->
                 state.copy(
@@ -954,7 +1039,7 @@ class QiblaViewModel internal constructor(
                     val appFix = result.appFix
                     onGpsFix(appFix.fix, appFix.label, appFix.hasFineLocationPermission)
                     val freshPoint = appFix.fix.point
-                    val freshLabel = appFix.label?.trim()?.takeIf { it.isNotEmpty() } ?: lastGpsLabel
+                    val freshLabel = appFix.label?.trim()?.takeIf { it.isNotEmpty() } ?: validGpsLabelFor(freshPoint)
                     pendingLabelOrigin = freshLabel?.let { freshPoint }
                     _uiState.update { state ->
                         if (!state.isPanPinOpen) return@update state
@@ -972,6 +1057,9 @@ class QiblaViewModel internal constructor(
                 }
                 QiblaLocationRefreshResult.NoPermission -> {
                     _uiState.update { it.copy(panPinGpsFeedback = ManualLocationRefreshStatus.NO_PERMISSION) }
+                }
+                QiblaLocationRefreshResult.LocationOff -> {
+                    _uiState.update { it.copy(panPinGpsFeedback = ManualLocationRefreshStatus.LOCATION_OFF) }
                 }
                 QiblaLocationRefreshResult.Timeout -> {
                     _uiState.update { it.copy(panPinGpsFeedback = ManualLocationRefreshStatus.TIMEOUT) }
@@ -1000,7 +1088,7 @@ class QiblaViewModel internal constructor(
             if (current.panPinDraftMode == LocationPickerDraftMode.PINNED) {
                 val gpsPoint = current.locationState.gpsFix?.point?.takeIf { it.isValid() }
                 if (gpsPoint != null) {
-                    val gpsLabel = lastGpsLabel
+                    val gpsLabel = validGpsLabelFor(gpsPoint)
                     pendingLabelOrigin = gpsLabel?.let { gpsPoint }
                     current.copy(
                         pendingPinLocation = gpsPoint,
@@ -1034,11 +1122,16 @@ class QiblaViewModel internal constructor(
      * Call [submitSearch] when the user submits the query.
      */
     fun onSearchQueryChanged(query: String) {
+        if (query.isBlank()) {
+            searchJob?.cancel()
+            searchJob = null
+        }
         _uiState.update { current ->
             if (query.isBlank()) {
                 current.copy(
                     searchQuery = query,
                     searchResults = emptyList(),
+                    isSearching = false,
                     hasSearched = false,
                     isSearchOfflineFallback = false,
                 )
@@ -1057,8 +1150,15 @@ class QiblaViewModel internal constructor(
         val query = current.searchQuery.trim()
         if (!current.isPanPinOpen || query.isEmpty()) return
 
-        val biasPoint = (current.pendingPinLocation ?: current.activeLocationPoint ?: current.locationState.gpsFix?.point)
-            ?.takeIf { it.isValid() }
+        val isDefaultPlaceholderCenter = current.activeLocationMode == ActiveLocationMode.NONE &&
+            !current.isPinDragging &&
+            current.pendingPinLocation == DEFAULT_PAN_PIN_CENTER
+        val biasPoint = if (isDefaultPlaceholderCenter) {
+            null
+        } else {
+            (current.pendingPinLocation ?: current.activeLocationPoint ?: current.locationState.gpsFix?.point)
+                ?.takeIf { it.isValid() }
+        }
         searchJob?.cancel()
         _uiState.update {
             it.copy(
@@ -1138,7 +1238,7 @@ class QiblaViewModel internal constructor(
         hasUserLocationMutation = true
 
         val resolvedLabel = when (effectiveDraftMode) {
-            LocationPickerDraftMode.GPS -> current.pendingPinLabel?.trim()?.takeIf { it.isNotEmpty() } ?: lastGpsLabel
+            LocationPickerDraftMode.GPS -> current.pendingPinLabel?.trim()?.takeIf { it.isNotEmpty() } ?: validGpsLabelFor(target)
             LocationPickerDraftMode.PINNED, LocationPickerDraftMode.ONE_TIME ->
                 current.pendingPinLabel?.trim()?.takeIf { it.isNotEmpty() }
         }
@@ -1151,7 +1251,6 @@ class QiblaViewModel internal constructor(
         pendingLabelOrigin = null
 
         val bearing = QiblaCalculator.calculate(target)
-        val shadow = computeShadowGuidanceFor(target, clockMillis())
         var finalLocationState: QiblaLocationState? = null
         var finalSessionOverride: GeoPoint? = null
         var expectedMode: ActiveLocationMode = ActiveLocationMode.GPS
@@ -1192,7 +1291,11 @@ class QiblaViewModel internal constructor(
                     } else {
                         state.locationState
                     }
-                    nextLocationLabel = if (shouldClearDiskPin) lastGpsLabel else state.locationLabel
+                    nextLocationLabel = if (shouldClearDiskPin) {
+                        state.locationState.gpsFix?.point?.let(::validGpsLabelFor)
+                    } else {
+                        state.locationLabel
+                    }
                     nextSessionOverride = target
                     nextSessionLabel = resolvedLabel
                 }
@@ -1207,7 +1310,6 @@ class QiblaViewModel internal constructor(
                 sessionOriginOverride = nextSessionOverride,
                 sessionOriginLabel = nextSessionLabel,
                 bearingResult = bearing,
-                shadowGuidance = shadow,
                 isPanPinOpen = false,
                 pendingPinLocation = null,
                 pendingPinLabel = null,
@@ -1252,6 +1354,8 @@ class QiblaViewModel internal constructor(
 
         when (effectiveDraftMode) {
             LocationPickerDraftMode.GPS -> {
+                lastPersistedGpsPoint = target
+                lastPersistedGpsLabel = resolvedLabel
                 workScope.launch {
                     locationRepository.saveGpsSelection(target, resolvedLabel)
                 }
@@ -1301,6 +1405,7 @@ class QiblaViewModel internal constructor(
 
             if (generation != locationLabelGeneration) return@launch
             var shouldPersistPinLabel = false
+            var shouldPersistGpsLabel = false
             _uiState.update { state ->
                 if (state.activeLocationPoint != point || state.activeLocationMode != expectedMode) {
                     return@update state
@@ -1312,7 +1417,8 @@ class QiblaViewModel internal constructor(
                         state.copy(locationLabel = resolved)
                     }
                     ActiveLocationMode.GPS -> {
-                        lastGpsLabel = resolved
+                        recordGpsLabel(point, resolved)
+                        shouldPersistGpsLabel = true
                         state.copy(locationLabel = resolved)
                     }
                     ActiveLocationMode.NONE -> state
@@ -1320,6 +1426,10 @@ class QiblaViewModel internal constructor(
             }
             if (shouldPersistPinLabel) {
                 locationRepository.savePinnedLocation(point, resolved)
+            } else if (shouldPersistGpsLabel) {
+                lastPersistedGpsPoint = point
+                lastPersistedGpsLabel = resolved
+                locationRepository.saveGpsSelection(point, resolved)
             }
         }
     }
@@ -1336,10 +1446,9 @@ class QiblaViewModel internal constructor(
 
         hasUserLocationMutation = true
         val recentered = current.locationState.recenterOnGps()
-        val gpsLabel = lastGpsLabel
+        val gpsLabel = validGpsLabelFor(gpsFix.point)
         syncSensorLocation(recentered, sessionOverride = null)
         val bearing = QiblaCalculator.calculate(gpsFix.point)
-        val shadow = computeShadowGuidanceFor(gpsFix.point, clockMillis())
 
         _uiState.update { state ->
             val updated = state.copy(
@@ -1348,7 +1457,6 @@ class QiblaViewModel internal constructor(
                 sessionOriginOverride = null,
                 sessionOriginLabel = null,
                 bearingResult = bearing,
-                shadowGuidance = shadow,
                 pendingPinLocation = if (state.isPanPinOpen) gpsFix.point else state.pendingPinLocation,
                 pendingPinLabel = if (state.isPanPinOpen) gpsLabel else state.pendingPinLabel,
                 panPinDraftMode = if (state.isPanPinOpen) LocationPickerDraftMode.GPS else state.panPinDraftMode,
@@ -1364,6 +1472,8 @@ class QiblaViewModel internal constructor(
             )
         }
 
+        lastPersistedGpsPoint = gpsFix.point
+        lastPersistedGpsLabel = gpsLabel
         workScope.launch {
             locationRepository.saveGpsSelection(gpsFix.point, gpsLabel)
         }
@@ -1372,19 +1482,17 @@ class QiblaViewModel internal constructor(
         }
     }
 
-    // ------------------------------------------------------------------ Stage 6: Connectivity & Shadow
+    // ------------------------------------------------------------------ Stage 6: Connectivity
 
     /**
      * Updates whether map tiles or internet connectivity are available.
      * - During the one-shot initial pick on startup, picks the best starting mode cleanly.
      * - Once the user is on a mode mid-session, **NEVER** hijacks `mode`: simply updates
-     *   [QiblaUiState.suggestion] (offering Sun Shadow or Simple Compass when offline in a map
-     *   mode, and clearing the offline suggestion silently when connectivity returns).
+     *   [QiblaUiState.suggestion] (offering Simple Compass when offline in a map mode,
+     *   and clearing the offline suggestion silently when connectivity returns).
      */
     fun setHasMapTilesOrInternet(available: Boolean) {
-        val now = clockMillis()
         _uiState.update { current ->
-            val shadow = computeShadowGuidanceFor(current.activeLocationPoint, now)
             if (available && dismissedSuggestion.isOfflineSuggestion()) {
                 dismissedSuggestion = null
             }
@@ -1395,7 +1503,6 @@ class QiblaViewModel internal constructor(
                     current.manualMapLoadState == ManualMapLoadState.INCOMPLETE_TIMEOUT)
             val updated = current.copy(
                 hasMapTilesOrInternet = available,
-                shadowGuidance = shadow,
                 manualMapLoadState = if (shouldAutoRetryMap) ManualMapLoadState.LOADING else current.manualMapLoadState,
                 manualMapRetryToken = if (shouldAutoRetryMap) current.manualMapRetryToken + 1 else current.manualMapRetryToken,
             )
@@ -1412,7 +1519,6 @@ class QiblaViewModel internal constructor(
             }
 
             if (nextMode != current.mode) {
-                gyroTurnTracker.reset()
                 needsGyroAnchor = false
                 hasReceivedGyroHeading = false
             }
@@ -1423,28 +1529,6 @@ class QiblaViewModel internal constructor(
                 isManualGuideActive = if (nextMode == QiblaMode.MANUAL_MAP) updated.isManualGuideActive else false,
             ).let(::withUpdatedSuggestion)
             applyAlignmentHysteresis(next, previousAligned = current.isAligned && nextMode == current.mode, emitHaptic = false)
-        }
-    }
-
-    /**
-     * Recomputes [QiblaUiState.shadowGuidance] for the current selected location at [utcMillis].
-     * Never hijacks the active mode mid-session; updates the offline suggestion target instead.
-     */
-    fun refreshShadowGuidance(utcMillis: Long = clockMillis()) {
-        _uiState.update { current ->
-            val shadow = computeShadowGuidanceFor(
-                point = current.activeLocationPoint,
-                utcMillis = utcMillis,
-                previousGuidance = current.shadowGuidance,
-            )
-            val updated = current.copy(shadowGuidance = shadow)
-            if (updated.isPanPinOpen) return@update updated
-            val next = withUpdatedSuggestion(updated)
-            applyAlignmentHysteresis(
-                state = next,
-                previousAligned = current.isAligned,
-                emitHaptic = false,
-            )
         }
     }
 
@@ -1860,7 +1944,6 @@ class QiblaViewModel internal constructor(
 
         hasUserLocationMutation = true
         val bearing = QiblaCalculator.calculate(target)
-        val shadow = computeShadowGuidanceFor(target, clockMillis())
         var updatedLocationState: QiblaLocationState? = null
 
         _uiState.update { state ->
@@ -1871,7 +1954,6 @@ class QiblaViewModel internal constructor(
                 locationState = nextLoc,
                 locationLabel = label,
                 bearingResult = bearing,
-                shadowGuidance = shadow,
                 sessionOriginOverride = null,
                 sessionOriginLabel = null,
                 isManualDraftEditing = false,
@@ -1975,6 +2057,9 @@ class QiblaViewModel internal constructor(
                 QiblaLocationRefreshResult.NoPermission -> {
                     _uiState.update { it.copy(manualLocationRefreshStatus = ManualLocationRefreshStatus.NO_PERMISSION) }
                 }
+                QiblaLocationRefreshResult.LocationOff -> {
+                    _uiState.update { it.copy(manualLocationRefreshStatus = ManualLocationRefreshStatus.LOCATION_OFF) }
+                }
                 QiblaLocationRefreshResult.Timeout -> {
                     _uiState.update { it.copy(manualLocationRefreshStatus = ManualLocationRefreshStatus.TIMEOUT) }
                 }
@@ -2006,8 +2091,17 @@ class QiblaViewModel internal constructor(
         }
     }
 
-    /** Records an actual map load or render failure without destroying camera, origin, or draft. */
+    /** Records a transient map load failure without downgrading an already-loaded map. */
     fun onManualMapLoadFailed() {
+        _uiState.update { current ->
+            if (current.mode != QiblaMode.MANUAL_MAP) return@update current
+            if (current.manualMapLoadState == ManualMapLoadState.LOADED) return@update current
+            current.copy(manualMapLoadState = ManualMapLoadState.FAILED)
+        }
+    }
+
+    /** Records a fatal map render/init failure without destroying camera, origin, or draft. */
+    fun onManualMapFatalRenderError() {
         _uiState.update { current ->
             if (current.mode != QiblaMode.MANUAL_MAP) return@update current
             current.copy(manualMapLoadState = ManualMapLoadState.FAILED)
@@ -2054,7 +2148,6 @@ class QiblaViewModel internal constructor(
         if (_uiState.value.mode != QiblaMode.MANUAL_MAP) return
         manualLandmarkSearchJob?.cancel()
         manualLandmarkSearchJob = null
-        gyroTurnTracker.reset()
         needsGyroAnchor = false
         hasReceivedGyroHeading = false
         _uiState.update { current ->
@@ -2211,17 +2304,19 @@ class QiblaViewModel internal constructor(
             )
         }
         manualLandmarkSearchJob = workScope.launch {
-            val results = searchRepository.search(query, biasPoint)
+            val rawResults = searchRepository.search(query, biasPoint)
             if (!isActive) return@launch
+            val onlineResults = rawResults.filterNot { it.isOfflineFallback }
+            val hadOnlyOfflineFallback = rawResults.isNotEmpty() && onlineResults.isEmpty()
             _uiState.update { state ->
                 if (state.mode != QiblaMode.MANUAL_MAP || state.manualMapScreen != ManualMapScreen.CHOOSE) {
                     return@update state
                 }
                 state.copy(
-                    manualLandmarkSearchResults = results,
+                    manualLandmarkSearchResults = onlineResults,
                     isManualLandmarkSearching = false,
                     hasManualLandmarkSearched = true,
-                    isManualLandmarkSearchOfflineFallback = results.isNotEmpty() && results.all { it.isOfflineFallback },
+                    isManualLandmarkSearchOfflineFallback = hadOnlyOfflineFallback,
                 )
             }
         }
@@ -2540,7 +2635,6 @@ class QiblaViewModel internal constructor(
     /** Realigns from Screen 4 (`Qibla`) directly to Screen 2 (`Choose`), preserving `O`, `zoom`, `H` and state. */
     fun returnToManualStep1() {
         if (_uiState.value.mode != QiblaMode.MANUAL_MAP) return
-        gyroTurnTracker.reset()
         needsGyroAnchor = false
         hasReceivedGyroHeading = false
         _uiState.update { current ->
@@ -2716,7 +2810,6 @@ class QiblaViewModel internal constructor(
                     manualLandmarkWarning = ManualLandmarkWarning.INVALID_DIRECTION,
                 )
             }
-            gyroTurnTracker.reset()
             needsGyroAnchor = false
             hasReceivedGyroHeading = false
             val origin = current.manualMapAlignedOrigin
@@ -2804,8 +2897,7 @@ class QiblaViewModel internal constructor(
             val providerChanged = lastHeadingProvider != reading.provider
             lastHeadingProvider = reading.provider
 
-            val hasMagneticHeading = current.mode == QiblaMode.AUTO_ROTATE_MAP || isBasic
-            if (!hasMagneticHeading) {
+            if (!isBasic) {
                 latestRawHeadingDeg = null
                 return@update current.copy(
                     compassHeadingLocation = null,
@@ -2858,6 +2950,7 @@ class QiblaViewModel internal constructor(
                 compassHeadingLocation = headingLocation,
                 compassHeadingHealth = headingHealth,
                 headingDeg = smoothedHeading,
+                hasCompassSensorTimedOut = if (lastCompassFieldMillis != null) false else current.hasCompassSensorTimedOut,
             )
             if (isBasic) rearmBasicCompassSuggestion(current, withMeta)
             val evaluated = applyAlignmentHysteresis(
@@ -2885,6 +2978,9 @@ class QiblaViewModel internal constructor(
     ): Boolean {
         val prevSampleTime = lastHeadingSampleElapsedMillis
         lastHeadingSampleElapsedMillis = nowMillis
+        if (prevSampleTime != null && nowMillis > prevSampleTime) {
+            hasObservedAdvancingClock = true
+        }
         if (!rawTilted) {
             tiltEnterStartMillis = null
             return false
@@ -2893,13 +2989,12 @@ class QiblaViewModel internal constructor(
             tiltEnterStartMillis = null
             return true
         }
-        val clockIsAdvancing = prevSampleTime != null && nowMillis > prevSampleTime
-        if (!clockIsAdvancing) {
+        if (!hasObservedAdvancingClock) {
             tiltEnterStartMillis = null
             return true
         }
         val start = tiltEnterStartMillis
-        if (start == null) {
+        if (start == null || nowMillis < start) {
             tiltEnterStartMillis = nowMillis
             return false
         }
@@ -2973,6 +3068,7 @@ class QiblaViewModel internal constructor(
                 magneticHealth = displayedHealth,
                 compassFieldLocation = current.compassReferenceLocation,
                 compassFieldHealth = fieldHealth,
+                hasCompassSensorTimedOut = if (lastCompassHeadingMillis != null) false else current.hasCompassSensorTimedOut,
                 conservativeErrorDeg = if (displayedHealth == MagneticHealth.UNAVAILABLE) {
                     null
                 } else {
@@ -3142,8 +3238,10 @@ class QiblaViewModel internal constructor(
         if (state.isPanPinOpen || !state.hasSelectedLocation) return null
         if (state.mode == QiblaMode.HONEST_COMPASS &&
             state.hasMapTilesOrInternet &&
-            !state.isCompassLocationOnlyCaution &&
-            (state.basicCompassHealth == MagneticHealth.CAUTION || state.basicCompassHealth == MagneticHealth.JAMMED)
+            (state.hasCompassSensorTimedOut ||
+                (!state.isCompassLocationOnlyCaution &&
+                    (state.basicCompassHealth == MagneticHealth.CAUTION ||
+                        state.basicCompassHealth == MagneticHealth.JAMMED)))
         ) {
             return QiblaSuggestion.SWITCH_TO_MANUAL_MAP
         }
@@ -3158,8 +3256,7 @@ class QiblaViewModel internal constructor(
     }
 
     private fun QiblaSuggestion?.isOfflineSuggestion(): Boolean =
-        this == QiblaSuggestion.OFFLINE_USE_SHADOW ||
-            this == QiblaSuggestion.OFFLINE_USE_COMPASS ||
+        this == QiblaSuggestion.OFFLINE_USE_COMPASS ||
             this == QiblaSuggestion.OFFLINE_LIMITED_MAP
 
     /**
@@ -3179,46 +3276,17 @@ class QiblaViewModel internal constructor(
             ?: locationState.selectedLocation?.takeIf {
                 locationState.isLocationManuallyPinned && it.isValid()
             }
-        if (wmmPoint == sensorLocation) return
+        val prev = sensorLocation
+        val withinSameBand = prev != null && wmmPoint != null &&
+            AngleMath.haversineDistanceKm(prev, wmmPoint) < WMM_UPDATE_DISTANCE_THRESHOLD_KM
+        if (wmmPoint == prev || withinSameBand) return
         sensorLocation = wmmPoint
         resetCompassReadings()
         sensorSource.updateLocation(wmmPoint)
     }
 
-    private fun computeShadowGuidanceFor(
-        point: GeoPoint?,
-        utcMillis: Long,
-        previousGuidance: ShadowGuidance? = null,
-    ): ShadowGuidance? {
-        val validPoint = point?.takeIf { it.isValid() } ?: return null
-        val raw = SolarCalculator.computeShadowGuidance(validPoint, utcMillis)
-        val prev = previousGuidance
-        val sameLocation = lastShadowLocation?.let { prevPoint ->
-            abs(prevPoint.latitude - validPoint.latitude) <= SHADOW_HYSTERESIS_LOCATION_DEG &&
-                abs(prevPoint.longitude - validPoint.longitude) <= SHADOW_HYSTERESIS_LOCATION_DEG
-        } ?: false
-        lastShadowLocation = validPoint
-        if (prev == null || !sameLocation) return raw
-
-        val elevation = SolarCalculator.computeSolarPosition(validPoint, utcMillis).elevationDegrees
-        return when {
-            prev is ShadowGuidance.SunBelowHorizon &&
-                raw is ShadowGuidance.Usable &&
-                elevation < SHADOW_HORIZON_ENTER_DEG -> prev
-            prev is ShadowGuidance.Usable &&
-                raw is ShadowGuidance.SunTooHighOverhead &&
-                elevation <= SolarCalculator.MAX_USABLE_ELEVATION_DEGREES + SHADOW_OVERHEAD_HYSTERESIS_DEG ->
-                prev.copy(sunElevationDegrees = elevation)
-            prev is ShadowGuidance.SunTooHighOverhead &&
-                raw is ShadowGuidance.Usable &&
-                elevation > SolarCalculator.MAX_USABLE_ELEVATION_DEGREES - SHADOW_OVERHEAD_HYSTERESIS_DEG ->
-                ShadowGuidance.SunTooHighOverhead(elevationDegrees = elevation)
-            else -> raw
-        }
-    }
-
     /**
-     * One-shot startup mode selection for v1:
+     * One-shot startup mode selection:
      * - `hasMagnetometer`: always starts on **Compass** (`HONEST_COMPASS`).
      * - `!hasMagnetometer`: starts on **Use Map** (`MANUAL_MAP`).
      */
@@ -3228,7 +3296,7 @@ class QiblaViewModel internal constructor(
     private fun restoreValidMode(prevMode: QiblaMode?, state: QiblaUiState): QiblaMode = when (prevMode) {
         QiblaMode.MANUAL_MAP -> QiblaMode.MANUAL_MAP
         QiblaMode.HONEST_COMPASS -> if (state.hasMagnetometer) QiblaMode.HONEST_COMPASS else QiblaMode.MANUAL_MAP
-        QiblaMode.AUTO_ROTATE_MAP, QiblaMode.SHADOW_MATCH, QiblaMode.PAN_PIN, null -> pickInitialMode(state)
+        QiblaMode.PAN_PIN, null -> pickInitialMode(state)
     }
 
     private fun applyAlignmentHysteresis(
@@ -3238,10 +3306,9 @@ class QiblaViewModel internal constructor(
     ): QiblaUiState {
         val isPendingInitialNonClean = !hasInitializedDisplayedHealth && initialHealthSampleCount > 0
         val isGuidanceActive = when (state.mode) {
-            QiblaMode.AUTO_ROTATE_MAP -> state.isLiveHeadingTrustworthy && (previousAligned || !isPendingInitialNonClean)
             QiblaMode.MANUAL_MAP -> false // No automatic alignment ticks or haptics in Manual Map
             QiblaMode.HONEST_COMPASS -> state.isLiveHeadingTrustworthy && (previousAligned || !isPendingInitialNonClean)
-            QiblaMode.SHADOW_MATCH, QiblaMode.PAN_PIN -> false
+            QiblaMode.PAN_PIN -> false
         }
         val bearingDeg = (state.bearingResult as? QiblaBearingResult.Bearing)?.degreesFromTrueNorth
 
@@ -3261,7 +3328,14 @@ class QiblaViewModel internal constructor(
         }
 
         if (emitHaptic && !previousAligned && nowAligned) {
-            _hapticEvents.tryEmit(Unit)
+            val now = elapsedMillis()
+            val cooldownElapsed = lastAlignmentHapticMillis == Long.MIN_VALUE ||
+                now < lastAlignmentHapticMillis ||
+                (now - lastAlignmentHapticMillis) >= ALIGNMENT_HAPTIC_COOLDOWN_MS
+            if (cooldownElapsed) {
+                lastAlignmentHapticMillis = now
+                _hapticEvents.tryEmit(Unit)
+            }
         }
         return state.copy(isAligned = nowAligned)
     }
@@ -3269,15 +3343,19 @@ class QiblaViewModel internal constructor(
     companion object {
         const val ALIGN_ENTER_TOLERANCE_DEG: Double = 8.0
         const val ALIGN_EXIT_TOLERANCE_DEG: Double = 12.0
+        const val ALIGNMENT_HAPTIC_COOLDOWN_MS: Long = 2_500L
         const val WEAK_INDOOR_GPS_THRESHOLD_METERS: Float = 50f
+        const val WMM_UPDATE_DISTANCE_THRESHOLD_KM: Double = 5.0
+        const val GPS_LABEL_REUSE_RADIUS_KM: Double = 5.0
+        const val GPS_PERSIST_DISTANCE_THRESHOLD_KM: Double = 1.0
         const val HEADING_SMOOTHING_ALPHA: Double = 0.22
         const val HEADING_DEADBAND_DEG: Double = 0.2
         const val TILT_ENTER_DWELL_MS: Long = 280L
         const val RESUME_LOCATION_DEBOUNCE_MS: Long = 1_500L
+        const val COMPASS_SENSOR_TIMEOUT_MS: Long = 5_500L
         private const val COMPASS_SAMPLE_TIMEOUT_MS = 1_500L
         private const val COMPASS_FRESHNESS_CHECK_MS = 250L
         private const val COMPASS_RECHECK_MS = 400L
-        const val SHADOW_REFRESH_INTERVAL_MS: Long = 60_000L
         const val INITIAL_HEALTH_CONFIRM_SAMPLES: Int = 3
         const val SUSTAINED_JAMMED_MS: Long = 1_500L
         const val SUSTAINED_JAMMED_SAMPLE_COUNT: Int = 12
@@ -3287,9 +3365,6 @@ class QiblaViewModel internal constructor(
         const val HEALTH_RECOVERY_SAMPLE_COUNT: Int = 20
         const val HEALTH_MIN_DWELL_COOLDOWN_MS: Long = 2_500L
         const val CONNECTIVITY_OFFLINE_DEBOUNCE_MS: Long = 1_500L
-        const val SHADOW_HORIZON_ENTER_DEG: Double = 0.5
-        const val SHADOW_OVERHEAD_HYSTERESIS_DEG: Double = 0.5
-        private const val SHADOW_HYSTERESIS_LOCATION_DEG: Double = 0.1
         const val SEARCH_RESULT_ZOOM: Double = 15.5
         const val MANUAL_LANDMARK_SEARCH_MIN_ZOOM: Double = 10.5
         const val FALLBACK_PAN_PIN_ZOOM: Double = 4.5

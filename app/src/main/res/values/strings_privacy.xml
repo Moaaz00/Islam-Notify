@@ -2,14 +2,15 @@
 <resources>
     <string name="settings_privacy_policy">Privacy policy</string>
     <string-array name="privacy_policy_paragraphs">
-        <item>Islam Notify calculates prayer times on your phone. You can choose a city without granting location access. No account is needed. We show no ads and do not sell your data.</item>
-        <item>If you enable automatic location, the app uses your approximate position to update prayer times. We do not operate a location server. To find a place or display its name, Android may send your search text or coordinates to a provider such as Google.</item>
-        <item>Android protects your saved places, coordinates, timetable, settings, alarms, Athkar lists and reading progress in private app storage. Imported sounds are copied there too. Depending on your settings, Android may back up this data or transfer it to another device.</item>
+        <item>Islam Notify calculates prayer times on your phone. You can choose a city or pin a location on the map without granting location access. No account is needed. We show no ads and do not sell your data.</item>
+        <item>The app requests optional precise and approximate location permissions. On Android 12 and later, you can choose Precise or Approximate: Qibla Map and accuracy near the Kaaba benefit from Precise, while prayer times work with Approximate or a manually chosen city. We never request background location. We do not operate a location server. To find a place or display its name, Android may send your search text or coordinates to a provider such as Google.</item>
+        <item>When you open the Qibla Map or Location Picker map, the app downloads vector map tiles and styling over HTTPS from OpenFreeMap (OpenStreetMap data). These requests send your device’s IP address, the requested map tile area (z/x/y coordinates) and a non-personal app User-Agent (IslamNotify/&lt;version&gt;) to OpenFreeMap. No account or persistent user ID is sent, and Compass-only mode does not fetch map tiles.</item>
+        <item>Android protects your saved places, coordinates, optional pinned Qibla coordinates, timetable, settings, alarms, Athkar lists and reading progress in private app storage. Imported sounds are copied there too. Depending on your settings, Android may back up eligible data or transfer it to another device; pinned Qibla coordinates are excluded from backup and device transfer.</item>
         <item>A ringing alarm can show its name on the lock screen. You can manage notifications, full-screen access and location permission in Android settings.</item>
         <item>Google Firebase Crashlytics sends error reports and diagnostic logs to help us fix problems. Analytics reports app interactions and sessions. Both use installation identifiers and device and software details. Analytics may estimate your city or region from your IP address even if location access is off.</item>
-        <item>Firebase encrypts data in transit. Google keeps crash traces and associated identifiers for 90 days before starting deletion. Analytics retention depends on project settings and Google’s policies.</item>
-        <item>Clearing app storage or uninstalling removes local data. Backups and reports already sent to Google are managed separately.</item>
+        <item>Firebase and OpenFreeMap requests are encrypted in transit over HTTPS/TLS. Google keeps crash traces and associated identifiers for 90 days before starting deletion. Analytics retention depends on project settings and Google’s policies.</item>
+        <item>Clearing app storage or uninstalling removes local data, including pinned Qibla coordinates. Backups and data already sent to Google or OpenFreeMap are managed separately.</item>
         <item>For privacy questions or requests to access or delete information, email the developer at noor.3la.noorcontact@gmail.com.</item>
-        <item>Updated 14 December 2026</item>
+        <item>Updated 26 December 2026</item>
     </string-array>
 </resources>

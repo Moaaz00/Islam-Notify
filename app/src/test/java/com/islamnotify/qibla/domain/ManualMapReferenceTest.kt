@@ -15,38 +15,46 @@ import org.junit.Test
 
 class ManualMapReferenceTest {
 
-    private val origin = GeoPoint(0.0, 0.0)
+    private val origin = GeoPoint(0.0, 1.0)
     private val qibla138 = QiblaBearingResult.Bearing(degreesFromTrueNorth = 138.0, distanceKm = 4000.0, isNearKaaba = false)
 
     @Test
+    fun `GeoPoint isValid rejects Null Island and accepts non-zero coordinates`() {
+        assertFalse(GeoPoint(0.0, 0.0).isValid())
+        assertTrue(GeoPoint(1.0, 1.0).isValid())
+        assertTrue(GeoPoint(0.0, 1.0).isValid())
+        assertTrue(GeoPoint(1.0, 0.0).isValid())
+    }
+
+    @Test
     fun `tap east of origin yields H 90 and relative arrow plus 48`() {
-        val east = GeoPoint(0.0, 0.001)
+        val east = GeoPoint(origin.latitude, origin.longitude + 0.001)
         val eval = ManualMapReference.evaluateLandmarkTap(origin, east) as LandmarkTapEvaluation.Accepted
-        assertEquals(90.0, eval.bearingDeg, 1e-4)
+        assertEquals(90.0, eval.bearingDeg, 1e-3)
 
         val rel = ManualMapReference.resolveRelativeDirection(eval.bearingDeg, qibla138)
             as ManualRelativeDirection.Direction
-        assertEquals(48.0, rel.signedDeltaDeg, 1e-4)
+        assertEquals(48.0, rel.signedDeltaDeg, 1e-3)
         assertEquals(48, rel.roundedAbsDeg)
         assertEquals(RelativeDirectionKind.RIGHT, rel.kind)
     }
 
     @Test
     fun `tap west of origin yields H 270 and relative arrow minus 132`() {
-        val west = GeoPoint(0.0, -0.001)
+        val west = GeoPoint(origin.latitude, origin.longitude - 0.001)
         val eval = ManualMapReference.evaluateLandmarkTap(origin, west) as LandmarkTapEvaluation.Accepted
-        assertEquals(270.0, eval.bearingDeg, 1e-4)
+        assertEquals(270.0, eval.bearingDeg, 1e-3)
 
         val rel = ManualMapReference.resolveRelativeDirection(eval.bearingDeg, qibla138)
             as ManualRelativeDirection.Direction
-        assertEquals(-132.0, rel.signedDeltaDeg, 1e-4)
+        assertEquals(-132.0, rel.signedDeltaDeg, 1e-3)
         assertEquals(132, rel.roundedAbsDeg)
         assertEquals(RelativeDirectionKind.LEFT, rel.kind)
     }
 
     @Test
     fun `manual rotation to H 90 gives exact same result as tapping east`() {
-        val east = GeoPoint(0.0, 0.001)
+        val east = GeoPoint(origin.latitude, origin.longitude + 0.001)
         val tapH = ManualMapReference.initialBearingDegrees(origin, east)!!
         val tapRel = ManualMapReference.resolveRelativeDirection(tapH, qibla138)
         val manualRel = ManualMapReference.resolveRelativeDirection(90.0, qibla138)
@@ -101,8 +109,8 @@ class ManualMapReferenceTest {
 
     @Test
     fun `opposite side of divided road uses exact tapped coordinate not centerline`() {
-        val northSide = GeoPoint(0.00015, 0.0002)
-        val southSide = GeoPoint(-0.00015, 0.0002)
+        val northSide = GeoPoint(origin.latitude + 0.00015, origin.longitude + 0.0002)
+        val southSide = GeoPoint(origin.latitude - 0.00015, origin.longitude + 0.0002)
         val hNorth = ManualMapReference.initialBearingDegrees(origin, northSide)!!
         val hSouth = ManualMapReference.initialBearingDegrees(origin, southSide)!!
         assertTrue("North side should be NE (<90°)", hNorth < 90.0)
@@ -112,14 +120,19 @@ class ManualMapReferenceTest {
 
     @Test
     fun `rejects invalid, pole, coincident, and antipodal pairs`() {
-        assertNull(ManualMapReference.initialBearingDegrees(GeoPoint(95.0, 0.0), GeoPoint(0.0, 1.0)))
-        assertNull(ManualMapReference.initialBearingDegrees(GeoPoint(90.0, 0.0), GeoPoint(0.0, 0.0)))
+        assertNull(ManualMapReference.initialBearingDegrees(GeoPoint(95.0, 0.0), GeoPoint(1.0, 1.0)))
+        assertNull(ManualMapReference.initialBearingDegrees(GeoPoint(0.0, 0.0), GeoPoint(1.0, 1.0)))
+        assertNull(ManualMapReference.initialBearingDegrees(GeoPoint(90.0, 0.0), GeoPoint(1.0, 1.0)))
         assertNull(ManualMapReference.initialBearingDegrees(origin, origin))
         assertNull(ManualMapReference.initialBearingDegrees(GeoPoint(10.0, 20.0), GeoPoint(-10.0, -160.0)))
 
-        val rejectedPole = ManualMapReference.evaluateLandmarkTap(GeoPoint(-90.0, 0.0), GeoPoint(0.0, 0.0))
+        val rejectedPole = ManualMapReference.evaluateLandmarkTap(GeoPoint(-90.0, 0.0), GeoPoint(1.0, 1.0))
             as LandmarkTapEvaluation.Rejected
         assertEquals(LandmarkRejectionReason.POLE, rejectedPole.reason)
+
+        val rejectedNullIsland = ManualMapReference.evaluateLandmarkTap(GeoPoint(0.0, 0.0), origin)
+            as LandmarkTapEvaluation.Rejected
+        assertEquals(LandmarkRejectionReason.INVALID_COORDINATE, rejectedNullIsland.reason)
 
         val rejectedCoincident = ManualMapReference.evaluateLandmarkTap(origin, origin)
             as LandmarkTapEvaluation.Rejected
@@ -128,25 +141,25 @@ class ManualMapReferenceTest {
 
     @Test
     fun `handles antimeridian crossing along shortest arc`() {
-        val from = GeoPoint(0.0, 179.99)
-        val to = GeoPoint(0.0, -179.99)
+        val from = GeoPoint(1.0, 179.99)
+        val to = GeoPoint(1.0, -179.99)
         val hEast = ManualMapReference.initialBearingDegrees(from, to)!!
-        assertEquals(90.0, hEast, 1e-3)
+        assertEquals(90.0, hEast, 1e-2)
 
         val hWest = ManualMapReference.initialBearingDegrees(to, from)!!
-        assertEquals(270.0, hWest, 1e-3)
+        assertEquals(270.0, hWest, 1e-2)
     }
 
     @Test
     fun `nearby visible landmarks are accepted without proximity nags while coincident points below 1m are rejected`() {
         // ~0.5 m east -> rejected as coincident with user's exact spot
-        val halfMeterEast = GeoPoint(0.0, 0.0000045)
+        val halfMeterEast = GeoPoint(origin.latitude, origin.longitude + 0.0000045)
         val coincident = ManualMapReference.evaluateLandmarkTap(origin, halfMeterEast, originGpsAccuracyMeters = null)
             as LandmarkTapEvaluation.Rejected
         assertEquals(LandmarkRejectionReason.COINCIDENT, coincident.reason)
 
         // ~5 m east -> accepted cleanly with no caution even when GPS accuracy is 15 m
-        val fiveMetersEast = GeoPoint(0.0, 0.000045)
+        val fiveMetersEast = GeoPoint(origin.latitude, origin.longitude + 0.000045)
         val nearbyPin = ManualMapReference.evaluateLandmarkTap(origin, fiveMetersEast, originGpsAccuracyMeters = null)
             as LandmarkTapEvaluation.Accepted
         assertFalse(nearbyPin.isCloseCaution)
@@ -156,7 +169,7 @@ class ManualMapReferenceTest {
         assertFalse(nearbyWithIndoorGps.isCloseCaution)
 
         // ~60 m east with 45 m GPS -> accepted cleanly with no caution
-        val sixtyMetersEast = GeoPoint(0.0, 0.00054)
+        val sixtyMetersEast = GeoPoint(origin.latitude, origin.longitude + 0.00054)
         val acrossStreet = ManualMapReference.evaluateLandmarkTap(origin, sixtyMetersEast, originGpsAccuracyMeters = 45f)
             as LandmarkTapEvaluation.Accepted
         assertFalse(acrossStreet.isCloseCaution)

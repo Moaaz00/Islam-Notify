@@ -48,8 +48,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,10 +67,11 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.core.os.ConfigurationCompat
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -78,7 +83,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.islamnotify.R
@@ -113,6 +117,8 @@ internal fun QiblaPanPinSection(
     onConfirmLocation: () -> Unit,
     onCancel: () -> Unit,
     onOpenMethodPicker: (() -> Unit)? = null,
+    onLocationHintAction: (() -> Unit)? = null,
+    locationHintActionLabel: String? = null,
     panPinMapContent: @Composable (
         target: GeoPoint,
         zoom: Double,
@@ -156,17 +162,33 @@ internal fun QiblaPanPinSection(
         // Active feedback only when the user taps the GPS button and location cannot be fetched.
         // Passive GPS accuracy banners are intentionally omitted on this screen because the user
         // is already adjusting their pin with the live GPS accuracy halo visible on the map.
+        val isRefreshingHint = uiState.panPinGpsFeedback == ManualLocationRefreshStatus.REFRESHING
         val locationHintText = when (uiState.panPinGpsFeedback) {
             ManualLocationRefreshStatus.REFRESHING ->
                 stringResource(R.string.qibla_mm_loc_refreshing)
             ManualLocationRefreshStatus.NO_PERMISSION ->
                 stringResource(R.string.qibla_mm_loc_no_permission)
+            ManualLocationRefreshStatus.LOCATION_OFF ->
+                stringResource(R.string.qibla_mm_loc_off)
             ManualLocationRefreshStatus.TIMEOUT ->
                 stringResource(R.string.qibla_mm_loc_timeout)
             ManualLocationRefreshStatus.UNAVAILABLE ->
                 stringResource(R.string.qibla_mm_loc_unavailable)
             ManualLocationRefreshStatus.IDLE, ManualLocationRefreshStatus.APPROXIMATE_ONLY -> null
         }
+        val showHintAction = !isRefreshingHint &&
+            onLocationHintAction != null &&
+            !locationHintActionLabel.isNullOrBlank()
+        // Keep last visible hint snapshot across exit fade/shrink so it doesn't flash empty on frame 1.
+        var renderedHintText by remember { mutableStateOf("") }
+        var renderedIsRefreshing by remember { mutableStateOf(false) }
+        var renderedActionLabel by remember { mutableStateOf<String?>(null) }
+        if (locationHintText != null) {
+            renderedHintText = locationHintText
+            renderedIsRefreshing = isRefreshingHint
+            renderedActionLabel = if (showHintAction) locationHintActionLabel else null
+        }
+        val renderedHasAction = renderedActionLabel != null && onLocationHintAction != null
         AnimatedVisibility(
             visible = locationHintText != null,
             enter = fadeIn() + expandVertically(),
@@ -177,19 +199,60 @@ internal fun QiblaPanPinSection(
                     .fillMaxWidth()
                     .padding(top = sectionGap),
                 shape = RoundedCornerShape(12.dp),
-                color = palette.cautionSoft,
-                border = BorderStroke(1.dp, palette.caution.copy(alpha = 0.30f)),
+                color = if (renderedIsRefreshing) {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                } else {
+                    palette.cautionSoft
+                },
+                border = BorderStroke(
+                    1.dp,
+                    if (renderedIsRefreshing) {
+                        MaterialTheme.colorScheme.outlineVariant
+                    } else {
+                        palette.caution.copy(alpha = 0.30f)
+                    },
+                ),
             ) {
-                Text(
-                    text = locationHintText.orEmpty(),
-                    color = palette.caution,
-                    fontFamily = MainFont,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    lineHeight = 16.sp,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    textAlign = TextAlign.Center,
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = 12.dp,
+                            end = 12.dp,
+                            top = 8.dp,
+                            bottom = if (renderedHasAction) 2.dp else 8.dp,
+                        ),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = renderedHintText,
+                        color = if (renderedIsRefreshing) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            palette.caution
+                        },
+                        fontFamily = MainFont,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        lineHeight = 16.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                    if (renderedHasAction) {
+                        TextButton(
+                            onClick = { onLocationHintAction?.invoke() },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = renderedActionLabel.orEmpty(),
+                                color = palette.caution,
+                                fontFamily = MainFont,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -398,7 +461,7 @@ internal fun QiblaOfflineMapBanner(
                     contentColor = actionContentColor,
                 ),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                modifier = buttonModifier.heightIn(min = 38.dp),
+                modifier = buttonModifier.heightIn(min = 48.dp),
             ) {
                 Text(
                     text = actionLabel!!,
@@ -420,7 +483,7 @@ internal fun QiblaOfflineMapBanner(
                 shape = RoundedCornerShape(10.dp),
                 border = BorderStroke(1.dp, palette.caution.copy(alpha = 0.55f)),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                modifier = buttonModifier.heightIn(min = 38.dp),
+                modifier = buttonModifier.heightIn(min = 48.dp),
             ) {
                 Text(
                     text = secondaryActionLabel!!,
@@ -569,7 +632,10 @@ internal fun QiblaPlaceSearchSection(
 ) {
     val palette = rememberQiblaPalette()
     val focusManager = LocalFocusManager.current
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val configuration = LocalConfiguration.current
+    val activeLocale = remember(configuration) {
+        ConfigurationCompat.getLocales(configuration)[0] ?: Locale.getDefault()
+    }
 
     Column(modifier = modifier.fillMaxWidth()) {
         OutlinedTextField(
@@ -597,7 +663,7 @@ internal fun QiblaPlaceSearchSection(
                     if (query.isNotEmpty()) {
                         IconButton(
                             onClick = { onQueryChanged("") },
-                            modifier = Modifier.size(40.dp),
+                            modifier = Modifier.size(48.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
@@ -613,7 +679,7 @@ internal fun QiblaPlaceSearchSection(
                             onSubmitSearch()
                         },
                         enabled = query.isNotBlank() && !isSearching,
-                        modifier = Modifier.size(44.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         if (isSearching) {
                             CircularProgressIndicator(
@@ -713,7 +779,7 @@ internal fun QiblaPlaceSearchSection(
                                 }
                                 val distanceText = distanceOrigin
                                     ?.takeIf { it.isValid() && result.point.isValid() }
-                                    ?.let { origin -> formatSearchDistance(origin, result.point, isRtl) }
+                                    ?.let { origin -> formatSearchDistance(origin, result.point, activeLocale) }
                                 SearchResultRow(
                                     result = result,
                                     distanceText = distanceText,
@@ -726,16 +792,29 @@ internal fun QiblaPlaceSearchSection(
                         }
                     }
                     else -> {
-                        Text(
-                            text = noResultsText,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontFamily = MainFont,
-                            fontSize = 12.5.sp,
-                            lineHeight = 17.sp,
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 14.dp, vertical = 12.dp),
-                        )
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            if (isOfflineFallback) {
+                                Text(
+                                    text = stringResource(R.string.qibla_offline_title),
+                                    color = palette.caution,
+                                    fontFamily = MainFont,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            Text(
+                                text = noResultsText,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontFamily = MainFont,
+                                fontSize = 12.5.sp,
+                                lineHeight = 17.sp,
+                            )
+                        }
                     }
                 }
             }
@@ -744,10 +823,9 @@ internal fun QiblaPlaceSearchSection(
 }
 
 @Composable
-private fun formatSearchDistance(origin: GeoPoint, target: GeoPoint, isRtl: Boolean): String {
+private fun formatSearchDistance(origin: GeoPoint, target: GeoPoint, locale: Locale): String {
     val km = AngleMath.haversineDistanceKm(origin, target)
     if (!km.isFinite() || km < 0.0) return ""
-    val locale = if (isRtl) Locale.forLanguageTag("ar-EG") else Locale.US
     val meters = km * 1_000.0
     return if (meters < 1_000.0) {
         val roundedMeters = if (meters >= 100.0) {
@@ -775,6 +853,7 @@ private fun SearchResultRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

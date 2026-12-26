@@ -28,6 +28,7 @@ import kotlin.math.sqrt
  */
 class MagneticInterferenceEvaluator(
     private val windowSize: Int = DEFAULT_WINDOW_SIZE,
+    private val includeReasons: Boolean = true,
 ) {
     init {
         require(windowSize >= 2) { "windowSize must be >= 2, was $windowSize" }
@@ -81,10 +82,9 @@ class MagneticInterferenceEvaluator(
         }
 
         var health = MagneticHealth.CLEAN
-        val reasons = mutableListOf<String>()
+        val reasons: MutableList<String>? = if (includeReasons) mutableListOf() else null
 
-        fun escalate(candidate: MagneticHealth, reason: String) {
-            reasons.add(reason)
+        fun escalate(candidate: MagneticHealth) {
             if (severityOf(candidate) > severityOf(health)) {
                 health = candidate
             }
@@ -93,8 +93,14 @@ class MagneticInterferenceEvaluator(
         // The horizontal field establishes north. Total intensity can be normal near a magnetic pole.
         expectation?.horizontalMicroTesla?.let { horizontal ->
             when {
-                horizontal < MIN_HORIZONTAL_FIELD_UT -> escalate(MagneticHealth.JAMMED, "Magnetic blackout zone")
-                horizontal < CAUTION_HORIZONTAL_FIELD_UT -> escalate(MagneticHealth.CAUTION, "Weak horizontal magnetic field")
+                horizontal < MIN_HORIZONTAL_FIELD_UT -> {
+                    escalate(MagneticHealth.JAMMED)
+                    if (reasons != null) reasons.add("Magnetic blackout zone")
+                }
+                horizontal < CAUTION_HORIZONTAL_FIELD_UT -> {
+                    escalate(MagneticHealth.CAUTION)
+                    if (reasons != null) reasons.add("Weak horizontal magnetic field")
+                }
             }
         }
 
@@ -110,24 +116,32 @@ class MagneticInterferenceEvaluator(
             val nextMagHealth = evaluateMagnitudeHealth(relativeError, lastMagnitudeHealth)
             lastMagnitudeHealth = nextMagHealth
             when (nextMagHealth) {
-                MagneticHealth.JAMMED ->
-                    escalate(
-                        MagneticHealth.JAMMED,
-                        "Field magnitude ${fmt(magnitude)} µT deviates ${fmt(relativeError * 100.0)}% from expected ${fmt(expectedUt)} µT (>30%)",
-                    )
-                MagneticHealth.CAUTION ->
-                    escalate(
-                        MagneticHealth.CAUTION,
-                        "Field magnitude ${fmt(magnitude)} µT deviates ${fmt(relativeError * 100.0)}% from expected ${fmt(expectedUt)} µT (>15%)",
-                    )
+                MagneticHealth.JAMMED -> {
+                    escalate(MagneticHealth.JAMMED)
+                    if (reasons != null) {
+                        reasons.add(
+                            "Field magnitude ${fmt(magnitude)} µT deviates ${fmt(relativeError * 100.0)}% from expected ${fmt(expectedUt)} µT (>30%)",
+                        )
+                    }
+                }
+                MagneticHealth.CAUTION -> {
+                    escalate(MagneticHealth.CAUTION)
+                    if (reasons != null) {
+                        reasons.add(
+                            "Field magnitude ${fmt(magnitude)} µT deviates ${fmt(relativeError * 100.0)}% from expected ${fmt(expectedUt)} µT (>15%)",
+                        )
+                    }
+                }
                 MagneticHealth.CLEAN, MagneticHealth.UNAVAILABLE -> Unit
             }
         } else if (magnitude < FALLBACK_MIN_MICRO_TESLA || magnitude > FALLBACK_MAX_MICRO_TESLA) {
             lastMagnitudeHealth = MagneticHealth.JAMMED
-            escalate(
-                MagneticHealth.JAMMED,
-                "Field magnitude ${fmt(magnitude)} µT outside sanity range ${FALLBACK_MIN_MICRO_TESLA.toInt()}..${FALLBACK_MAX_MICRO_TESLA.toInt()} µT",
-            )
+            escalate(MagneticHealth.JAMMED)
+            if (reasons != null) {
+                reasons.add(
+                    "Field magnitude ${fmt(magnitude)} µT outside sanity range ${FALLBACK_MIN_MICRO_TESLA.toInt()}..${FALLBACK_MAX_MICRO_TESLA.toInt()} µT",
+                )
+            }
         } else {
             lastMagnitudeHealth = MagneticHealth.CLEAN
         }
@@ -152,10 +166,14 @@ class MagneticInterferenceEvaluator(
                 val sinInclination = (-dotBG / magnitude).coerceIn(-1.0, 1.0)
                 val horizontal = magnitude * sqrt((1.0 - sinInclination * sinInclination).coerceAtLeast(0.0))
                 when {
-                    horizontal < MIN_HORIZONTAL_FIELD_UT ->
-                        escalate(MagneticHealth.JAMMED, "Measured horizontal field is too weak for a heading")
-                    horizontal < CAUTION_HORIZONTAL_FIELD_UT ->
-                        escalate(MagneticHealth.CAUTION, "Measured horizontal field is weak")
+                    horizontal < MIN_HORIZONTAL_FIELD_UT -> {
+                        escalate(MagneticHealth.JAMMED)
+                        if (reasons != null) reasons.add("Measured horizontal field is too weak for a heading")
+                    }
+                    horizontal < CAUTION_HORIZONTAL_FIELD_UT -> {
+                        escalate(MagneticHealth.CAUTION)
+                        if (reasons != null) reasons.add("Measured horizontal field is weak")
+                    }
                 }
                 val measuredInclinationDeg = Math.toDegrees(asin(sinInclination))
                 val error = abs(measuredInclinationDeg - expectedInclination)
@@ -163,10 +181,12 @@ class MagneticInterferenceEvaluator(
                 val nextIncHealth = evaluateInclinationHealth(error, lastInclinationHealth)
                 lastInclinationHealth = nextIncHealth
                 if (nextIncHealth == MagneticHealth.CAUTION) {
-                    escalate(
-                        MagneticHealth.CAUTION,
-                        "Inclination ${fmt(measuredInclinationDeg)}° differs by ${fmt(error)}° from expected ${fmt(expectedInclination)}°",
-                    )
+                    escalate(MagneticHealth.CAUTION)
+                    if (reasons != null) {
+                        reasons.add(
+                            "Inclination ${fmt(measuredInclinationDeg)}° differs by ${fmt(error)}° from expected ${fmt(expectedInclination)}°",
+                        )
+                    }
                 }
             }
         }
@@ -182,10 +202,12 @@ class MagneticInterferenceEvaluator(
             }
             lastCorroboratedJammed = isCorroborated
             if (isCorroborated) {
-                escalate(
-                    MagneticHealth.JAMMED,
-                    "3D field distortion: |B| deviates ${fmt(relativeError * 100.0)}% (>20%) and dip differs by ${fmt(inclinationErrorDeg)}° (>25°)",
-                )
+                escalate(MagneticHealth.JAMMED)
+                if (reasons != null) {
+                    reasons.add(
+                        "3D field distortion: |B| deviates ${fmt(relativeError * 100.0)}% (>20%) and dip differs by ${fmt(inclinationErrorDeg)}° (>25°)",
+                    )
+                }
             }
         } else {
             lastCorroboratedJammed = false
@@ -210,16 +232,22 @@ class MagneticInterferenceEvaluator(
             val nextVarianceHealth = evaluateVarianceHealth(swing, lastVarianceHealth)
             lastVarianceHealth = nextVarianceHealth
             when (nextVarianceHealth) {
-                MagneticHealth.JAMMED ->
-                    escalate(
-                        MagneticHealth.JAMMED,
-                        "Soft-iron field swing ${fmt(swing)} µT exceeds ${VARIANCE_JAMMED_MICRO_TESLA.toInt()} µT",
-                    )
-                MagneticHealth.CAUTION ->
-                    escalate(
-                        MagneticHealth.CAUTION,
-                        "Soft-iron field swing ${fmt(swing)} µT exceeds ${VARIANCE_CAUTION_MICRO_TESLA.toInt()} µT",
-                    )
+                MagneticHealth.JAMMED -> {
+                    escalate(MagneticHealth.JAMMED)
+                    if (reasons != null) {
+                        reasons.add(
+                            "Soft-iron field swing ${fmt(swing)} µT exceeds ${VARIANCE_JAMMED_MICRO_TESLA.toInt()} µT",
+                        )
+                    }
+                }
+                MagneticHealth.CAUTION -> {
+                    escalate(MagneticHealth.CAUTION)
+                    if (reasons != null) {
+                        reasons.add(
+                            "Soft-iron field swing ${fmt(swing)} µT exceeds ${VARIANCE_CAUTION_MICRO_TESLA.toInt()} µT",
+                        )
+                    }
+                }
                 MagneticHealth.CLEAN, MagneticHealth.UNAVAILABLE -> Unit
             }
         }
@@ -244,16 +272,22 @@ class MagneticInterferenceEvaluator(
             val nextBiasHealth = evaluateBiasHealth(maxBiasDelta, lastBiasHealth)
             lastBiasHealth = nextBiasHealth
             when (nextBiasHealth) {
-                MagneticHealth.JAMMED ->
-                    escalate(
-                        MagneticHealth.JAMMED,
-                        "Hard-iron bias jumped ${fmt(maxBiasDelta)} µT (>${BIAS_JUMP_JAMMED_MICRO_TESLA.toInt()} µT)",
-                    )
-                MagneticHealth.CAUTION ->
-                    escalate(
-                        MagneticHealth.CAUTION,
-                        "Hard-iron bias jumped ${fmt(maxBiasDelta)} µT (>${BIAS_JUMP_CAUTION_MICRO_TESLA.toInt()} µT)",
-                    )
+                MagneticHealth.JAMMED -> {
+                    escalate(MagneticHealth.JAMMED)
+                    if (reasons != null) {
+                        reasons.add(
+                            "Hard-iron bias jumped ${fmt(maxBiasDelta)} µT (>${BIAS_JUMP_JAMMED_MICRO_TESLA.toInt()} µT)",
+                        )
+                    }
+                }
+                MagneticHealth.CAUTION -> {
+                    escalate(MagneticHealth.CAUTION)
+                    if (reasons != null) {
+                        reasons.add(
+                            "Hard-iron bias jumped ${fmt(maxBiasDelta)} µT (>${BIAS_JUMP_CAUTION_MICRO_TESLA.toInt()} µT)",
+                        )
+                    }
+                }
                 MagneticHealth.CLEAN, MagneticHealth.UNAVAILABLE -> Unit
             }
         }
@@ -277,26 +311,36 @@ class MagneticInterferenceEvaluator(
         val mismatch = lastGyroMagMismatchDeg
         if (mismatch != null) {
             when {
-                mismatch >= GYRO_MAG_JAMMED_MISMATCH_DEG ->
-                    escalate(
-                        MagneticHealth.JAMMED,
-                        "Gyro vs magnetometer turn mismatch ${fmt(mismatch)}° (>=${GYRO_MAG_JAMMED_MISMATCH_DEG.toInt()}°)",
-                    )
-                mismatch >= GYRO_MAG_CAUTION_MISMATCH_DEG ->
-                    escalate(
-                        MagneticHealth.CAUTION,
-                        "Gyro vs magnetometer turn mismatch ${fmt(mismatch)}° (>=${GYRO_MAG_CAUTION_MISMATCH_DEG.toInt()}°)",
-                    )
+                mismatch >= GYRO_MAG_JAMMED_MISMATCH_DEG -> {
+                    escalate(MagneticHealth.JAMMED)
+                    if (reasons != null) {
+                        reasons.add(
+                            "Gyro vs magnetometer turn mismatch ${fmt(mismatch)}° (>=${GYRO_MAG_JAMMED_MISMATCH_DEG.toInt()}°)",
+                        )
+                    }
+                }
+                mismatch >= GYRO_MAG_CAUTION_MISMATCH_DEG -> {
+                    escalate(MagneticHealth.CAUTION)
+                    if (reasons != null) {
+                        reasons.add(
+                            "Gyro vs magnetometer turn mismatch ${fmt(mismatch)}° (>=${GYRO_MAG_CAUTION_MISMATCH_DEG.toInt()}°)",
+                        )
+                    }
+                }
             }
         }
 
         val azimuthDisagreement = vectorHeadingDeltaDeg?.takeIf { it.isFinite() }?.let(::abs)
         if (azimuthDisagreement != null) {
             when {
-                azimuthDisagreement >= 45.0 ->
-                    escalate(MagneticHealth.JAMMED, "Heading sources differ by ${fmt(azimuthDisagreement)}°")
-                azimuthDisagreement >= 25.0 ->
-                    escalate(MagneticHealth.CAUTION, "Heading sources differ by ${fmt(azimuthDisagreement)}°")
+                azimuthDisagreement >= 45.0 -> {
+                    escalate(MagneticHealth.JAMMED)
+                    if (reasons != null) reasons.add("Heading sources differ by ${fmt(azimuthDisagreement)}°")
+                }
+                azimuthDisagreement >= 25.0 -> {
+                    escalate(MagneticHealth.CAUTION)
+                    if (reasons != null) reasons.add("Heading sources differ by ${fmt(azimuthDisagreement)}°")
+                }
             }
         }
 
@@ -307,7 +351,7 @@ class MagneticInterferenceEvaluator(
             inclinationErrorDeg = inclinationErrorDeg,
             fieldVarianceMicroTesla = fieldVariance,
             gyroMagMismatchDeg = mismatch,
-            reasons = reasons,
+            reasons = reasons ?: emptyList(),
             geomagneticLocation = expectation?.location,
         )
     }
@@ -433,7 +477,7 @@ class MagneticInterferenceEvaluator(
         inclinationErrorDeg = null,
         fieldVarianceMicroTesla = null,
         gyroMagMismatchDeg = lastGyroMagMismatchDeg,
-        reasons = listOf(reason),
+        reasons = if (includeReasons) listOf(reason) else emptyList(),
         geomagneticLocation = expectation?.location,
     )
 

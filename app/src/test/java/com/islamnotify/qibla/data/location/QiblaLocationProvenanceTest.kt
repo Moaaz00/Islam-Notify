@@ -2,10 +2,12 @@ package com.islamnotify.qibla.data.location
 
 import com.islamnotify.qibla.data.map.QiblaMapStyleHelper
 import com.islamnotify.qibla.domain.math.AngleMath
+import com.islamnotify.qibla.domain.math.QiblaCalculator
 import com.islamnotify.qibla.domain.model.GeoPoint
 import com.islamnotify.qibla.domain.model.LocationProvenance
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -79,8 +81,50 @@ class QiblaLocationProvenanceTest {
     @Test
     fun `computeGeographicCircleRing rejects invalid center or non-positive radius`() {
         assertTrue(QiblaMapStyleHelper.computeGeographicCircleRing(GeoPoint(95.0, 0.0), 50.0).isEmpty())
-        assertTrue(QiblaMapStyleHelper.computeGeographicCircleRing(GeoPoint(0.0, 0.0), 0.0).isEmpty())
-        assertTrue(QiblaMapStyleHelper.computeGeographicCircleRing(GeoPoint(0.0, 0.0), -10.0).isEmpty())
-        assertTrue(QiblaMapStyleHelper.computeGeographicCircleRing(GeoPoint(0.0, 0.0), Double.NaN).isEmpty())
+        assertTrue(QiblaMapStyleHelper.computeGeographicCircleRing(GeoPoint(0.0, 0.0), 50.0).isEmpty())
+        assertTrue(QiblaMapStyleHelper.computeGeographicCircleRing(GeoPoint(1.0, 1.0), 0.0).isEmpty())
+        assertTrue(QiblaMapStyleHelper.computeGeographicCircleRing(GeoPoint(1.0, 1.0), -10.0).isEmpty())
+        assertTrue(QiblaMapStyleHelper.computeGeographicCircleRing(GeoPoint(1.0, 1.0), Double.NaN).isEmpty())
+    }
+
+    @Test
+    fun `isUsableDeviceCoordinate rejects Null Island and invalid points`() {
+        assertFalse(isUsableDeviceCoordinate(GeoPoint(0.0, 0.0)))
+        assertFalse(isUsableDeviceCoordinate(GeoPoint(0.0000001, -0.0000001)))
+        assertFalse(isUsableDeviceCoordinate(GeoPoint(Double.NaN, 31.0)))
+        assertTrue(isUsableDeviceCoordinate(GeoPoint(30.0444, 31.2357)))
+    }
+
+    @Test
+    fun `indoor fallback stays strict near Kaaba and relaxes to 24h outside`() {
+        val cairo = GeoPoint(30.0444, 31.2357)
+        val nearKaaba = QiblaCalculator.KAABA
+        val now = 100_000_000L
+
+        assertEquals(NEAR_KAABA_MAX_AGE_MS, maxAgeMillisFor(nearKaaba, allowIndoorFallback = true))
+        assertEquals(INDOOR_FALLBACK_MAX_AGE_MS, maxAgeMillisFor(cairo, allowIndoorFallback = true))
+        assertEquals(LAST_LOCATION_MAX_AGE_MS, maxAgeMillisFor(cairo, allowIndoorFallback = false))
+
+        assertTrue(isSavedTimestampUsable(now - 60_000L * 60L * 12L, now, cairo))
+        assertFalse(isSavedTimestampUsable(now - 60_000L * 60L * 25L, now, cairo))
+        assertFalse(isSavedTimestampUsable(now - 30_000L, now, nearKaaba))
+        assertTrue(isSavedTimestampUsable(now - 5_000L, now, nearKaaba))
+
+        // Small negative clock skew tolerated; extreme future skew rejected.
+        assertTrue(isSavedTimestampUsable(now + 4L * 60_000L, now, cairo))
+        assertFalse(isSavedTimestampUsable(now + 10L * 60_000L, now, cairo))
+
+        assertEquals(LocationProvenance.CACHED, selectFallbackProvenance(LAST_LOCATION_MAX_AGE_MS))
+        assertEquals(LocationProvenance.SAVED, selectFallbackProvenance(LAST_LOCATION_MAX_AGE_MS + 1L))
+    }
+
+    @Test
+    fun `resolveMatchedLabel filters mismatched language tags and preserves legacy null tags`() {
+        assertEquals("Cairo", resolveMatchedLabel("Cairo", "en-US", "en"))
+        assertEquals("القاهرة", resolveMatchedLabel("القاهرة", "ar-EG", "ar"))
+        assertNull(resolveMatchedLabel("القاهرة", "ar", "en"))
+        assertNull(resolveMatchedLabel("Cairo", "en", "ar"))
+        assertEquals("Cairo", resolveMatchedLabel("Cairo", null, "ar"))
+        assertNull(resolveMatchedLabel("   ", "en", "en"))
     }
 }

@@ -6,8 +6,11 @@ import android.location.Geocoder
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.RequiresApi
+import androidx.core.os.ConfigurationCompat
+import com.islamnotify.common.AppUtils.getLocalizedContext
 import com.islamnotify.qibla.domain.math.AngleMath
 import com.islamnotify.qibla.domain.model.GeoPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -19,7 +22,9 @@ import javax.inject.Singleton
 import kotlin.coroutines.resume
 import kotlin.math.cos
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -99,7 +104,7 @@ internal object GeocoderAddressFormatter {
         pattern = "^(?:[23456789CFGHJMPQRVWX0]{2,7}\\+[23456789CFGHJMPQRVWX]{2,4}|[23456789CFGHJMPQRVWX0]{8}\\+[23456789CFGHJMPQRVWX]{0,4})(?:[\\s,،\\-]+|$)",
         option = RegexOption.IGNORE_CASE,
     )
-    private val trailingPostalCodeRegex = Regex("\\s+[0-9\\u0660-\\u0669]{4,10}(?:-[0-9\\u0660-\\u0669]{3,5})?$")
+    private val trailingPostalCodeRegex = Regex("\\s+[0-9\\u0660-\\u0669\\u06F0-\\u06F9]{4,10}(?:-[0-9\\u0660-\\u0669\\u06F0-\\u06F9]{3,5})?$")
     private val addressSegmentSplitRegex = Regex("[,،]+")
     private val unnamedRoadValues = setOf(
         "unnamed road",
@@ -334,6 +339,13 @@ class AndroidQiblaLocationSearchRepository @Inject constructor(
     @param:ApplicationContext private val context: Context,
 ) : QiblaLocationSearchRepository {
 
+    /**
+     * Runs blocking pre-API-33 geocoder calls one at a time on a detached scope so a hung call
+     * cannot stall `withTimeoutOrNull` or pile up IO threads.
+     */
+    private val blockingScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+    private val citiesLock = Any()
+
     @Volatile
     private var cachedCities: List<OfflineCity>? = null
 
@@ -344,7 +356,7 @@ class AndroidQiblaLocationSearchRepository @Inject constructor(
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return emptyList()
 
-        val locale = Locale.getDefault()
+        val locale = currentAppLocale()
         val preferArabic = locale.language.equals("ar", ignoreCase = true)
 
         val geocoderResults = if (Geocoder.isPresent() && hasInternetConnection()) {
@@ -370,7 +382,7 @@ class AndroidQiblaLocationSearchRepository @Inject constructor(
     override suspend fun reverseGeocode(point: GeoPoint): String? {
         if (!point.isValid()) return null
 
-        val locale = Locale.getDefault()
+        val locale = currentAppLocale()
         val preferArabic = locale.language.equals("ar", ignoreCase = true)
 
         val onlineCity = if (Geocoder.isPresent() && hasInternetConnection()) {
@@ -438,21 +450,26 @@ class AndroidQiblaLocationSearchRepository @Inject constructor(
             }
         }
 
-    private suspend fun reverseBlocking(geocoder: Geocoder, point: GeoPoint): List<Address>? =
-        withTimeoutOrNull(REVERSE_TIMEOUT_MS) {
-            withContext(Dispatchers.IO) {
-                try {
+    private suspend fun reverseBlocking(geocoder: Geocoder, point: GeoPoint): List<Address>? {
+        val wanted = AtomicBoolean(true)
+        val result: Result<List<Address>> = try {
+            awaitBlockingCall(REVERSE_TIMEOUT_MS) {
+                if (!wanted.get()) {
+                    emptyList()
+                } else {
                     @Suppress("DEPRECATION")
                     geocoder.getFromLocation(point.latitude, point.longitude, 1).orEmpty()
-                } catch (_: IOException) {
-                    Log.w(TAG, "reverse geocoder IOException")
-                    null
-                } catch (_: IllegalArgumentException) {
-                    Log.w(TAG, "reverse geocoder IllegalArgumentException")
-                    null
                 }
             }
+        } finally {
+            wanted.set(false)
+        } ?: return null
+
+        return result.getOrElse {
+            Log.w(TAG, "reverse geocoder error: ${it.javaClass.simpleName}")
+            null
         }
+    }
 
     private suspend fun queryGeocoder(
         query: String,
@@ -461,23 +478,61 @@ class AndroidQiblaLocationSearchRepository @Inject constructor(
         preferArabic: Boolean,
     ): List<QiblaSearchResult> = coroutineScope {
         val localBox = GeocoderAddressFormatter.computeSearchBoundingBox(biasPoint)
-        val globalDeferred = async {
-            fetchGeocoderAddresses(query = query, locale = locale, maxResults = MAX_RESULTS, box = null)
-        }
-        val localDeferred = localBox?.let { box ->
-            async {
-                fetchGeocoderAddresses(query = query, locale = locale, maxResults = LOCAL_MAX_RESULTS, box = box)
+        val globalAddresses: List<Address>
+        val localAddresses: List<Address>
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val globalDeferred = async {
+                fetchGeocoderAddresses(
+                    query = query,
+                    locale = locale,
+                    maxResults = MAX_RESULTS,
+                    box = null,
+                    timeoutMs = SEARCH_TIMEOUT_MS,
+                )
+            }
+            val localDeferred = localBox?.let { box ->
+                async {
+                    fetchGeocoderAddresses(
+                        query = query,
+                        locale = locale,
+                        maxResults = LOCAL_MAX_RESULTS,
+                        box = box,
+                        timeoutMs = SEARCH_TIMEOUT_MS,
+                    )
+                }
+            }
+            globalAddresses = globalDeferred.await()
+            localAddresses = localDeferred?.await().orEmpty()
+        } else {
+            // Serialize on pre-API-33 because blockingScope is single-threaded; share one deadline.
+            val deadlineMs = SystemClock.elapsedRealtime() + SEARCH_TIMEOUT_MS
+            globalAddresses = fetchGeocoderAddresses(
+                query = query,
+                locale = locale,
+                maxResults = MAX_RESULTS,
+                box = null,
+                timeoutMs = SEARCH_TIMEOUT_MS,
+            )
+            val remainingMs = deadlineMs - SystemClock.elapsedRealtime()
+            localAddresses = if (localBox != null && remainingMs > MIN_LOCAL_BUDGET_MS) {
+                fetchGeocoderAddresses(
+                    query = query,
+                    locale = locale,
+                    maxResults = LOCAL_MAX_RESULTS,
+                    box = localBox,
+                    timeoutMs = remainingMs,
+                )
+            } else {
+                emptyList()
             }
         }
 
-        val globalResults = globalDeferred.await()
-            .mapNotNull { address ->
-                address.toFields()?.let { GeocoderAddressFormatter.formatSearchResult(it, preferArabic) }
-            }
-        val localResults = localDeferred?.await().orEmpty()
-            .mapNotNull { address ->
-                address.toFields()?.let { GeocoderAddressFormatter.formatSearchResult(it, preferArabic) }
-            }
+        val globalResults = globalAddresses.mapNotNull { address ->
+            address.toFields()?.let { GeocoderAddressFormatter.formatSearchResult(it, preferArabic) }
+        }
+        val localResults = localAddresses.mapNotNull { address ->
+            address.toFields()?.let { GeocoderAddressFormatter.formatSearchResult(it, preferArabic) }
+        }
 
         GeocoderAddressFormatter.mergeAndRankSearchResults(
             query = query,
@@ -493,13 +548,14 @@ class AndroidQiblaLocationSearchRepository @Inject constructor(
         locale: Locale,
         maxResults: Int,
         box: SearchBoundingBox?,
+        timeoutMs: Long,
     ): List<Address> {
         return try {
             val geocoder = Geocoder(context, locale)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                searchAsync(geocoder, query, maxResults, box)
+                searchAsync(geocoder, query, maxResults, box, timeoutMs)
             } else {
-                searchBlocking(geocoder, query, maxResults, box)
+                searchBlocking(geocoder, query, maxResults, box, timeoutMs)
             }.orEmpty()
         } catch (e: CancellationException) {
             throw e
@@ -515,8 +571,9 @@ class AndroidQiblaLocationSearchRepository @Inject constructor(
         query: String,
         maxResults: Int,
         box: SearchBoundingBox?,
+        timeoutMs: Long,
     ): List<Address>? =
-        withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
+        withTimeoutOrNull(timeoutMs) {
             suspendCancellableCoroutine { continuation ->
                 val answered = AtomicBoolean(false)
                 val listener = object : Geocoder.GeocodeListener {
@@ -554,10 +611,14 @@ class AndroidQiblaLocationSearchRepository @Inject constructor(
         query: String,
         maxResults: Int,
         box: SearchBoundingBox?,
-    ): List<Address>? =
-        withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
-            withContext(Dispatchers.IO) {
-                try {
+        timeoutMs: Long,
+    ): List<Address>? {
+        val wanted = AtomicBoolean(true)
+        val result: Result<List<Address>> = try {
+            awaitBlockingCall(timeoutMs) {
+                if (!wanted.get()) {
+                    emptyList()
+                } else {
                     @Suppress("DEPRECATION")
                     if (box != null) {
                         geocoder.getFromLocationName(
@@ -571,15 +632,26 @@ class AndroidQiblaLocationSearchRepository @Inject constructor(
                     } else {
                         geocoder.getFromLocationName(query, maxResults).orEmpty()
                     }
-                } catch (_: IOException) {
-                    Log.w(TAG, "geocoder IOException")
-                    null
-                } catch (_: IllegalArgumentException) {
-                    Log.w(TAG, "geocoder IllegalArgumentException")
-                    null
                 }
             }
+        } finally {
+            wanted.set(false)
+        } ?: return null
+
+        return result.getOrElse {
+            Log.w(TAG, "geocoder error: ${it.javaClass.simpleName}")
+            null
         }
+    }
+
+    /** Mirrors `com.islamnotify.location.data.awaitBlockingCall` so pre-API-33 hangs never stall callers. */
+    private suspend fun <T> awaitBlockingCall(
+        timeoutMillis: Long,
+        block: () -> T,
+    ): Result<T>? {
+        val call = blockingScope.async { runCatching(block) }
+        return withTimeoutOrNull(timeoutMillis) { call.await() }
+    }
 
     private fun Address.toFields(): GeocoderAddressFields? {
         if (!hasLatitude() || !hasLongitude()) return null
@@ -601,23 +673,30 @@ class AndroidQiblaLocationSearchRepository @Inject constructor(
     private suspend fun loadOfflineCities(): List<OfflineCity> {
         cachedCities?.let { return it }
         return withContext(Dispatchers.IO) {
-            cachedCities ?: try {
-                context.assets.open(OFFLINE_CITIES_ASSET).bufferedReader().use { reader ->
-                    OfflineCityMatcher.parseCitiesJson(reader.readText())
+            synchronized(citiesLock) {
+                cachedCities?.let { return@synchronized it }
+                val loaded = try {
+                    context.assets.open(OFFLINE_CITIES_ASSET).bufferedReader().use { reader ->
+                        OfflineCityMatcher.parseCitiesJson(reader.readText())
+                    }
+                } catch (e: IOException) {
+                    Log.w(TAG, "failed reading offline cities asset: ${e.javaClass.simpleName}")
+                    emptyList()
                 }
-            } catch (e: IOException) {
-                Log.w(TAG, "failed reading offline cities asset: ${e.javaClass.simpleName}")
-                emptyList()
-            }.also { loaded ->
                 cachedCities = loaded
+                loaded
             }
         }
     }
 
+    private fun currentAppLocale(): Locale =
+        ConfigurationCompat.getLocales(context.getLocalizedContext().resources.configuration)[0]
+            ?: Locale.getDefault()
+
     private fun hasInternetConnection(): Boolean = try {
-        val connectivity = context.getSystemService(ConnectivityManager::class.java)
-        com.islamnotify.qibla.data.network.AndroidQiblaConnectivityObserver
-            .isConnectivityOnline(connectivity)
+        val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        val capabilities = connectivity.activeNetwork?.let { connectivity.getNetworkCapabilities(it) }
+        capabilities != null && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     } catch (_: Exception) {
         false
     }
@@ -627,6 +706,7 @@ class AndroidQiblaLocationSearchRepository @Inject constructor(
         const val MAX_RESULTS = 5
         const val LOCAL_MAX_RESULTS = 3
         const val SEARCH_TIMEOUT_MS = 6_000L
+        const val MIN_LOCAL_BUDGET_MS = 500L
         const val REVERSE_TIMEOUT_MS = 2_500L
         const val OFFLINE_CITIES_ASSET = "qibla_cities.json"
     }

@@ -17,7 +17,6 @@ interface QiblaSensorSource {
     fun updateDisplayRotation(surfaceRotation: Int) {}
     fun headingReadings(): Flow<HeadingReading>
     fun magneticHealthReports(): Flow<MagneticHealthReport>
-    fun gameRotationAzimuthDegrees(): Flow<Double>
 }
 
 /** Production adapter delegating to [HeadingSensorEngine]. */
@@ -37,6 +36,4 @@ class HeadingSensorEngineSource(
     override fun headingReadings(): Flow<HeadingReading> = engine.headingReadings()
 
     override fun magneticHealthReports(): Flow<MagneticHealthReport> = engine.magneticHealthReports()
-
-    override fun gameRotationAzimuthDegrees(): Flow<Double> = engine.gameRotationAzimuthDegrees()
 }

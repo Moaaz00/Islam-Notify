@@ -49,19 +49,19 @@ class QiblaViewModelTest {
         ),
         val headings: Flow<HeadingReading> = emptyFlow(),
         val healths: Flow<MagneticHealthReport> = emptyFlow(),
-        val gameRotations: Flow<Double> = emptyFlow(),
     ) : QiblaSensorSource {
         var lastUpdatedPoint: GeoPoint? = null
+        var updateLocationCalls: Int = 0
 
         override fun capabilities(): DeviceSensorCapabilities = caps
 
         override fun updateLocation(point: GeoPoint?) {
+            updateLocationCalls++
             lastUpdatedPoint = point
         }
 
         override fun headingReadings(): Flow<HeadingReading> = headings
         override fun magneticHealthReports(): Flow<MagneticHealthReport> = healths
-        override fun gameRotationAzimuthDegrees(): Flow<Double> = gameRotations
     }
 
     private class FakeLocationRepository(
@@ -169,7 +169,7 @@ class QiblaViewModelTest {
     }
 
     @Test
-    fun `missing magnetometer starts on MANUAL_MAP and blocks Compass and deferred modes`() {
+    fun `missing magnetometer starts on MANUAL_MAP and blocks Compass`() {
         val noMagSource = FakeSensorSource(
             caps = DeviceSensorCapabilities(
                 hasMagnetometer = false,
@@ -191,12 +191,6 @@ class QiblaViewModelTest {
         assertTrue(options.getValue(QiblaMode.MANUAL_MAP).enabled)
         assertEquals(QiblaMethodBadge.RECOMMENDED_NOW, options.getValue(QiblaMode.MANUAL_MAP).badge)
         assertTrue(options.getValue(QiblaMode.MANUAL_MAP).isHighlighted)
-
-        vm.selectMethod(QiblaMode.AUTO_ROTATE_MAP)
-        assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
-
-        vm.selectMethod(QiblaMode.SHADOW_MATCH)
-        assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
 
         vm.selectMethod(QiblaMode.HONEST_COMPASS)
         assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
@@ -226,7 +220,16 @@ class QiblaViewModelTest {
 
     @Test
     fun `haptic fires exactly once on false to true alignment transition`() = runBlocking {
-        val vm = createVm(FakeSensorSource())
+        var nowMs = 1_000L
+        val vm = QiblaViewModel(
+            sensorSource = FakeSensorSource(),
+            locationRepository = FakeLocationRepository(),
+            searchRepository = object : QiblaLocationSearchRepository {
+                override suspend fun search(query: String): List<QiblaSearchResult> = emptyList()
+            },
+            overrideScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            elapsedMillis = { nowMs },
+        )
         val haptics = mutableListOf<Unit>()
         val collectorJob = launch {
             vm.hapticEvents.collect { haptics.add(it) }
@@ -250,6 +253,7 @@ class QiblaViewModelTest {
         assertTrue(vm.uiState.value.isAligned)
         assertEquals(1, haptics.size)
 
+        nowMs += QiblaViewModel.ALIGNMENT_HAPTIC_COOLDOWN_MS + 500L
         driveHeadingUntilSettled(vm, qibla + 20.0)
         assertFalse(vm.uiState.value.isAligned)
         driveHeadingUntilSettled(vm, qibla + 4.0)
@@ -504,24 +508,6 @@ class QiblaViewModelTest {
     }
 
     @Test
-    fun `deferred Live Compass and Sun Shadow are excluded from v1 picker and ignored by selectMethod`() {
-        val daytime = Instant.parse("2026-06-21T06:00:00Z").toEpochMilli()
-        val vm = createVm(clockMillis = { daytime })
-        vm.setLocation(cairo, "Cairo")
-        assertEquals(QiblaMode.HONEST_COMPASS, vm.uiState.value.mode)
-        assertTrue(vm.uiState.value.isSunUsable)
-
-        val modes = vm.uiState.value.methodOptions().map { it.mode }
-        assertEquals(listOf(QiblaMode.HONEST_COMPASS, QiblaMode.MANUAL_MAP), modes)
-
-        vm.selectMethod(QiblaMode.AUTO_ROTATE_MAP)
-        assertEquals(QiblaMode.HONEST_COMPASS, vm.uiState.value.mode)
-
-        vm.selectMethod(QiblaMode.SHADOW_MATCH)
-        assertEquals(QiblaMode.HONEST_COMPASS, vm.uiState.value.mode)
-    }
-
-    @Test
     fun `dismissing a suggestion hides it until a distinct issue triggers or issue clears`() {
         var now = Instant.parse("2026-06-21T07:00:00Z").toEpochMilli()
         val vm = createVm(clockMillis = { now })
@@ -768,18 +754,6 @@ class QiblaViewModelTest {
     }
 
     @Test
-    fun `collectSensors no longer subscribes to gameRotationAzimuthDegrees`() = runBlocking {
-        val gyroFlow = MutableSharedFlow<Double>(extraBufferCapacity = 2)
-        val vm = createVm(FakeSensorSource(gameRotations = gyroFlow))
-        vm.setLocation(cairo, "Cairo")
-
-        val job = launch { vm.collectSensors() }
-        kotlinx.coroutines.yield()
-        assertEquals(0, gyroFlow.subscriptionCount.value)
-        job.cancel()
-    }
-
-    @Test
     fun `setLocation updates bearing and sensor without spurious haptic buzz`() = runBlocking {
         val london = GeoPoint(latitude = 51.5074, longitude = -0.1278)
         val source = FakeSensorSource()
@@ -893,8 +867,8 @@ class QiblaViewModelTest {
         assertFalse(vm.uiState.value.locationState.isLocationManuallyPinned)
         assertEquals(giza, vm.uiState.value.locationState.selectedLocation)
         assertEquals(giza, source.lastUpdatedPoint)
-        assertEquals(1, locationRepo.savedGps.size)
-        assertEquals(giza to null, locationRepo.savedGps.single())
+        assertEquals(2, locationRepo.savedGps.size)
+        assertEquals(giza to null, locationRepo.savedGps.last())
         assertFalse(vm.uiState.value.canRecenterOnGps)
     }
 
@@ -1045,13 +1019,11 @@ class QiblaViewModelTest {
 
         vm.setLocation(london, label = "London", isManuallyPinned = true)
         val londonBearing = vm.uiState.value.bearingResult
-        val londonShadow = vm.uiState.value.shadowGuidance
 
         vm.setLocation(cairo, label = "Cairo", isManuallyPinned = false)
         assertEquals(london, vm.uiState.value.locationState.selectedLocation)
         assertEquals("London", vm.uiState.value.locationLabel)
         assertEquals(londonBearing, vm.uiState.value.bearingResult)
-        assertEquals(londonShadow, vm.uiState.value.shadowGuidance)
         assertEquals(cairo, vm.uiState.value.locationState.gpsFix?.point)
         assertEquals(cairo, source.lastUpdatedPoint)
     }
@@ -1111,22 +1083,41 @@ class QiblaViewModelTest {
         assertTrue(defaultBearing is QiblaBearingResult.Bearing)
 
         val atKaabaState = QiblaUiState(
-            locationState = QiblaLocationState(selectedLocation = com.islamnotify.qibla.domain.math.QiblaCalculator.KAABA),
+            locationState = QiblaLocationState(
+                selectedLocation = com.islamnotify.qibla.domain.math.QiblaCalculator.KAABA,
+                isLocationManuallyPinned = true,
+            ),
             bearingResult = QiblaBearingResult.AtKaaba,
         )
         assertEquals(TurnCueKind.AT_KAABA, resolveTurnCue(atKaabaState))
 
         val antipodalState = QiblaUiState(
-            locationState = QiblaLocationState(selectedLocation = com.islamnotify.qibla.domain.math.QiblaCalculator.KAABA_ANTIPODE),
+            locationState = QiblaLocationState(
+                selectedLocation = com.islamnotify.qibla.domain.math.QiblaCalculator.KAABA_ANTIPODE,
+                isLocationManuallyPinned = true,
+            ),
             bearingResult = QiblaBearingResult.Antipodal,
         )
         assertEquals(TurnCueKind.ANTIPODAL, resolveTurnCue(antipodalState))
 
         val nullArrowState = QiblaUiState(
-            locationState = QiblaLocationState(selectedLocation = cairo),
+            locationState = QiblaLocationState(
+                selectedLocation = cairo,
+                isLocationManuallyPinned = true,
+            ),
             bearingResult = null,
         )
-        assertEquals(TurnCueKind.COMPASS_UNAVAILABLE, resolveTurnCue(nullArrowState))
+        assertEquals(TurnCueKind.BEARING_UNAVAILABLE, resolveTurnCue(nullArrowState))
+
+        val noMagState = QiblaUiState(
+            hasMagnetometer = false,
+            locationState = QiblaLocationState(
+                selectedLocation = cairo,
+                isLocationManuallyPinned = true,
+            ),
+            bearingResult = com.islamnotify.qibla.domain.math.QiblaCalculator.calculate(cairo),
+        )
+        assertEquals(TurnCueKind.COMPASS_UNAVAILABLE, resolveTurnCue(noMagState))
     }
 
     @Test
@@ -1317,8 +1308,7 @@ class QiblaViewModelTest {
     }
 
     @Test
-    fun `onSessionPaused and onSessionResumed reset stale tilt, refresh shadow, re-arm suggestions, and coalesce gps`() = runBlocking {
-        var wallClock = Instant.parse("2026-06-21T07:00:00Z").toEpochMilli() // daytime
+    fun `onSessionPaused and onSessionResumed reset stale tilt, re-arm suggestions, and coalesce gps`() = runBlocking {
         var elapsed = 10_000L
         var gpsCalls = 0
         var availableFix: QiblaAppLocationFix? = QiblaAppLocationFix(
@@ -1337,13 +1327,12 @@ class QiblaViewModelTest {
             locationRepository = FakeLocationRepository(),
             searchRepository = FakeSearchRepository(),
             overrideScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
-            clockMillis = { wallClock },
+            clockMillis = { elapsed },
             appLocationSource = appSource,
             elapsedMillis = { elapsed },
         )
 
         assertEquals(1, gpsCalls)
-        assertTrue(vm.uiState.value.isSunUsable)
 
         // Immediate cold-start resume within debounce window does NOT fire duplicate GPS fetch
         elapsed += 200L
@@ -1366,14 +1355,12 @@ class QiblaViewModelTest {
         vm.onHeadingReading(heading(120.0, tilted = true))
         assertTrue(vm.uiState.value.isTooTilted)
 
-        // Pause while daytime; resume at night 2s later
+        // Pause and resume 2s later
         vm.onSessionPaused()
-        wallClock = Instant.parse("2026-06-21T22:00:00Z").toEpochMilli()
         elapsed += QiblaViewModel.RESUME_LOCATION_DEBOUNCE_MS + 500L
         vm.onSessionResumed()
 
         assertFalse("Stale tilt must clear on resume", vm.uiState.value.isTooTilted)
-        assertFalse("Shadow guidance must refresh immediately on resume", vm.uiState.value.isSunUsable)
         assertEquals("Dismissed suggestion must re-arm after pause/resume", QiblaSuggestion.SWITCH_TO_MANUAL_MAP, vm.uiState.value.suggestion)
         assertEquals("Real resume after debounce refreshes GPS cleanly", 2, gpsCalls)
         assertFalse("Resume refresh must not blank working compass", vm.uiState.value.isCompassLocationRefreshing)
@@ -1473,11 +1460,11 @@ class QiblaViewModelTest {
         assertEquals(LocationPickerDraftMode.GPS, vm.uiState.value.panPinDraftMode)
         assertTrue(vm.uiState.value.panPinDraftWillClearPin)
 
-        // Cancel leaves saved pin untouched
+        // Cancel leaves saved pin untouched (initial unpinned GPS fix already persisted once)
         vm.cancelPanPin()
         assertEquals(ActiveLocationMode.PINNED, vm.uiState.value.activeLocationMode)
         assertEquals(alexandria, vm.uiState.value.activeLocationPoint)
-        assertTrue(locationRepo.savedGps.isEmpty())
+        assertEquals(listOf(giza to "Giza"), locationRepo.savedGps)
 
         // Open again, tap GPS, confirm -> clears saved pin on disk & switches to GPS
         vm.openPanPin()
@@ -1488,8 +1475,8 @@ class QiblaViewModelTest {
         assertEquals(giza, vm.uiState.value.activeLocationPoint)
         assertEquals("Giza", vm.uiState.value.activeLocationLabel)
         assertFalse(vm.uiState.value.locationState.isLocationManuallyPinned)
-        assertEquals(1, locationRepo.savedGps.size)
-        assertEquals(giza to "Giza", locationRepo.savedGps.single())
+        assertEquals(2, locationRepo.savedGps.size)
+        assertEquals(giza to "Giza", locationRepo.savedGps.last())
     }
 
     @Test
@@ -1605,6 +1592,311 @@ class QiblaViewModelTest {
 
         assertEquals(listOf("مسجد آل حسن"), searchRepo.recordedQueries)
         assertEquals(listOf<GeoPoint?>(cairo), searchRepo.recordedBiasPoints)
+    }
+
+    @Test
+    fun `P1-06 sub-meter GPS drift preserves live dial and WMM while movement over 5km re-anchors`() {
+        val source = FakeSensorSource()
+        val vm = createVm(sensorSource = source)
+        val initialPoint = GeoPoint(30.044400, 31.235700)
+        vm.onGpsFix(LocationFix(initialPoint, accuracyMeters = 10f), label = "Cairo", hasFineLocationPermission = true)
+        assertEquals(1, source.updateLocationCalls)
+        assertEquals(initialPoint, source.lastUpdatedPoint)
+
+        val qibla = vm.uiState.value.qiblaBearingDeg!!
+        driveHeadingUntilSettled(vm, qibla)
+        assertTrue(vm.uiState.value.hasLiveBasicCompassDial)
+        assertTrue(resolveTurnCue(vm.uiState.value) != TurnCueKind.COMPASS_WAITING)
+
+        // Sub-meter drift must NOT reset the compass dial or re-anchor WMM.
+        val driftedPoint = GeoPoint(30.044415, 31.235700)
+        vm.onGpsFix(LocationFix(driftedPoint, accuracyMeters = 10f), label = "Cairo", hasFineLocationPermission = true)
+        assertTrue(vm.uiState.value.hasLiveBasicCompassDial)
+        assertTrue(resolveTurnCue(vm.uiState.value) != TurnCueKind.COMPASS_WAITING)
+        assertEquals(1, source.updateLocationCalls)
+
+        // Moving > 5 km DOES re-anchor WMM.
+        val movedFarPoint = GeoPoint(30.100000, 31.235700) // ~6.2 km north of Cairo
+        vm.onGpsFix(LocationFix(movedFarPoint, accuracyMeters = 10f), label = "North Cairo", hasFineLocationPermission = true)
+        assertEquals(2, source.updateLocationCalls)
+        assertEquals(movedFarPoint, source.lastUpdatedPoint)
+    }
+
+    @Test
+    fun `P1-11 alternating CAUTION and CLEAN throttles alignment haptics within cooldown and re-emits after`() = runBlocking {
+        var elapsed = 10_000L
+        val vm = QiblaViewModel(
+            sensorSource = FakeSensorSource(),
+            locationRepository = FakeLocationRepository(),
+            searchRepository = FakeSearchRepository(),
+            overrideScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            clockMillis = { elapsed },
+            elapsedMillis = { elapsed },
+        )
+        val haptics = mutableListOf<Unit>()
+        val job = launch { vm.hapticEvents.collect { haptics.add(it) } }
+        yieldOnce()
+
+        vm.setLocation(cairo, "Cairo")
+        val qibla = vm.uiState.value.qiblaBearingDeg!!
+        repeat(QiblaViewModel.INITIAL_HEALTH_CONFIRM_SAMPLES) {
+            vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+        }
+        vm.onHeadingReading(heading(qibla))
+        yieldOnce()
+        assertTrue(vm.uiState.value.isAligned)
+        assertEquals(1, haptics.size)
+
+        // Alternate CAUTION/CLEAN every 500ms while aligned inside the 2_500ms cooldown window.
+        elapsed += 500L
+        vm.onMagneticHealthReport(healthReport(MagneticHealth.CAUTION))
+        assertFalse(vm.uiState.value.isAligned)
+
+        elapsed += 500L // +1_000ms from first haptic
+        vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+        vm.onHeadingReading(heading(qibla))
+        yieldOnce()
+        assertTrue(vm.uiState.value.isAligned)
+        assertEquals("Second haptic must be suppressed within cooldown", 1, haptics.size)
+
+        elapsed += 500L
+        vm.onMagneticHealthReport(healthReport(MagneticHealth.CAUTION))
+        assertFalse(vm.uiState.value.isAligned)
+
+        elapsed += 500L // +2_000ms from first haptic
+        vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+        vm.onHeadingReading(heading(qibla))
+        yieldOnce()
+        assertTrue(vm.uiState.value.isAligned)
+        assertEquals("Haptic must still be suppressed before 2_500ms elapsed", 1, haptics.size)
+
+        elapsed += 500L
+        vm.onMagneticHealthReport(healthReport(MagneticHealth.CAUTION))
+        assertFalse(vm.uiState.value.isAligned)
+
+        elapsed += 500L // +3_000ms from first haptic (>= 2_500ms)
+        vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+        vm.onHeadingReading(heading(qibla))
+        yieldOnce()
+        assertTrue(vm.uiState.value.isAligned)
+        assertEquals("Haptic must fire again after cooldown elapses", 2, haptics.size)
+
+        job.cancel()
+    }
+
+    @Test
+    fun `P1-04 closed sensor streams set hasCompassSensorTimedOut and valid readings clear it`() = runBlocking {
+        val vm = createVm(sensorSource = FakeSensorSource(headings = emptyFlow(), healths = emptyFlow()))
+        vm.setLocation(cairo, "Cairo")
+        val qibla = vm.uiState.value.qiblaBearingDeg!!
+
+        val job = launch(Dispatchers.Default) { vm.collectSensors() }
+        try {
+            withTimeout(2_000L) {
+                vm.uiState.first { it.hasCompassSensorTimedOut }
+            }
+            assertTrue(vm.uiState.value.hasCompassSensorTimedOut)
+            assertEquals(QiblaSuggestion.SWITCH_TO_MANUAL_MAP, vm.uiState.value.suggestion)
+
+            // Valid heading + field readings clear timeout immediately.
+            vm.onHeadingReading(heading(qibla))
+            vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+            assertFalse(vm.uiState.value.hasCompassSensorTimedOut)
+        } finally {
+            job.cancel()
+        }
+    }
+
+    @Test
+    fun `P1-10 anchored GPS label Cairo is never reused after traveling to London with null label`() {
+        val london = GeoPoint(latitude = 51.5074, longitude = -0.1278)
+        val locationRepo = FakeLocationRepository()
+        val vm = createVm(locationRepository = locationRepo)
+
+        vm.onGpsFix(LocationFix(cairo, accuracyMeters = 10f), label = "Cairo", hasFineLocationPermission = true)
+        assertEquals("Cairo", vm.uiState.value.locationLabel)
+
+        vm.onGpsFix(LocationFix(london, accuracyMeters = 10f), label = null, hasFineLocationPermission = true)
+        assertTrue("London fix must not inherit Cairo label", vm.uiState.value.locationLabel != "Cairo")
+
+        // Pin Alexandria so selectPanPinGpsMode and recenterOnGps exercise GPS label resolution.
+        vm.setLocation(alexandria, "Alexandria", isManuallyPinned = true)
+
+        vm.openPanPin()
+        vm.selectPanPinGpsMode()
+        assertTrue("selectPanPinGpsMode must not label London as Cairo", vm.uiState.value.pendingPinLabel != "Cairo")
+
+        vm.confirmPanPinSelection()
+        assertTrue("confirmPanPinSelection must not label London as Cairo", vm.uiState.value.locationLabel != "Cairo")
+        assertTrue(
+            "Saved London GPS selection must not carry Cairo label",
+            locationRepo.savedGps.last().second != "Cairo",
+        )
+
+        vm.setLocation(alexandria, "Alexandria", isManuallyPinned = true)
+        vm.recenterOnGps()
+        assertTrue("recenterOnGps must not label London as Cairo", vm.uiState.value.locationLabel != "Cairo")
+        assertTrue(
+            "Recentered London GPS selection must not carry Cairo label",
+            locationRepo.savedGps.last().second != "Cairo",
+        )
+    }
+
+    @Test
+    fun `P1-03 revoked permission clears unpinned GPS location while preserving manual pin`() = runBlocking {
+        // Case 1: unpinned GPS location is cleared when permission is revoked.
+        var hasPerm = true
+        var fix: QiblaAppLocationFix? = QiblaAppLocationFix(
+            fix = LocationFix(cairo, accuracyMeters = 10f),
+            label = "Cairo",
+            hasFineLocationPermission = true,
+        )
+        val appSource = object : QiblaAppLocationSource {
+            override fun hasAnyLocationPermission(): Boolean = hasPerm
+            override suspend fun getLastKnownFixIfPermitted(): QiblaAppLocationFix? = fix
+        }
+        val vmUnpinned = QiblaViewModel(
+            sensorSource = FakeSensorSource(),
+            locationRepository = FakeLocationRepository(),
+            searchRepository = FakeSearchRepository(),
+            overrideScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            appLocationSource = appSource,
+        )
+        assertEquals(cairo, vmUnpinned.uiState.value.locationState.selectedLocation)
+        assertEquals("Cairo", vmUnpinned.uiState.value.locationLabel)
+
+        hasPerm = false
+        fix = null
+        vmUnpinned.loadAppLocationIfPermitted()
+        assertNull(vmUnpinned.uiState.value.locationState.gpsFix)
+        assertNull(vmUnpinned.uiState.value.locationState.selectedLocation)
+        assertNull(vmUnpinned.uiState.value.locationLabel)
+        assertNull(vmUnpinned.uiState.value.bearingResult)
+
+        // Case 2: manually pinned location is preserved when permission is revoked.
+        hasPerm = true
+        fix = QiblaAppLocationFix(
+            fix = LocationFix(cairo, accuracyMeters = 10f),
+            label = "Cairo",
+            hasFineLocationPermission = true,
+        )
+        val vmPinned = QiblaViewModel(
+            sensorSource = FakeSensorSource(),
+            locationRepository = FakeLocationRepository(
+                PersistedQiblaLocation(
+                    state = QiblaLocationState(selectedLocation = alexandria, isLocationManuallyPinned = true),
+                    label = "My Mosque",
+                ),
+            ),
+            searchRepository = FakeSearchRepository(),
+            overrideScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            appLocationSource = appSource,
+        )
+        assertEquals(alexandria, vmPinned.uiState.value.locationState.selectedLocation)
+        assertEquals("My Mosque", vmPinned.uiState.value.locationLabel)
+
+        hasPerm = false
+        fix = null
+        vmPinned.loadAppLocationIfPermitted()
+        assertNull(vmPinned.uiState.value.locationState.gpsFix)
+        assertEquals(alexandria, vmPinned.uiState.value.locationState.selectedLocation)
+        assertEquals("My Mosque", vmPinned.uiState.value.locationLabel)
+        assertTrue(vmPinned.uiState.value.locationState.isLocationManuallyPinned)
+    }
+
+    @Test
+    fun `P2-07 clearing search query cancels in-flight search and resets isSearching without late results`() = runBlocking {
+        val gate = kotlinx.coroutines.CompletableDeferred<List<QiblaSearchResult>>()
+        var cancelled = false
+        val searchRepo = FakeSearchRepository(
+            handler = {
+                try {
+                    gate.await()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    cancelled = true
+                    throw e
+                }
+            },
+        )
+        val vm = createVm(searchRepository = searchRepo)
+        vm.openPanPin()
+        vm.onSearchQueryChanged("Alex")
+        vm.submitSearch()
+        assertTrue(vm.uiState.value.isSearching)
+
+        vm.onSearchQueryChanged("")
+        assertFalse(vm.uiState.value.isSearching)
+        assertTrue("In-flight search job must be cancelled", cancelled)
+        assertTrue(vm.uiState.value.searchResults.isEmpty())
+        assertFalse(vm.uiState.value.hasSearched)
+
+        gate.complete(listOf(QiblaSearchResult("Alexandria", "Egypt", alexandria, isOfflineFallback = false)))
+        yieldOnce()
+        assertTrue("Late results must never repopulate after clearing query", vm.uiState.value.searchResults.isEmpty())
+        assertFalse(vm.uiState.value.hasSearched)
+        assertFalse(vm.uiState.value.isSearching)
+    }
+
+    @Test
+    fun `P1-12 LocationOff refresh result maps to ManualLocationRefreshStatus LOCATION_OFF`() = runBlocking {
+        val appSource = object : QiblaAppLocationSource {
+            override suspend fun getLastKnownFixIfPermitted(): QiblaAppLocationFix? = null
+            override suspend fun refreshCurrentFixIfPermitted(): com.islamnotify.qibla.data.location.QiblaLocationRefreshResult =
+                com.islamnotify.qibla.data.location.QiblaLocationRefreshResult.LocationOff
+        }
+        val vm = QiblaViewModel(
+            sensorSource = FakeSensorSource(),
+            locationRepository = FakeLocationRepository(),
+            searchRepository = FakeSearchRepository(),
+            overrideScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            appLocationSource = appSource,
+        )
+
+        vm.refreshManualMapLocation()
+        assertEquals(ManualLocationRefreshStatus.LOCATION_OFF, vm.uiState.value.manualLocationRefreshStatus)
+
+        vm.openPanPin()
+        vm.selectPanPinGpsMode()
+        assertEquals(ManualLocationRefreshStatus.LOCATION_OFF, vm.uiState.value.panPinGpsFeedback)
+    }
+
+    @Test
+    fun `P2-11 duplicate timestamps after clock advances do not bypass tilt dwell`() {
+        var elapsed = 1_000L
+        val vm = QiblaViewModel(
+            sensorSource = FakeSensorSource(),
+            locationRepository = FakeLocationRepository(),
+            searchRepository = FakeSearchRepository(),
+            overrideScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            clockMillis = { elapsed },
+            elapsedMillis = { elapsed },
+        )
+        vm.setLocation(cairo, "Cairo")
+        repeat(QiblaViewModel.INITIAL_HEALTH_CONFIRM_SAMPLES) {
+            vm.onMagneticHealthReport(healthReport(MagneticHealth.CLEAN))
+        }
+
+        // Advance clock once so hasObservedAdvancingClock becomes true.
+        vm.onHeadingReading(heading(120.0, tilted = false))
+        elapsed += 50L
+        vm.onHeadingReading(heading(120.0, tilted = false))
+
+        // Two tilted samples at the exact same timestamp (delta == 0ms) must NOT bypass dwell.
+        elapsed += 50L
+        vm.onHeadingReading(heading(120.0, tilted = true))
+        assertFalse(vm.uiState.value.isTooTilted)
+        vm.onHeadingReading(heading(120.0, tilted = true))
+        assertFalse("Zero delta must not bypass 280ms tilt dwell", vm.uiState.value.isTooTilted)
+
+        // Just before dwell completes -> still false.
+        elapsed += QiblaViewModel.TILT_ENTER_DWELL_MS - 1L
+        vm.onHeadingReading(heading(120.0, tilted = true))
+        assertFalse(vm.uiState.value.isTooTilted)
+
+        // At exact dwell threshold -> enters tilt.
+        elapsed += 1L
+        vm.onHeadingReading(heading(120.0, tilted = true))
+        assertTrue(vm.uiState.value.isTooTilted)
     }
 
     private suspend fun yieldOnce() = kotlinx.coroutines.yield()

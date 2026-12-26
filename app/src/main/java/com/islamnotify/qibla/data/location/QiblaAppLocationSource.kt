@@ -5,12 +5,16 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
+import android.location.LocationManager
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
+import androidx.core.os.ConfigurationCompat
 import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
+import com.islamnotify.common.AppUtils.getLocalizedContext
 import com.islamnotify.location.domain.LocationRepository
 import com.islamnotify.location.domain.model.LocationMode
 import com.islamnotify.qibla.domain.math.AngleMath
@@ -18,6 +22,8 @@ import com.islamnotify.qibla.domain.math.QiblaCalculator
 import com.islamnotify.qibla.domain.model.GeoPoint
 import com.islamnotify.qibla.domain.model.LocationFix
 import com.islamnotify.qibla.domain.model.LocationProvenance
+import java.util.Locale
+import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.tasks.await
@@ -38,8 +44,61 @@ data class QiblaAppLocationFix(
 sealed interface QiblaLocationRefreshResult {
     data class Success(val appFix: QiblaAppLocationFix) : QiblaLocationRefreshResult
     data object NoPermission : QiblaLocationRefreshResult
+    data object LocationOff : QiblaLocationRefreshResult
     data object Timeout : QiblaLocationRefreshResult
     data object Unavailable : QiblaLocationRefreshResult
+}
+
+internal const val LAST_LOCATION_MAX_AGE_MS = 120_000L
+internal const val NEAR_KAABA_MAX_AGE_MS = 10_000L
+internal const val NEAR_KAABA_DISTANCE_KM = 5.0
+internal const val INDOOR_FALLBACK_MAX_AGE_MS = 24L * 60L * 60L * 1_000L
+internal const val CLOCK_SKEW_TOLERANCE_MS = 5L * 60L * 1_000L
+
+/** Rejects out-of-bounds coordinates and `(0.0, 0.0)` Null Island placeholders from providers. */
+internal fun isUsableDeviceCoordinate(point: GeoPoint): Boolean =
+    point.isValid() && !(abs(point.latitude) < 1e-6 && abs(point.longitude) < 1e-6)
+
+internal fun isNearKaaba(point: GeoPoint): Boolean =
+    AngleMath.haversineDistanceKm(point, QiblaCalculator.KAABA) <= NEAR_KAABA_DISTANCE_KM
+
+internal fun maxAgeMillisFor(point: GeoPoint, allowIndoorFallback: Boolean = false): Long = when {
+    isNearKaaba(point) -> NEAR_KAABA_MAX_AGE_MS
+    allowIndoorFallback -> INDOOR_FALLBACK_MAX_AGE_MS
+    else -> LAST_LOCATION_MAX_AGE_MS
+}
+
+internal fun isSavedTimestampUsable(
+    updatedAtMillis: Long,
+    nowMillis: Long,
+    point: GeoPoint,
+): Boolean {
+    if (updatedAtMillis <= 0L) return false
+    val ageMs = nowMillis - updatedAtMillis
+    val maxAgeMs = maxAgeMillisFor(point, allowIndoorFallback = true)
+    return ageMs in -CLOCK_SKEW_TOLERANCE_MS..maxAgeMs
+}
+
+internal fun selectFallbackProvenance(ageMillis: Long): LocationProvenance =
+    if (ageMillis > LAST_LOCATION_MAX_AGE_MS) LocationProvenance.SAVED else LocationProvenance.CACHED
+
+/**
+ * Returns [savedName] only when its [savedLanguageTag] matches [appLanguage] (or is blank/unknown
+ * from older app versions that did not record a language tag).
+ */
+internal fun resolveMatchedLabel(
+    savedName: String?,
+    savedLanguageTag: String?,
+    appLanguage: String,
+): String? {
+    val trimmed = savedName?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val tag = savedLanguageTag?.trim()?.takeIf { it.isNotEmpty() } ?: return trimmed
+    val savedLanguage = Locale.forLanguageTag(tag).language
+    return if (savedLanguage.isBlank() || savedLanguage.equals(appLanguage, ignoreCase = true)) {
+        trimmed
+    } else {
+        null
+    }
 }
 
 /**
@@ -84,6 +143,12 @@ private const val FRESH_PREFERENCE_AGE_MS = 15_000L
  */
 interface QiblaAppLocationSource {
     /**
+     * Returns true when either `ACCESS_FINE_LOCATION` or `ACCESS_COARSE_LOCATION` is currently granted.
+     * Defaults to `true` for backward compatibility with fakes simulating temporary GPS loss.
+     */
+    fun hasAnyLocationPermission(): Boolean = true
+
+    /**
      * Returns the latest/last-known GPS fix if `ACCESS_FINE_LOCATION` or `ACCESS_COARSE_LOCATION`
      * is already granted, or `null` otherwise.
      */
@@ -112,12 +177,20 @@ class AndroidQiblaAppLocationSource(
 
     private val appContext: Context = context.applicationContext
 
+    override fun hasAnyLocationPermission(): Boolean =
+        hasFineLocationPermission() || hasCoarseLocationPermission()
+
     @SuppressLint("MissingPermission")
-    override suspend fun getLastKnownFixIfPermitted(): QiblaAppLocationFix? {
+    override suspend fun getLastKnownFixIfPermitted(): QiblaAppLocationFix? =
+        getLastKnownFixIfPermitted(allowFreshRequest = true)
+
+    @SuppressLint("MissingPermission")
+    private suspend fun getLastKnownFixIfPermitted(allowFreshRequest: Boolean): QiblaAppLocationFix? {
         val hasFine = hasFineLocationPermission()
         val hasCoarse = hasCoarseLocationPermission()
         if (!hasFine && !hasCoarse) return null
 
+        val appLanguage = currentAppLanguage()
         val savedAutomatic = try {
             locationRepository.observeSavedLocation().firstOrNull()
                 ?.takeIf { it.mode == LocationMode.AUTOMATIC }
@@ -135,21 +208,22 @@ class AndroidQiblaAppLocationSource(
             throw e
         } catch (_: Throwable) {
             null
-        }
+        }?.takeIf { isUsableDeviceCoordinate(GeoPoint(it.latitude, it.longitude)) }
 
         val lastLocation = cachedLocation?.takeIf(::isRecentFix)
-        val needsFreshFix = lastLocation == null || (hasFine &&
-            (!lastLocation.hasAccuracy() || lastLocation.accuracy > FINE_ACCURACY_THRESHOLD_METERS))
+        val needsFreshFix = allowFreshRequest && (lastLocation == null || (hasFine &&
+            (!lastLocation.hasAccuracy() || lastLocation.accuracy > FINE_ACCURACY_THRESHOLD_METERS)))
         val freshLocation = if (needsFreshFix) requestFreshLocation(hasFine)?.takeIf(::isRecentFix) else null
         val chosen = chooseBestLocationWithProvenance(lastLocation, freshLocation)
+            ?: cachedLocation?.let(::toIndoorFallback)
 
         if (chosen != null) {
             val (fusedLocation, provenance) = chosen
             val point = GeoPoint(fusedLocation.latitude, fusedLocation.longitude)
-            if (point.isValid()) {
+            if (isUsableDeviceCoordinate(point)) {
                 val matchedLabel = savedAutomatic?.let { saved ->
                     if (isWithinMeters(point, saved.latitude, saved.longitude, LABEL_MATCH_RADIUS_METERS)) {
-                        saved.name?.trim()?.takeIf { it.isNotEmpty() }
+                        resolveMatchedLabel(saved.name, saved.nameLanguageTag, appLanguage)
                     } else {
                         null
                     }
@@ -169,8 +243,9 @@ class AndroidQiblaAppLocationSource(
 
         if (savedAutomatic != null) {
             val point = GeoPoint(savedAutomatic.latitude, savedAutomatic.longitude)
-            val age = System.currentTimeMillis() - savedAutomatic.updatedAt
-            if (point.isValid() && age in 0..maxAgeMillis(point)) {
+            if (isUsableDeviceCoordinate(point) &&
+                isSavedTimestampUsable(savedAutomatic.updatedAt, System.currentTimeMillis(), point)
+            ) {
                 return QiblaAppLocationFix(
                     fix = LocationFix(
                         point = point,
@@ -178,7 +253,7 @@ class AndroidQiblaAppLocationSource(
                         timestampMillis = savedAutomatic.updatedAt,
                         provenance = LocationProvenance.SAVED,
                     ),
-                    label = savedAutomatic.name?.trim()?.takeIf { it.isNotEmpty() },
+                    label = resolveMatchedLabel(savedAutomatic.name, savedAutomatic.nameLanguageTag, appLanguage),
                     hasFineLocationPermission = hasFine,
                 )
             }
@@ -192,11 +267,12 @@ class AndroidQiblaAppLocationSource(
         val hasFine = hasFineLocationPermission()
         val hasCoarse = hasCoarseLocationPermission()
         if (!hasFine && !hasCoarse) return QiblaLocationRefreshResult.NoPermission
+        if (!isLocationEnabled()) return QiblaLocationRefreshResult.LocationOff
 
         val fresh = requestFreshLocation(hasFine)
         if (fresh != null) {
             val point = GeoPoint(fresh.latitude, fresh.longitude)
-            if (point.isValid()) {
+            if (isUsableDeviceCoordinate(point)) {
                 return QiblaLocationRefreshResult.Success(
                     QiblaAppLocationFix(
                         fix = LocationFix(
@@ -212,7 +288,7 @@ class AndroidQiblaAppLocationSource(
             }
         }
 
-        val fallback = getLastKnownFixIfPermitted()
+        val fallback = getLastKnownFixIfPermitted(allowFreshRequest = false)
         return if (fallback != null) {
             QiblaLocationRefreshResult.Success(fallback)
         } else {
@@ -244,16 +320,28 @@ class AndroidQiblaAppLocationSource(
     private fun isRecentFix(location: Location): Boolean {
         val point = GeoPoint(location.latitude, location.longitude)
         val ageNanos = SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos
-        return point.isValid() && location.elapsedRealtimeNanos > 0L &&
-            ageNanos in 0..(maxAgeMillis(point) * 1_000_000L)
+        return isUsableDeviceCoordinate(point) && location.elapsedRealtimeNanos > 0L &&
+            ageNanos in -ELAPSED_FUTURE_SKEW_NANOS..(maxAgeMillisFor(point, allowIndoorFallback = false) * 1_000_000L)
     }
 
-    private fun maxAgeMillis(point: GeoPoint): Long =
-        if (AngleMath.haversineDistanceKm(point, QiblaCalculator.KAABA) < 10.0) {
-            NEAR_KAABA_MAX_AGE_MS
-        } else {
-            LAST_LOCATION_MAX_AGE_MS
-        }
+    private fun toIndoorFallback(location: Location): Pair<Location, LocationProvenance>? {
+        val point = GeoPoint(location.latitude, location.longitude)
+        if (!isUsableDeviceCoordinate(point) || isNearKaaba(point)) return null
+        if (location.elapsedRealtimeNanos <= 0L) return null
+        val ageNanos = SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos
+        if (ageNanos !in -ELAPSED_FUTURE_SKEW_NANOS..(INDOOR_FALLBACK_MAX_AGE_MS * 1_000_000L)) return null
+        val ageMillis = ageNanos.coerceAtLeast(0L) / 1_000_000L
+        return location to selectFallbackProvenance(ageMillis)
+    }
+
+    private fun isLocationEnabled(): Boolean {
+        val manager = appContext.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return true
+        return LocationManagerCompat.isLocationEnabled(manager)
+    }
+
+    private fun currentAppLanguage(): String =
+        (ConfigurationCompat.getLocales(appContext.getLocalizedContext().resources.configuration)[0]
+            ?: Locale.getDefault()).language
 
     private fun chooseBestLocationWithProvenance(
         last: Location?,
@@ -313,8 +401,7 @@ class AndroidQiblaAppLocationSource(
     private companion object {
         const val LAST_KNOWN_TIMEOUT_MS = 2_000L
         const val FRESH_DURATION_MS = 3_500L
-        const val LAST_LOCATION_MAX_AGE_MS = 120_000L
-        const val NEAR_KAABA_MAX_AGE_MS = 10_000L
+        const val ELAPSED_FUTURE_SKEW_NANOS = 5_000_000_000L
         const val FINE_ACCURACY_THRESHOLD_METERS = 25f
         const val LABEL_MATCH_RADIUS_METERS = 25_000f
     }

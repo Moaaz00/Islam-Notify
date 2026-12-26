@@ -6,16 +6,21 @@ import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
 import android.graphics.PointF
 import android.os.SystemClock
+import android.util.Log
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import com.islamnotify.qibla.domain.math.AngleMath
+import androidx.core.os.ConfigurationCompat
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.ln
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -68,7 +74,9 @@ fun QiblaMapLens(
     bearingDegrees: Double = 0.0,
     tiltDegrees: Double = 0.0,
     styleUrl: String = QiblaMapConfig.OPENFREEMAP_LIBERTY_STYLE_URL,
-    preferArabicLabels: Boolean = QiblaMapStyleHelper.isArabicLocale(),
+    preferArabicLabels: Boolean = QiblaMapStyleHelper.isArabicLocale(
+        ConfigurationCompat.getLocales(LocalConfiguration.current)[0] ?: Locale.getDefault(),
+    ),
     enableScroll: Boolean = false,
     enableZoom: Boolean = true,
     enableRotate: Boolean = false,
@@ -152,19 +160,39 @@ fun QiblaMapLens(
     val currentShowNativeAttribution by rememberUpdatedState(showNativeAttribution)
 
     // Guarantee MapLibre singleton, User-Agent, and ambient cache cap are initialized
-    // before any MapView instance is created.
-    val mapView = remember(context) {
-        MapLibreInitializer.ensureInitialized(context)
-        val options = MapLibreMapOptions.createFromAttributes(context)
-            .textureMode(true)
-            .compassEnabled(false)
-            .logoEnabled(showNativeAttribution)
-            .attributionEnabled(showNativeAttribution)
-            .minZoomPreference(QiblaMapConfig.MIN_ZOOM)
-            .maxZoomPreference(QiblaMapConfig.MAX_ZOOM)
-        MapView(context, options).apply {
-            onCreate(null)
+    // before any MapView instance is created. Any failure degrades calmly to a fallback surface.
+    val mapView: MapView? = remember(context) {
+        try {
+            if (!MapLibreInitializer.ensureInitialized(context)) {
+                null
+            } else {
+                val options = MapLibreMapOptions.createFromAttributes(context)
+                    .textureMode(true)
+                    .compassEnabled(false)
+                    .logoEnabled(showNativeAttribution)
+                    .attributionEnabled(showNativeAttribution)
+                    .minZoomPreference(QiblaMapConfig.MIN_ZOOM)
+                    .maxZoomPreference(QiblaMapConfig.MAX_ZOOM)
+                MapView(context, options).apply {
+                    onCreate(null)
+                }
+            }
+        } catch (t: Throwable) {
+            Log.e("QiblaMapLens", "Failed to create MapView: ${t.javaClass.simpleName}")
+            null
         }
+    }
+
+    if (mapView == null) {
+        LaunchedEffect(Unit) {
+            currentOnRenderError?.invoke("Map initialization failed")
+        }
+        Box(
+            modifier = modifier
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+        )
+        return
     }
 
     var mapInstance by remember(mapView) { mutableStateOf<MapLibreMap?>(null) }
@@ -304,9 +332,9 @@ fun QiblaMapLens(
             map.addOnCameraMoveListener {
                 if (isDisposed.get()) return@addOnCameraMoveListener
                 val pos = map.cameraPosition
-                currentAlignOriginPoint?.takeIf { it.isValid() }?.let { orig ->
+                if (currentAlignOriginPoint?.isValid() == true && mapView.width > 0 && mapView.height > 0) {
                     currentOnOriginScreenProjected?.invoke(
-                        map.projection.toScreenLocation(LatLng(orig.latitude, orig.longitude)),
+                        projectOriginIfLaidOut(mapView, map, currentAlignOriginPoint),
                     )
                 }
                 currentOnCameraMove?.invoke(pos)
@@ -314,9 +342,9 @@ fun QiblaMapLens(
             map.addOnCameraIdleListener {
                 if (isDisposed.get()) return@addOnCameraIdleListener
                 val pos = map.cameraPosition
-                currentAlignOriginPoint?.takeIf { it.isValid() }?.let { orig ->
+                if (currentAlignOriginPoint?.isValid() == true && mapView.width > 0 && mapView.height > 0) {
                     currentOnOriginScreenProjected?.invoke(
-                        map.projection.toScreenLocation(LatLng(orig.latitude, orig.longitude)),
+                        projectOriginIfLaidOut(mapView, map, currentAlignOriginPoint),
                     )
                 }
                 currentOnCameraIdle?.invoke(pos)
@@ -410,19 +438,10 @@ fun QiblaMapLens(
         }
     }
 
-    // Dynamically update Arabic label preference and GPS dot / manual markers without reloading style JSON.
-    LaunchedEffect(
-        loadedStyle,
-        preferArabicLabels,
-        gpsFix,
-        showGpsDot,
-        showManualMarkers,
-        savedPinPoint,
-        sessionOverridePoint,
-        landmarkPoint,
-    ) {
+    // Dynamically update label / manual readability style preferences without reloading style JSON.
+    LaunchedEffect(loadedStyle, applyManualMapStyle, preferArabicLabels) {
         val style = loadedStyle ?: return@LaunchedEffect
-        if (currentApplyManualMapStyle) {
+        if (applyManualMapStyle) {
             QiblaMapStyleHelper.applyManualMapStyle(
                 style = style,
                 preferArabicLabels = preferArabicLabels,
@@ -435,6 +454,19 @@ fun QiblaMapLens(
                 originalTextFields = originalTextFields,
             )
         }
+    }
+
+    // Dynamically update GPS dot and manual markers without re-iterating style symbol/building layers.
+    LaunchedEffect(
+        loadedStyle,
+        gpsFix,
+        showGpsDot,
+        showManualMarkers,
+        savedPinPoint,
+        sessionOverridePoint,
+        landmarkPoint,
+    ) {
+        val style = loadedStyle ?: return@LaunchedEffect
         QiblaMapStyleHelper.setGpsDot(
             style = style,
             gpsFix = gpsFix,
@@ -514,9 +546,9 @@ fun QiblaMapLens(
                 object : MapLibreMap.CancelableCallback {
                     override fun onFinish() {
                         if (isDisposed.get()) return
-                        currentAlignOriginPoint?.takeIf { it.isValid() }?.let { orig ->
+                        if (currentAlignOriginPoint?.isValid() == true && mapView.width > 0 && mapView.height > 0) {
                             currentOnOriginScreenProjected?.invoke(
-                                map.projection.toScreenLocation(LatLng(orig.latitude, orig.longitude)),
+                                projectOriginIfLaidOut(mapView, map, currentAlignOriginPoint),
                             )
                         }
                         currentOnCameraIdleWithCommand?.invoke(map.cameraPosition, cmdId)
@@ -531,9 +563,9 @@ fun QiblaMapLens(
         } else {
             map.cancelTransitions()
             map.moveCamera(CameraUpdateFactory.newCameraPosition(cameraPosition))
-            currentAlignOriginPoint?.takeIf { it.isValid() }?.let { orig ->
+            if (currentAlignOriginPoint?.isValid() == true && mapView.width > 0 && mapView.height > 0) {
                 currentOnOriginScreenProjected?.invoke(
-                    map.projection.toScreenLocation(LatLng(orig.latitude, orig.longitude)),
+                    projectOriginIfLaidOut(mapView, map, currentAlignOriginPoint),
                 )
             }
             currentOnCameraIdleWithCommand?.invoke(map.cameraPosition, cmdId)
@@ -547,9 +579,11 @@ fun QiblaMapLens(
             currentOnOriginScreenProjected?.invoke(null)
             return@LaunchedEffect
         }
-        currentOnOriginScreenProjected?.invoke(
-            map.projection.toScreenLocation(LatLng(orig.latitude, orig.longitude)),
-        )
+        if (mapView.width > 0 && mapView.height > 0) {
+            currentOnOriginScreenProjected?.invoke(
+                projectOriginIfLaidOut(mapView, map, orig),
+            )
+        }
     }
 
     // Throttled camera updates using moveCamera (never animateCamera) for continuous sensor input.
@@ -674,10 +708,7 @@ private fun configureAlignTouchDispatcher(
     val touchSlop = ViewConfiguration.get(view.context).scaledTouchSlop.toFloat()
     val deadZonePx = 28f * view.resources.displayMetrics.density
 
-    fun projectOrigin(): PointF? {
-        val orig = originProvider()?.takeIf { it.isValid() } ?: return null
-        return map.projection.toScreenLocation(LatLng(orig.latitude, orig.longitude))
-    }
+    fun projectOrigin(): PointF? = projectOriginIfLaidOut(view, map, originProvider())
 
     view.setOnTouchListener { v, event ->
         when (event.actionMasked) {
@@ -788,8 +819,8 @@ private fun configureAlignTouchDispatcher(
                             }
                             onOriginProjected(projectOrigin())
                             onRotateDelta(-delta)
+                            state.prevAngleDeg = currAngleDeg
                         }
-                        state.prevAngleDeg = currAngleDeg
                     } else {
                         state.prevAngleDeg = Math.toDegrees(
                             atan2((event.y - pivot.y).toDouble(), (event.x - pivot.x).toDouble()),
@@ -856,6 +887,16 @@ private fun configureScrollInterception(view: MapView, enableScroll: Boolean) {
     } else {
         view.setOnTouchListener(null)
     }
+}
+
+private fun projectOriginIfLaidOut(
+    mapView: MapView,
+    map: MapLibreMap,
+    origin: GeoPoint?,
+): PointF? {
+    if (mapView.width <= 0 || mapView.height <= 0) return null
+    val valid = origin?.takeIf { it.isValid() } ?: return null
+    return map.projection.toScreenLocation(LatLng(valid.latitude, valid.longitude))
 }
 
 private fun applyUiSettings(

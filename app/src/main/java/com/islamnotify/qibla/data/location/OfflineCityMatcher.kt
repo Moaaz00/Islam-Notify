@@ -30,7 +30,23 @@ object OfflineCityMatcher {
     private val json = Json { ignoreUnknownKeys = true }
 
     private val arabicDiacriticsRegex = Regex("[\\u0610-\\u061A\\u064B-\\u065F\\u0670\\u06D6-\\u06ED\\u0640]")
+    private val apostropheRegex = Regex("['’]+")
+    private val separatorPunctuationRegex = Regex("[\\-.,]+")
     private val whitespaceRegex = Regex("\\s+")
+    private val queryAliases: Map<String, String> = mapOf(
+        "makkah" to "mecca",
+        "madinah" to "medina",
+        "medinah" to "medina",
+        "al madinah" to "medina",
+        "usa" to "united states",
+        "us" to "united states",
+        "uk" to "united kingdom",
+        "united arab emirates" to "uae",
+        "emirates" to "uae",
+        "ksa" to "saudi arabia",
+        "al quds" to "jerusalem",
+        "quds" to "jerusalem",
+    )
 
     /** Parses bundled JSON text into validated [OfflineCity] entries. Returns empty on malformed input. */
     fun parseCitiesJson(jsonText: String): List<OfflineCity> = try {
@@ -53,8 +69,9 @@ object OfflineCityMatcher {
         limit: Int = DEFAULT_MAX_RESULTS,
         preferArabic: Boolean = false,
     ): List<QiblaSearchResult> {
-        val normQuery = normalize(query)
-        if (normQuery.isEmpty() || limit <= 0) return emptyList()
+        val baseNormQuery = normalize(query)
+        if (baseNormQuery.isEmpty() || limit <= 0) return emptyList()
+        val normQuery = queryAliases[baseNormQuery] ?: baseNormQuery
 
         val queryHasArabic = containsArabic(query)
 
@@ -131,11 +148,13 @@ object OfflineCityMatcher {
         return (if (useArabic) winner.nameAr else winner.name).trim().takeIf { it.isNotEmpty() }
     }
 
-    /** Normalizes Latin case and common Arabic letter/diacritic variants for forgiving matching. */
+    /** Normalizes Latin case, punctuation, and common Arabic letter/diacritic variants for forgiving matching. */
     internal fun normalize(text: String): String {
         val stripped = text
             .trim()
             .replace(arabicDiacriticsRegex, "")
+            .replace(apostropheRegex, "")
+            .replace(separatorPunctuationRegex, " ")
             .replace('أ', 'ا')
             .replace('إ', 'ا')
             .replace('آ', 'ا')
@@ -143,6 +162,7 @@ object OfflineCityMatcher {
             .replace('ة', 'ه')
             .replace('ى', 'ي')
             .replace(whitespaceRegex, " ")
+            .trim()
         return stripped.lowercase(Locale.ROOT)
     }
 

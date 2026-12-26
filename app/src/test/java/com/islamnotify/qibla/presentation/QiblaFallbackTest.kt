@@ -4,16 +4,12 @@ import com.islamnotify.qibla.data.location.PersistedQiblaLocation
 import com.islamnotify.qibla.data.location.QiblaLocationRepository
 import com.islamnotify.qibla.data.location.QiblaLocationSearchRepository
 import com.islamnotify.qibla.data.location.QiblaSearchResult
-import com.islamnotify.qibla.domain.math.AngleMath
 import com.islamnotify.qibla.domain.math.QiblaCalculator
-import com.islamnotify.qibla.domain.math.SolarCalculator
 import com.islamnotify.qibla.domain.model.GeoPoint
 import com.islamnotify.qibla.domain.model.LocationFix
 import com.islamnotify.qibla.domain.model.MagneticHealth
-import com.islamnotify.qibla.domain.model.QiblaBearingResult
 import com.islamnotify.qibla.domain.model.QiblaLocationState
 import com.islamnotify.qibla.domain.model.QiblaMode
-import com.islamnotify.qibla.domain.model.ShadowGuidance
 import com.islamnotify.qibla.domain.sensor.DeviceSensorCapabilities
 import com.islamnotify.qibla.domain.sensor.HeadingAccuracy
 import com.islamnotify.qibla.domain.sensor.HeadingProviderType
@@ -54,7 +50,6 @@ class QiblaFallbackTest {
         override fun updateLocation(point: GeoPoint?) = Unit
         override fun headingReadings(): Flow<HeadingReading> = emptyFlow()
         override fun magneticHealthReports(): Flow<MagneticHealthReport> = emptyFlow()
-        override fun gameRotationAzimuthDegrees(): Flow<Double> = emptyFlow()
     }
 
     private class FakeLocationRepository : QiblaLocationRepository {
@@ -133,46 +128,7 @@ class QiblaFallbackTest {
     }
 
     @Test
-    fun `shadow guide angle math aligns top of phone strictly at Cairo Qibla across seasons`() {
-        val cairoQibla = (QiblaCalculator.calculate(cairo) as QiblaBearingResult.Bearing).degreesFromTrueNorth
-        assertEquals(136.1, cairoQibla, 0.5)
-
-        val timestamps = listOf(
-            "2026-06-21T05:00:00Z", // summer morning (sun ENE ~76°, shadow WSW ~256°)
-            "2026-06-21T14:00:00Z", // summer afternoon (sun WNW ~278°, shadow E ~98°)
-            "2026-12-21T06:00:00Z", // winter morning (sun SE, shadow NW)
-            "2026-12-21T09:53:00Z", // winter solar noon (sun S ~180°, shadow N ~0°)
-            "2026-12-21T13:30:00Z", // winter afternoon (sun SW, shadow NE)
-        )
-
-        for (iso in timestamps) {
-            val guidance = SolarCalculator.computeShadowGuidance(cairo, utc(iso)) as ShadowGuidance.Usable
-            val guideAngle = QiblaFallbackMath.shadowGuideAngleDeg(cairoQibla, guidance.shadowAzimuthDegrees)
-            val sunAngle = QiblaFallbackMath.sunIconAngleDeg(cairoQibla, guidance.sunAzimuthDegrees)
-
-            // Proof: when the user rotates the flat phone until the drawn gray line (at guideAngle
-            // relative to screen top) overlaps the real cast shadow (at shadowAzimuthDegrees),
-            // phoneTopWorldAzimuth = shadowAzimuthDegrees - guideAngle must equal cairoQibla!
-            val phoneTopAzimuth = AngleMath.normalizeDegrees(guidance.shadowAzimuthDegrees - guideAngle)
-            assertEquals(
-                "Phone top must point straight at Qibla for $iso",
-                cairoQibla,
-                phoneTopAzimuth,
-                1e-9,
-            )
-
-            // Sun icon must sit strictly 180° opposite the drawn shadow guide line
-            assertEquals(
-                "Sun icon must be opposite shadow line for $iso",
-                180.0,
-                kotlin.math.abs(AngleMath.shortestAngleDelta(guideAngle, sunAngle)),
-                1e-9,
-            )
-        }
-    }
-
-    @Test
-    fun `offline summer morning Cairo keeps v1 default HONEST_COMPASS without auto-switching to SHADOW_MATCH`() {
+    fun `offline Cairo keeps v1 default HONEST_COMPASS without suggestion`() {
         val morningMillis = utc("2026-06-21T05:00:00Z")
         val vm = createVm(nowMillis = morningMillis)
         vm.setLocation(cairo, "Cairo")
@@ -180,61 +136,8 @@ class QiblaFallbackTest {
 
         val state = vm.uiState.value
         assertEquals(QiblaMode.HONEST_COMPASS, state.mode)
-        assertTrue(state.isSunUsable)
-        assertFalse(state.isSunTooHigh)
         assertFalse(state.isAligned)
         assertNull(state.suggestion)
-    }
-
-    @Test
-    fun `SunBelowHorizon keeps HONEST_COMPASS offline at night and across sunset`() {
-        val morningMillis = utc("2026-06-21T05:00:00Z")
-        val nightMillis = utc("2026-06-21T22:00:00Z")
-
-        val vmNight = createVm(nowMillis = nightMillis)
-        vmNight.setLocation(cairo, "Cairo")
-        vmNight.setHasMapTilesOrInternet(false)
-        assertEquals(ShadowGuidance.SunBelowHorizon, vmNight.uiState.value.shadowGuidance)
-        assertFalse(vmNight.uiState.value.isSunUsable)
-        assertEquals(QiblaMode.HONEST_COMPASS, vmNight.uiState.value.mode)
-        assertNull(vmNight.uiState.value.shadowGuideAngleDeg)
-
-        val vmDay = createVm(nowMillis = morningMillis)
-        vmDay.setLocation(cairo, "Cairo")
-        vmDay.setHasMapTilesOrInternet(false)
-        assertEquals(QiblaMode.HONEST_COMPASS, vmDay.uiState.value.mode)
-        vmDay.refreshShadowGuidance(nightMillis)
-        assertEquals(ShadowGuidance.SunBelowHorizon, vmDay.uiState.value.shadowGuidance)
-        assertFalse(vmDay.uiState.value.isSunUsable)
-        assertEquals(QiblaMode.HONEST_COMPASS, vmDay.uiState.value.mode)
-        assertNull(vmDay.uiState.value.shadowGuideAngleDeg)
-    }
-
-    @Test
-    fun `SunTooHighOverhead sets warning state and avoids bogus shadow line`() {
-        val overheadNoonMillis = utc("2026-06-21T09:57:00Z")
-        val vm = createVm(nowMillis = overheadNoonMillis)
-        vm.setLocation(cairo, "Cairo")
-        vm.setHasMapTilesOrInternet(false)
-
-        val state = vm.uiState.value
-        assertTrue(state.shadowGuidance is ShadowGuidance.SunTooHighOverhead)
-        assertTrue(state.isSunTooHigh)
-        assertFalse(state.isSunUsable)
-        assertEquals(QiblaMode.HONEST_COMPASS, state.mode)
-        assertNull(state.shadowGuideAngleDeg)
-    }
-
-    @Test
-    fun `missing location keeps isSunUsable false and never shows SHADOW_MATCH`() {
-        val daytimeMillis = utc("2026-06-21T05:00:00Z")
-        val vm = createVm(nowMillis = daytimeMillis)
-        vm.setHasMapTilesOrInternet(false)
-
-        val state = vm.uiState.value
-        assertNull(state.shadowGuidance)
-        assertFalse(state.isSunUsable)
-        assertEquals(QiblaMode.HONEST_COMPASS, state.mode)
     }
 
     @Test
@@ -528,7 +431,7 @@ class QiblaFallbackTest {
     }
 
     @Test
-    fun `missing magnetometer starts on MANUAL_MAP both online and offline and blocks deferred modes`() {
+    fun `missing magnetometer starts on MANUAL_MAP both online and offline and blocks compass`() {
         val daytimeMillis = utc("2026-06-21T05:00:00Z")
         val vm = createVm(nowMillis = daytimeMillis, hasMagnetometer = false)
         assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
@@ -540,10 +443,6 @@ class QiblaFallbackTest {
         assertFalse(vm.uiState.value.isAligned)
         assertEquals(QiblaSuggestion.OFFLINE_LIMITED_MAP, vm.uiState.value.suggestion)
         vm.selectMethod(QiblaMode.HONEST_COMPASS)
-        assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
-        vm.selectMethod(QiblaMode.AUTO_ROTATE_MAP)
-        assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
-        vm.selectMethod(QiblaMode.SHADOW_MATCH)
         assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
     }
 
@@ -559,7 +458,7 @@ class QiblaFallbackTest {
         vm.selectMethod(QiblaMode.MANUAL_MAP)
         assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
 
-        // Going offline on Use Map suggests Compass (never Sun Shadow in v1) without hijacking
+        // Going offline on Use Map suggests Compass without hijacking
         vm.setHasMapTilesOrInternet(false)
         assertEquals(QiblaMode.MANUAL_MAP, vm.uiState.value.mode)
         assertEquals(QiblaSuggestion.OFFLINE_USE_COMPASS, vm.uiState.value.suggestion)

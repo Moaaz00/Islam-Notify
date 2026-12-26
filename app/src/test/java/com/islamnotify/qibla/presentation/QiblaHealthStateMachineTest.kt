@@ -44,7 +44,6 @@ class QiblaHealthStateMachineTest {
         override fun updateLocation(point: GeoPoint?) = Unit
         override fun headingReadings(): Flow<HeadingReading> = emptyFlow()
         override fun magneticHealthReports(): Flow<MagneticHealthReport> = emptyFlow()
-        override fun gameRotationAzimuthDegrees(): Flow<Double> = emptyFlow()
     }
 
     private class FakeLocationRepository : QiblaLocationRepository {
@@ -313,7 +312,7 @@ class QiblaHealthStateMachineTest {
         // Single NaN frame in the middle of an escalation must NOT flash UNAVAILABLE or wipe hold timer!
         h.emit(MagneticHealth.UNAVAILABLE, stepMs = 50L)
         assertEquals(MagneticHealth.CLEAN, h.vm.uiState.value.magneticHealth)
-        assertFalse(h.vm.uiState.value.showLiveConfidenceCone)
+        assertFalse(h.vm.uiState.value.hasCompassSensorTimedOut)
 
         // Remaining 750ms completes the original 1500ms escalation!
         h.emit(MagneticHealth.JAMMED, stepMs = 750L)

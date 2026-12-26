@@ -33,7 +33,7 @@ object QiblaLayoutMath {
     const val BUTTON_STACK_WIDTH_THRESHOLD_DP: Float = 330f
 
     /** Font scale at or above which action buttons stack vertically to avoid label truncation. */
-    const val BUTTON_STACK_FONT_SCALE_THRESHOLD: Float = 1.25f
+    const val BUTTON_STACK_FONT_SCALE_THRESHOLD: Float = 1.15f
 
     /** Sheet height below which compact vertical rhythm is used. */
     const val COMPACT_HEIGHT_THRESHOLD_DP: Float = 560f

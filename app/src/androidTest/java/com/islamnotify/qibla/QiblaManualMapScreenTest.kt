@@ -467,4 +467,94 @@ class QiblaManualMapScreenTest {
         rule.onNodeWithTag("qibla_pan_pin_offline_banner").assertIsDisplayed()
         rule.onNodeWithText(str(R.string.qibla_tut_picker_title)).assertIsDisplayed()
     }
+
+    @Test
+    fun onlineIncompleteTimeout_showsIncompleteMessageAndRetryAction() {
+        var retried = false
+        val timeoutState = QiblaUiState(
+            mode = QiblaMode.MANUAL_MAP,
+            hasMagnetometer = true,
+            hasMapTilesOrInternet = true,
+            locationState = QiblaLocationState(selectedLocation = origin, isLocationManuallyPinned = true),
+            bearingResult = bearing,
+            manualMapStage = ManualMapStage.EXPLORE,
+            manualMapLoadState = ManualMapLoadState.INCOMPLETE_TIMEOUT,
+        )
+        rule.setContent {
+            IslamNotifyTheme {
+                QiblaScreen(
+                    uiState = timeoutState,
+                    onRetryManualMapLoad = { retried = true },
+                    manualMapContent = { _, _, _, _, _, _, _, _, _, _, _, _, modifier ->
+                        Box(modifier = modifier.background(Color.LightGray))
+                    },
+                )
+            }
+        }
+
+        rule.onNodeWithText(str(R.string.qibla_mm_load_incomplete)).assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.qibla_mm_retry)).assertIsDisplayed().performClick()
+        assertTrue(retried)
+    }
+
+    @Test
+    fun darkTheme_rendersScreens1_2_and_4WithProgressCopyAndActions() {
+        val screen1 = QiblaUiState(
+            mode = QiblaMode.MANUAL_MAP,
+            hasMagnetometer = true,
+            locationState = QiblaLocationState(selectedLocation = origin, isLocationManuallyPinned = true),
+            bearingResult = bearing,
+            manualMapStage = ManualMapStage.EXPLORE,
+            manualMapLoadState = ManualMapLoadState.LOADED,
+        )
+        val screen2 = screen1.copy(
+            manualMapStage = ManualMapStage.ALIGN,
+            isManualMapAligning = true,
+            manualMapAlignedOrigin = origin,
+            isManualCameraSettled = true,
+        )
+        val screen4 = screen2.copy(
+            manualMapStage = ManualMapStage.LOCKED,
+            manualStep = 2,
+            manualMapAngleDeg = 90.0,
+            manualMapSettledBearingDeg = 90.0,
+        )
+
+        var currentState by mutableStateOf(screen1)
+        rule.setContent {
+            IslamNotifyTheme(darkTheme = true) {
+                QiblaScreen(
+                    uiState = currentState,
+                    manualMapContent = { _, _, _, _, _, _, _, _, _, _, _, _, modifier ->
+                        Box(modifier = modifier.background(Color.DarkGray))
+                    },
+                )
+            }
+        }
+
+        // Screen 1 (Location)
+        rule.onNodeWithText(str(R.string.qibla_mm_phase_location)).assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.qibla_mm_phase_choose)).assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.qibla_mm_phase_face)).assertIsDisplayed()
+        assertTrue(rule.onAllNodesWithText(str(R.string.qibla_mm_phase_qibla)).fetchSemanticsNodes().size >= 2)
+        rule.onNodeWithText(str(R.string.qibla_mm_loc_body_manual)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.qibla_mm_next_step)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.qibla_other_ways)).performScrollTo().assertIsDisplayed()
+
+        // Screen 2 (Choose)
+        rule.runOnIdle { currentState = screen2 }
+        rule.waitForIdle()
+        rule.onNodeWithText(str(R.string.qibla_mm_choose_title)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.qibla_mm_choose_body)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("qibla_mm_landmark_search_field").assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.qibla_mm_next_step)).performScrollTo().assertIsDisplayed()
+
+        // Screen 4 (Qibla / Locked)
+        rule.runOnIdle { currentState = screen4 }
+        rule.waitForIdle()
+        rule.onNodeWithText(str(R.string.qibla_mm_qibla_title)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.qibla_mm_realign)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.qibla_mm_done)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.qibla_other_ways)).performScrollTo().assertIsDisplayed()
+    }
 }

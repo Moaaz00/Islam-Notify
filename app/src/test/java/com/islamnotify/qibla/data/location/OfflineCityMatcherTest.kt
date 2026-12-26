@@ -101,4 +101,49 @@ class OfflineCityMatcherTest {
         assertNull(OfflineCityMatcher.findNearestCity(cities, midPacific, preferArabic = false))
         assertNull(OfflineCityMatcher.findNearestCity(cities, GeoPoint(Double.NaN, 31.0)))
     }
+
+    @Test
+    fun `normalize strips punctuation so sanaa and hyphenated queries match`() {
+        val cities = loadBundledCities()
+
+        val sanaa = OfflineCityMatcher.match(cities, "sanaa")
+        assertTrue("Expected Sana'a to match 'sanaa'", sanaa.isNotEmpty())
+        assertEquals("Sana'a", sanaa.first().name)
+
+        val alMadinah = OfflineCityMatcher.match(cities, "al-madinah")
+        assertTrue("Expected Medina to match 'al-madinah'", alMadinah.isNotEmpty())
+        assertEquals("Medina", alMadinah.first().name)
+
+        assertEquals("sanaa", OfflineCityMatcher.normalize("Sana'a"))
+        assertEquals("al madinah", OfflineCityMatcher.normalize("Al-Madinah"))
+    }
+
+    @Test
+    fun `common city and country aliases resolve accurately`() {
+        val cities = loadBundledCities()
+
+        assertEquals("Mecca", OfflineCityMatcher.match(cities, "makkah").firstOrNull()?.name)
+        assertEquals("Medina", OfflineCityMatcher.match(cities, "madinah").firstOrNull()?.name)
+        assertEquals("Medina", OfflineCityMatcher.match(cities, "medinah").firstOrNull()?.name)
+        assertEquals("Jerusalem", OfflineCityMatcher.match(cities, "al quds").firstOrNull()?.name)
+        assertEquals("Jerusalem", OfflineCityMatcher.match(cities, "quds").firstOrNull()?.name)
+
+        val usa = OfflineCityMatcher.match(cities, "usa", limit = 5)
+        assertTrue(usa.isNotEmpty() && usa.all { it.region == "United States" })
+
+        val us = OfflineCityMatcher.match(cities, "us", limit = 5)
+        assertTrue(us.isNotEmpty() && us.all { it.region == "United States" })
+
+        val uk = OfflineCityMatcher.match(cities, "uk", limit = 5)
+        assertTrue(uk.isNotEmpty() && uk.all { it.region == "United Kingdom" })
+
+        val ksa = OfflineCityMatcher.match(cities, "ksa", limit = 5)
+        assertTrue(ksa.isNotEmpty() && ksa.all { it.region == "Saudi Arabia" })
+
+        val uae = OfflineCityMatcher.match(cities, "uae", limit = 5)
+        assertTrue(uae.isNotEmpty() && uae.all { it.region == "UAE" })
+
+        val emirates = OfflineCityMatcher.match(cities, "United Arab Emirates", limit = 5)
+        assertTrue(emirates.isNotEmpty() && emirates.all { it.region == "UAE" })
+    }
 }

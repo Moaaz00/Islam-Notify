@@ -488,4 +488,29 @@ class MagneticInterferenceEvaluatorTest {
         assertEquals(MagneticHealth.JAMMED, evaluator.evaluate(sampleFromMagnitude(43.0, 44.0, biasX = 25f, isUncalibrated = true), cairo).health)
         assertEquals(MagneticHealth.CAUTION, evaluator.evaluate(sampleFromMagnitude(43.0, 44.0, biasX = 20f, isUncalibrated = true), cairo).health)
     }
+
+    @Test
+    fun `includeReasons false preserves health metrics while skipping reason strings`() {
+        val cairo = MagneticExpectation(expectedMicroTesla = 40.0, expectedInclinationDeg = 44.0, declinationDeg = 4.5)
+        val flatGravity = floatArrayOf(0f, 0f, 9.81f)
+        val evaluator = MagneticInterferenceEvaluator(includeReasons = false)
+
+        val caution = evaluator.evaluate(sampleFromMagnitude(47.2, 44.0), cairo, flatGravity)
+        assertEquals(MagneticHealth.CAUTION, caution.health)
+        assertEquals(47.2, caution.measuredMicroTesla!!, 0.1)
+        assertTrue(caution.reasons.isEmpty())
+
+        val jammed = evaluator.evaluate(sampleFromMagnitude(60.0, 10.0), cairo, flatGravity)
+        assertEquals(MagneticHealth.JAMMED, jammed.health)
+        assertEquals(60.0, jammed.measuredMicroTesla!!, 0.1)
+        assertNotNull(jammed.inclinationErrorDeg)
+        assertTrue(jammed.reasons.isEmpty())
+
+        val unavailable = evaluator.evaluate(
+            MagneticSample(Float.NaN, 0f, 0f, isUncalibrated = false, timestampNanos = 1L),
+            cairo,
+        )
+        assertEquals(MagneticHealth.UNAVAILABLE, unavailable.health)
+        assertTrue(unavailable.reasons.isEmpty())
+    }
 }

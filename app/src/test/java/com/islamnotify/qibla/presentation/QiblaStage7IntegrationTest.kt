@@ -52,7 +52,6 @@ class QiblaStage7IntegrationTest {
 
         override fun headingReadings(): Flow<HeadingReading> = emptyFlow()
         override fun magneticHealthReports(): Flow<MagneticHealthReport> = emptyFlow()
-        override fun gameRotationAzimuthDegrees(): Flow<Double> = emptyFlow()
     }
 
     private class FakeLocationRepository(
@@ -261,33 +260,6 @@ class QiblaStage7IntegrationTest {
         }
         try {
             assertFalse(vm.uiState.value.hasMapTilesOrInternet)
-            assertEquals(QiblaMode.HONEST_COMPASS, vm.uiState.value.mode)
-        } finally {
-            job.cancel()
-        }
-    }
-
-    @Test
-    fun refreshShadowGuidancePeriodically_updatesShadowWithoutHijackingMode() = runBlocking {
-        var now = utc("2026-06-21T07:00:00Z") // sunny morning in Cairo
-        val vm = QiblaViewModel(
-            sensorSource = FakeSensorSource(),
-            locationRepository = FakeLocationRepository(),
-            searchRepository = FakeSearchRepository(),
-            overrideScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
-            clockMillis = { now },
-        )
-        vm.setLocation(cairo, label = "Cairo")
-        vm.setHasMapTilesOrInternet(false)
-        assertEquals(QiblaMode.HONEST_COMPASS, vm.uiState.value.mode)
-
-        val job = launch(Dispatchers.Default) {
-            vm.refreshShadowGuidancePeriodically(intervalMillis = 1_000L)
-        }
-        try {
-            now = utc("2026-06-21T22:00:00Z") // night in Cairo
-            delay(1_150L)
-            assertFalse(vm.uiState.value.isSunUsable)
             assertEquals(QiblaMode.HONEST_COMPASS, vm.uiState.value.mode)
         } finally {
             job.cancel()

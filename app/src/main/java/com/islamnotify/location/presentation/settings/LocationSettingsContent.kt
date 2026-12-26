@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -271,7 +272,7 @@ private fun PlaceCard(
 @Composable
 private fun RecentPlaces(recent: List<NamedPlace>, onRecentPlace: (NamedPlace) -> Unit) {
     val context = LocalContext.current
-    val locale = context.resources.configuration.locales[0]
+    val locale = LocalConfiguration.current.locales[0]
     Column {
         Text(
             text = stringResource(R.string.city_search_recent),
@@ -314,7 +315,7 @@ private fun ageText(context: Context, saved: SavedLocation, now: Long, accessPro
         is PlaceAge.Days -> pluralStringResource(R.plurals.location_updated_days, age.count, age.count)
         is PlaceAge.NotUpdatedSince -> stringResource(
             R.string.warnings_settings_location_not_updating,
-            BidiFormatter.getInstance(context.resources.configuration.locales[0])
+            BidiFormatter.getInstance(LocalConfiguration.current.locales[0])
                 .unicodeWrap(sinceDayText(context, age.since))
         )
     }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import org.maplibre.android.MapLibre
 import org.maplibre.android.module.http.HttpRequestUtil
@@ -21,6 +22,7 @@ import org.maplibre.android.offline.OfflineManager
  */
 object MapLibreInitializer {
     private const val TAG = "MapLibreInitializer"
+    private const val MAX_REQUESTS_PER_HOST = 4
 
     private val lock = Any()
 
@@ -35,46 +37,62 @@ object MapLibreInitializer {
      *
      * Safe to call multiple times or from different components; subsequent calls are no-ops.
      * Call this before inflating or constructing any `MapView`.
+     *
+     * @return `true` when MapLibre core initialization succeeded, `false` if initialization failed.
      */
-    fun ensureInitialized(context: Context) {
-        if (initialized) return
+    fun ensureInitialized(context: Context): Boolean {
+        if (initialized) return true
         val appContext = context.applicationContext
         synchronized(lock) {
-            if (initialized) return
+            if (initialized) return true
 
-            // 1. Initialize MapLibre singleton first (HttpRequestImpl.<clinit> reads MapLibre context).
-            MapLibre.getInstance(appContext)
+            try {
+                // 1. Initialize MapLibre singleton first (HttpRequestImpl.<clinit> reads MapLibre context).
+                MapLibre.getInstance(appContext)
 
-            // 2. Configure unique User-Agent for tile/style requests before network calls start.
-            val userAgent = QiblaMapConfig.buildUserAgent(resolveVersionName(appContext))
-            val okHttpClient = OkHttpClient.Builder()
-                .addInterceptor { chain ->
-                    val request = chain.request().newBuilder()
-                        .header("User-Agent", userAgent)
-                        .build()
-                    chain.proceed(request)
+                // 2. Configure unique User-Agent and OpenFreeMap max-4-parallel-requests cap.
+                val userAgent = QiblaMapConfig.buildUserAgent(resolveVersionName(appContext))
+                val dispatcher = Dispatcher().apply {
+                    maxRequestsPerHost = MAX_REQUESTS_PER_HOST
                 }
-                .build()
-            HttpRequestUtil.setOkHttpClient(okHttpClient)
-
-            // 3. Enforce ambient cache cap before creating any MapView.
-            OfflineManager.getInstance(appContext).setMaximumAmbientCacheSize(
-                QiblaMapConfig.AMBIENT_CACHE_SIZE_BYTES,
-                object : OfflineManager.FileSourceCallback {
-                    override fun onSuccess() {
-                        Log.d(
-                            TAG,
-                            "Ambient cache capped at ${QiblaMapConfig.AMBIENT_CACHE_SIZE_BYTES} bytes",
-                        )
+                val okHttpClient = OkHttpClient.Builder()
+                    .dispatcher(dispatcher)
+                    .addInterceptor { chain ->
+                        val request = chain.request().newBuilder()
+                            .header("User-Agent", userAgent)
+                            .build()
+                        chain.proceed(request)
                     }
+                    .build()
+                HttpRequestUtil.setOkHttpClient(okHttpClient)
+            } catch (t: Throwable) {
+                Log.e(TAG, "Failed to initialize MapLibre: ${t.javaClass.simpleName}")
+                return false
+            }
 
-                    override fun onError(message: String) {
-                        Log.w(TAG, "Failed to set ambient cache size: $message")
-                    }
-                },
-            )
+            // 3. Enforce ambient cache cap as best-effort so cache errors never undo core init.
+            try {
+                OfflineManager.getInstance(appContext).setMaximumAmbientCacheSize(
+                    QiblaMapConfig.AMBIENT_CACHE_SIZE_BYTES,
+                    object : OfflineManager.FileSourceCallback {
+                        override fun onSuccess() {
+                            Log.d(
+                                TAG,
+                                "Ambient cache capped at ${QiblaMapConfig.AMBIENT_CACHE_SIZE_BYTES} bytes",
+                            )
+                        }
+
+                        override fun onError(message: String) {
+                            Log.w(TAG, "Failed to set ambient cache size: $message")
+                        }
+                    },
+                )
+            } catch (t: Throwable) {
+                Log.w(TAG, "Skipping ambient cache cap: ${t.javaClass.simpleName}")
+            }
 
             initialized = true
+            return true
         }
     }
 

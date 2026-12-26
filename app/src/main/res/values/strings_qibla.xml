@@ -88,18 +88,9 @@
     <string name="qibla_tut_close">Close</string>
     <string name="qibla_tut_step_dot_cd">Step %1$d of %2$d</string>
 
-    <string name="qibla_tut_auto_title">Live Compass</string>
-    <string name="qibla_tut_auto_tip">If the map doesn\'t match the real street in front of you, open Other ways and choose Align with Map.</string>
-    <string name="qibla_tut_auto_s1_title">Hold your phone flat</string>
-    <string name="qibla_tut_auto_s1_body">Keep it level like a tray, away from magnets.</string>
-    <string name="qibla_tut_auto_s2_title">Turn slowly with your body</string>
-    <string name="qibla_tut_auto_s2_body">Follow the turn arrow until the Kaaba points up.</string>
-    <string name="qibla_tut_auto_s3_title">Wait for the green glow</string>
-    <string name="qibla_tut_auto_s3_body">A soft pulse tells you that you are facing Qibla.</string>
-
     <string name="qibla_tut_manual_title">Using the Map</string>
     <string name="qibla_tut_manual_s1_title">1. Check your location</string>
-    <string name="qibla_tut_manual_s1_body">Make sure the blue dot is on your building. If it looks off, tap Edit location.</string>
+    <string name="qibla_tut_manual_s1_body">Make sure the marker is on your building. If it looks off, tap Edit location.</string>
     <string name="qibla_tut_manual_s2_title">2. Pick or search a place</string>
     <string name="qibla_tut_manual_s2_body">Search or tap a nearby mosque, street, or building you know the direction of. You can also fine-tune with 5° or 180°.</string>
     <string name="qibla_tut_manual_s3_title">3. Face that place</string>
@@ -135,53 +126,31 @@
     <string name="qibla_mm_kaaba_gps_hint">Near Kaaba — tap Edit location to pinpoint your exact spot.</string>
     <string name="qibla_pin_location_cd">Pin location</string>
     <string name="qibla_unpin_location_cd">Unpin location</string>
-    <string name="qibla_gps_chip_weak">GPS ~%1$d m off · Change location</string>
-    <string name="qibla_gps_chip_approx">Approximate location · Change location</string>
-    <string name="qibla_gps_btn_note_weak">GPS ~%1$d m off</string>
-    <string name="qibla_gps_btn_note_approx">Approximate</string>
     <string name="qibla_confirm_location">Confirm location</string>
     <string name="qibla_cancel">Cancel</string>
-    <string name="qibla_recenter_gps">Recenter on GPS</string>
     <string name="qibla_pin_cd">Selected location pin</string>
     <string name="qibla_north_badge_cd">North is up</string>
     <string name="qibla_jump_to_gps_cd">Center map on GPS dot</string>
 
-    <!-- Stage 6: Shadow Match (Offline Daytime Backup) -->
-    <string name="qibla_shadow_pill">Shadow match</string>
-    <string name="qibla_shadow_title">Stand a pen on the dot and turn your phone until its shadow matches the gray line</string>
-    <string name="qibla_shadow_too_high_pill">Sun too high</string>
-    <string name="qibla_shadow_too_high_note">Sun is too high right now — shadows are too short to match.</string>
-    <string name="qibla_shadow_no_sun_note">No sunlight right now — using compass backup.</string>
-    <string name="qibla_shadow_cd">Shadow matching Qibla dial</string>
-    <string name="qibla_shadow_clock_tip">Make sure your clock is accurate — every 4 minutes of drift shifts the shadow by about 1°.</string>
-
     <!-- Other ways method picker & calm suggestions -->
     <string name="qibla_methods_title">Other ways</string>
     <string name="qibla_methods_subtitle">Choose how you want to find Qibla.</string>
-    <string name="qibla_method_live_title">Live Compass</string>
-    <string name="qibla_method_live_desc">Map turns smoothly as you move</string>
     <string name="qibla_method_manual_title">Use Map</string>
     <string name="qibla_method_manual_desc">Match a nearby street or building — works even near metal.</string>
-    <string name="qibla_method_shadow_title">Sun Shadow</string>
-    <string name="qibla_method_shadow_desc">Match a pen\'s shadow outdoors</string>
     <string name="qibla_method_simple_title">Compass</string>
     <string name="qibla_method_simple_desc">Live pointer that turns with your phone.</string>
     <string name="qibla_badge_ready">Ready</string>
-    <string name="qibla_badge_ready_sunny">Ready (sunny)</string>
     <string name="qibla_badge_recommended">Recommended now</string>
     <string name="qibla_badge_works_near_metal">Works near metal</string>
     <string name="qibla_badge_works_offline">Works offline</string>
     <string name="qibla_badge_metal_nearby">Interference nearby</string>
     <string name="qibla_badge_no_sensor">No compass sensor</string>
-    <string name="qibla_badge_sun_too_high">Sun too high</string>
-    <string name="qibla_badge_daytime_only">Daytime only</string>
     <string name="qibla_suggest_caution_title">Something nearby may be affecting your compass. Try Use Map for a clearer result.</string>
     <string name="qibla_suggest_metal_title">Metal, walls, or magnets nearby are affecting the compass. Try calibrating in a figure-8 or switch to Use Map.</string>
     <string name="qibla_suggest_align_map_cta">Use Map</string>
     <string name="qibla_verify_map_cta">Verify on Map</string>
     <string name="qibla_calibrate_cta">Calibrate</string>
     <string name="qibla_suggest_offline_title">Offline — map details may not load.</string>
-    <string name="qibla_suggest_use_shadow_cta">Use Sun Shadow</string>
     <string name="qibla_suggest_use_compass_cta">Use Compass</string>
     <string name="qibla_suggest_dismiss_cd">Dismiss suggestion</string>
 
@@ -198,26 +167,21 @@
     <string name="qibla_compass_jammed_offline_subtitle">Remove magnetic cases, step back from metal, and move phone in a figure-8.</string>
     <string name="qibla_compass_caution_guidance">Hold your phone flat and step away from metal or magnetic cases.</string>
     <string name="qibla_compass_interference_guidance">Remove magnetic cases and move a couple of steps away from walls or metal.</string>
-    <string name="qibla_compass_offline_interference_tip">Move away from metal or magnetic cases, then hold your phone flat.</string>
     <string name="qibla_compass_unavailable_notice">This phone doesn\'t have a compass. Use the map to find Qibla.</string>
+    <string name="qibla_compass_timeout_pill">Compass not responding</string>
+    <string name="qibla_compass_timeout_title">Compass isn\'t responding</string>
+    <string name="qibla_compass_timeout_subtitle">Move your phone in a figure-8, or use the map instead.</string>
+    <string name="qibla_compass_timeout_offline_subtitle">Move your phone in a figure-8, or try stepping away from metal.</string>
+    <string name="qibla_compass_bearing_unavailable_pill">Direction unavailable</string>
+    <string name="qibla_compass_bearing_unavailable_notice">Direction cannot be calculated at this exact coordinate. Pick a nearby location.</string>
     <string name="qibla_compass_loading_card_title">Getting compass ready…</string>
     <string name="qibla_compass_loading_card_subtitle">Hold your phone flat for a moment.</string>
     <string name="qibla_compass_clean_meta">Ready · Hold phone flat</string>
     <string name="qibla_compass_clean_meta_city">%1$s · Kaaba angle: %2$d°</string>
-    <string name="qibla_compass_caution_meta">Hold flat and move away from metal</string>
     <string name="qibla_compass_caution_meta_city">%1$s · Kaaba angle: %2$d°</string>
-    <string name="qibla_compass_jammed_meta">Reading disturbed — wait before praying</string>
     <string name="qibla_compass_jammed_meta_city">%1$s · Kaaba angle: %2$d°</string>
 
     <!-- Tutorials -->
-    <string name="qibla_tut_shadow_title">Shadow Match</string>
-    <string name="qibla_tut_shadow_s1_title">Lay your phone flat in the sun</string>
-    <string name="qibla_tut_shadow_s1_body">Find an open sunny spot and keep the screen facing straight up.</string>
-    <string name="qibla_tut_shadow_s2_title">Stand a pen on the center dot</string>
-    <string name="qibla_tut_shadow_s2_body">Hold a pen, stick, or your finger straight up so it casts a clear shadow.</string>
-    <string name="qibla_tut_shadow_s3_title">Match the shadow to the gray line</string>
-    <string name="qibla_tut_shadow_s3_body">Spin the flat phone until the real shadow sits on the gray line, then face the green arrow.</string>
-
     <string name="qibla_tut_compass_title">Using the Compass</string>
     <string name="qibla_tut_compass_s1_title">Keep magnets away</string>
     <string name="qibla_tut_compass_s1_body">Remove magnetic phone cases, mounts, or clasps — they pull the needle off course.</string>
@@ -236,44 +200,24 @@
     <string name="qibla_compass_location_accuracy">Your location isn\'t accurate enough here. Pick your exact spot on the map.</string>
 
     <!-- Trial 1A: Browsable Manual Map -->
-    <string name="qibla_mm_explore_title">Find your spot</string>
-    <string name="qibla_mm_explore_prompt">Find your position and something you can see</string>
-    <string name="qibla_mm_use_this_position">Use this position</string>
     <string name="qibla_mm_expand_cd">Expand map</string>
     <string name="qibla_mm_collapse_cd">Collapse map</string>
     <string name="qibla_mm_zoom_in_cd">Zoom in</string>
     <string name="qibla_mm_zoom_out_cd">Zoom out</string>
-    <string name="qibla_mm_zoom_close">Close</string>
-    <string name="qibla_mm_zoom_area">Area</string>
     <string name="qibla_mm_reset_north_cd">Reset map to north</string>
     <string name="qibla_mm_show_my_position_cd">Show my position</string>
-    <string name="qibla_mm_rotate_left_cd">Rotate map left</string>
-    <string name="qibla_mm_rotate_right_cd">Rotate map right</string>
-    <string name="qibla_mm_back_to_map">Back to map</string>
-    <string name="qibla_mm_scale_meters">%1$d m</string>
     <string name="qibla_mm_scale_km">%1$s km</string>
     <string name="qibla_mm_return_compass">Back to Compass</string>
     <string name="qibla_mm_edit_position">Edit location</string>
 
-    <!-- Trial 1B: Provenance, draft pin & session override -->
-    <string name="qibla_mm_draft_title">Place your position</string>
-    <string name="qibla_mm_draft_prompt">Move the map under the crosshair to your exact spot</string>
-    <string name="qibla_mm_use_for_session">Use for this session</string>
-    <string name="qibla_mm_save_location">Save location</string>
+    <!-- Trial 1B: Location refresh feedback -->
     <string name="qibla_mm_search_places">Search</string>
     <string name="qibla_mm_refresh_gps_cd">Refresh device location</string>
-    <string name="qibla_mm_prov_live">Live GPS</string>
-    <string name="qibla_mm_prov_cached">Cached GPS</string>
-    <string name="qibla_mm_prov_saved">Saved location</string>
-    <string name="qibla_mm_prov_pin">Saved pin</string>
-    <string name="qibla_mm_prov_session">This session only</string>
-    <string name="qibla_mm_prov_accuracy">±%1$d m</string>
-    <string name="qibla_mm_prov_age_sec">%1$ds ago</string>
-    <string name="qibla_mm_prov_age_min">%1$dm ago</string>
-    <string name="qibla_mm_prov_age_unknown">Age unknown</string>
     <string name="qibla_mm_loc_refreshing">Checking location…</string>
     <string name="qibla_mm_loc_no_permission">Location permission not granted. Search or place a pin.</string>
-    <string name="qibla_mm_loc_approx_only">Approximate location only. Place a pin for accuracy.</string>
+    <string name="qibla_mm_loc_off">Location services are turned off. Turn them on, or search and place a pin.</string>
+    <string name="qibla_loc_action_allow">Allow</string>
+    <string name="qibla_loc_action_turn_on">Turn on</string>
     <string name="qibla_mm_loc_timeout">Could not get a fresh fix. Move the map to your spot.</string>
     <string name="qibla_mm_loc_unavailable">Device location unavailable. Search or place a pin.</string>
     <string name="qibla_mm_no_origin_prompt">No position set yet. Search, locate, or place a pin.</string>
@@ -295,7 +239,7 @@
     <string name="qibla_mm_done">Done</string>
     <string name="qibla_mm_loc_title">Check your location</string>
     <string name="qibla_mm_loc_body_estimated">Make sure the blue dot is on your building, or tap Edit location.</string>
-    <string name="qibla_mm_loc_body_manual">The blue dot marks your chosen spot. Tap Next step when ready.</string>
+    <string name="qibla_mm_loc_body_manual">The marker shows your chosen spot. Tap Next step when ready.</string>
     <string name="qibla_mm_choose_title">Choose a nearby place</string>
     <string name="qibla_mm_choose_body">Search or tap a mosque, street, or building you know the direction of.</string>
     <string name="qibla_mm_face_selected_title">Face the place you picked</string>
@@ -320,22 +264,5 @@
     <string name="qibla_mm_aim_left_cd">Aim the dashed arrow 5° left</string>
     <string name="qibla_mm_aim_right_cd">Aim the dashed arrow 5° right</string>
     <string name="qibla_mm_flip_180_cd">Flip 180 degrees</string>
-    <string name="qibla_mm_draft_apply">Use this position</string>
-
-    <!-- Trial 2B: Continuous point-and-align (legacy keys retained for safety) -->
-    <string name="qibla_mm_align_point_prompt">Point the top of your phone at it</string>
-    <string name="qibla_mm_align_rotate_prompt">Rotate the map to match, or tap the point you’re facing</string>
-    <string name="qibla_mm_align_check_side">Check which side the junction is on</string>
-    <string name="qibla_mm_flip_180">Flip 180°</string>
-    <string name="qibla_mm_looks_right">Looks right</string>
-    <string name="qibla_mm_cant_tell">I can’t tell</string>
-    <string name="qibla_mm_locked_prompt">Keep the phone still. Face the green arrow.</string>
-    <string name="qibla_mm_locked_floor_hint">You can lay it flat in front of your feet. Keep the top pointing the same way.</string>
     <string name="qibla_mm_realign">Realign</string>
-    <string name="qibla_mm_landmark_invalid_warn">Pick a distinct point away from your spot.</string>
-    <string name="qibla_mm_zoom_out_tip">Unsure? Zoom out to compare a junction or pick another feature.</string>
-    <string name="qibla_mm_dir_ahead">Straight ahead</string>
-    <string name="qibla_mm_dir_behind">Behind you</string>
-    <string name="qibla_mm_dir_right">%1$d° right</string>
-    <string name="qibla_mm_dir_left">%1$d° left</string>
 </resources>

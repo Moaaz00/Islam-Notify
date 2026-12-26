@@ -14,30 +14,31 @@ Tracking the 7 steps to publish. Status legend: ✅ decided/done · 🔲 pending
 
 ## 2. Update the privacy policy
 
-Settings → Preferences → Privacy policy contains English and Arabic policy text that works offline. The public policy was previously hosted on Google Sites. Publish the updated `PRIVACY_POLICY_paste-ready.txt` there and verify that the URL registered in Play Console opens while signed out.
+Settings → Preferences → Privacy policy contains English and Arabic policy text (`strings_privacy.xml`, updated 26 December 2026) that works offline. The public policy was previously hosted on Google Sites. Publish the updated `PRIVACY_POLICY_paste-ready.txt` there and verify that the URL registered in Play Console opens while signed out.
 
-The app requests approximate location or lets the user pick a city without location permission. Android may send coordinates or typed city queries to its geocoding provider. The app saves locations, settings, alarms and athkar data locally. Android may back up eligible files. Release builds include Firebase Crashlytics and Analytics.
+The app requests optional `ACCESS_FINE_LOCATION` and `ACCESS_COARSE_LOCATION` (Android 12+ lets the user choose Precise or Approximate; Qibla Map and near-Kaaba accuracy benefit from Precise, while prayer times work with Approximate or a manually chosen city; no background location permission is requested). Users can also choose a city or pin a location on the map without granting device location access. When the Qibla Map or Location Picker map is opened, the app downloads vector map tiles and styling over HTTPS from OpenFreeMap (`https://tiles.openfreemap.org`, OpenStreetMap data), transmitting the device IP address, requested `z/x/y` tile area and a non-personal `User-Agent` (`IslamNotify/<version> ...`); no account or persistent user ID is sent, and Compass-only mode does not fetch map tiles. Android may send coordinates or typed city queries to its geocoding provider. The app saves locations, settings, alarms and athkar data locally; Android may back up eligible files, while pinned Qibla coordinates (`datastore/qibla_location.preferences_pb`) are excluded from cloud backup and device transfer. Release builds include Firebase Crashlytics and Analytics.
 
 ## 3. Alarm and playback declarations
 
-Use [the Play Console answers and recording guide](PLAY_DECLARATIONS.md) for version 3.0.0.
+Use [the Play Console answers and recording guide](PLAY_DECLARATIONS.md) (update references to version `3.1.0` where needed).
 
 Both `SoundsMediaService` (athan and prayer audio) and `AlarmRingingService` (user-configured alarms) use the media playback service type. In Play Console, review the declared uses and demonstration video against this build. For `USE_FULL_SCREEN_INTENT`, complete the declaration and explain when a user-configured alarm presents its ringing screen. See [Google Play’s declaration requirements](https://support.google.com/googleplay/android-developer/answer/13392821).
 
-## 4. Build the signed release .aab ✅ built — smoke-test pending
+## 4. Build the signed release .aab 🔨 current `3.1.0` build & MapLibre R8 check pending
 - Keystore VERIFIED: `google_play_upload_keystore` (upload key, 2632 B) resolves from local.properties; all 4 RELEASE_* keys set. (Path shows `C\:/…` = escaped colon in .properties, normal.)
-- `bundleRelease` SUCCESS → `app/build/outputs/bundle/release/app-release.aab` (17.3 MB). `signReleaseBundle` ran = signed; `minifyReleaseWithR8` passed; Crashlytics mapping auto-uploaded.
-- versionCode=1, versionName=1.0, applicationId=com.islamnotify (PERMANENT once published; bump versionCode every future upload).
-- ⚠️ TODO (important): BACK UP the keystore file + its passwords (password manager / safe cloud).
-- ✅ DONE: smoke-tested the minified build on device — runs (no R8 runtime breakage).
-- ⚠️ STILL TODO (user action): BACK UP the keystore file + passwords.
+- Current `app/build.gradle.kts` version: `versionName = "3.1.0"`, `versionCode = 30100`, `applicationId = "com.islamnotify"` (PERMANENT once published; bump version every future upload).
+- Previous baseline note: the earlier `1.0` (`versionCode = 1`, 17.3 MB) release bundle built and was smoke-tested before MapLibre/Qibla Map was added.
+- ⚠️ TODO (before uploading `3.1.0`): build a fresh signed `bundleRelease` `.aab` and smoke-test the R8-minified release build on device — specifically verify MapLibre native libraries/JNI, OpenFreeMap vector tiles/attribution rendering, Qibla Map/Location Picker, and saved-state restoration under R8.
+- ⚠️ STILL TODO (user action): BACK UP the keystore file + passwords (password manager / safe cloud).
 
 ## 5. Console declarations 🔨 (App content + Data safety, in Play Console)
-**5a. Data Safety** — MUST match PRIVACY_POLICY.md. Key definitions: "Collected"=transmitted off device; "Shared"=to a 3rd party (transfer to a service provider/processor like Firebase does NOT count as sharing).
-- Location and city search: review the geocoder and Analytics data flows against the current Data safety definitions and active release tracks. Automatic location uses coarse permission only. City search sends typed text to the Android geocoder. Analytics may derive a region from IP.
-- Crash logs (Crashlytics): Collected = Yes; Shared = No (Google = service provider).
-- Diagnostics / device-or-other-IDs (Analytics): Collected = Yes; Shared = No (default). Check Firebase data-sharing settings.
-- Security: encrypted in transit = Yes; deletion path = uninstall clears on-device + email contact.
+**5a. Data Safety** — MUST match `PRIVACY_POLICY.md` and `DATA_SAFETY_CHEATSHEET.md`. Key definitions: "Collected"=transmitted off device; "Shared"=to a 3rd party (transfer to a service provider/processor like Firebase does NOT count as sharing).
+- **Location (Approximate + Precise):** declare both **Approximate location** and **Precise location** as optional device permissions (`ACCESS_COARSE_LOCATION` + `ACCESS_FINE_LOCATION`; **no background location**). Note that Qibla Map and near-Kaaba accuracy benefit from Precise location while prayer times work with Approximate or a manually chosen city.
+- **OpenFreeMap map tiles:** when Qibla Map or Location Picker map is opened, MapLibre downloads vector map tiles and styling over HTTPS from `https://tiles.openfreemap.org` (OpenStreetMap data), transmitting device IP, `z/x/y` tile area, and non-personal `User-Agent` (`IslamNotify/<version> ...`); no account or persistent user ID is sent, and Compass-only mode does not fetch tiles. Review third-party handling before submitting.
+- **City search / geocoder:** typed search text and coordinates for place labels may be sent to Android’s geocoder provider.
+- **Crash logs (Crashlytics):** Collected = Yes; Shared = No (Google = service provider).
+- **Diagnostics / App interactions / Device-or-other-IDs (Analytics):** Collected = Yes; Shared = No (default; IP-derived region may occur even with location permission off). Check Firebase data-sharing settings.
+- **Security & backup:** encrypted in transit = Yes (HTTPS/TLS); deletion path = uninstall clears on-device data + email contact; pinned Qibla coordinates (`datastore/qibla_location.preferences_pb`) excluded from cloud backup and device transfer.
 - AUTHORITATIVE SOURCE for exact Firebase data types: firebase.google.com/docs/android/play-data-disclosure
 **5b. Content rating** — IARC questionnaire → "Everyone" (no violence/UGC/etc.).
 **5c. Target audience** — 13+/adults, NOT children (avoids Families policy).

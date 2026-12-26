@@ -19,7 +19,7 @@ object QiblaMapConfig {
 
     /** Default fallback User-Agent when package version cannot be resolved. */
     const val DEFAULT_USER_AGENT: String =
-        "IslamNotify/unknown (Android; QiblaMap; +https://islamnotify.app)"
+        "IslamNotify/unknown (Android; QiblaMap; noor.3la.noorcontact@gmail.com)"
 
     /** Building-level zoom suitable for aligning Qibla against surrounding rooftops and streets. */
     const val DEFAULT_ZOOM: Double = 17.5
@@ -37,11 +37,17 @@ object QiblaMapConfig {
     const val MIN_ZOOM: Double = 1.0
     const val MAX_ZOOM: Double = 20.0
 
-    /** Runtime GeoJSON source ID for the drifted GPS dot and accuracy halo in Pan/Pin mode. */
+    /** Runtime GeoJSON source ID for the drifted GPS dot in Pan/Pin mode. */
     const val GPS_DOT_SOURCE_ID: String = "qibla-gps-dot-source"
 
-    /** Runtime layer ID for the GPS accuracy halo circle in Pan/Pin mode. */
+    /** Runtime GeoJSON source ID for the true-meter GPS accuracy polygon halo in Pan/Pin mode. */
+    const val GPS_HALO_SOURCE_ID: String = "qibla-gps-halo-source"
+
+    /** Runtime layer ID for the GPS accuracy halo fill polygon in Pan/Pin mode. */
     const val GPS_HALO_LAYER_ID: String = "qibla-gps-halo-layer"
+
+    /** Runtime layer ID for the GPS accuracy halo border line in Pan/Pin mode. */
+    const val GPS_HALO_LINE_LAYER_ID: String = "qibla-gps-halo-line-layer"
 
     /** Runtime layer ID for the blue GPS dot circle in Pan/Pin mode. */
     const val GPS_DOT_LAYER_ID: String = "qibla-gps-dot-layer"
@@ -74,7 +80,7 @@ object QiblaMapConfig {
             ?.filter { it in '!'..'~' && it != ' ' }
             ?.takeIf { it.isNotEmpty() }
             ?: "unknown"
-        return "IslamNotify/$sanitizedVersion (Android; QiblaMap; +https://islamnotify.app)"
+        return "IslamNotify/$sanitizedVersion (Android; QiblaMap; noor.3la.noorcontact@gmail.com)"
     }
 
     /**

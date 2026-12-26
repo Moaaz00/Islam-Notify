@@ -5,6 +5,8 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.Handler
+import android.os.HandlerThread
 import android.os.SystemClock
 import android.view.Surface
 import com.islamnotify.qibla.domain.math.AngleMath
@@ -21,19 +23,74 @@ import com.islamnotify.qibla.domain.sensor.MagneticSample
 import com.islamnotify.qibla.domain.sensor.MagneticTurnComparison
 import com.islamnotify.qibla.domain.sensor.TiltGuard
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlinx.coroutines.Dispatchers
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
+
+/**
+ * Validates sensor event timestamps against `elapsedRealtimeNanos` while handling:
+ * - Small negative DSP clock skew (`-maxFutureSkewNanos..maxAgeNanos`).
+ * - Persistent OEM clock-domain mismatches (e.g., HAL stamping `CLOCK_MONOTONIC` instead of
+ *   `CLOCK_BOOTTIME` after deep sleep): after [mismatchSamplesToLatch] consecutive live events
+ *   with monotonically advancing timestamps outside the freshness window, latches onto
+ *   receipt-time freshness (`nowNanos`) for that sensor stream.
+ */
+internal class SensorEventClockTracker(
+    private val maxAgeNanos: Long = 1_000_000_000L,
+    private val maxFutureSkewNanos: Long = 50_000_000L,
+    private val mismatchSamplesToLatch: Int = 2,
+) {
+    private var lastOutOfRangeTimestampNanos: Long = 0L
+    private var consecutiveMismatchSamples: Int = 0
+    private var useReceiptTime: Boolean = false
+
+    /**
+     * Returns the freshness timestamp in `elapsedRealtimeNanos` if the event should be accepted,
+     * or `null` if it should be dropped. Relative cross-sensor skew checks should continue using
+     * raw `event.timestamp` differences.
+     */
+    fun freshnessNanos(eventTimestampNanos: Long, nowNanos: Long): Long? {
+        if (eventTimestampNanos <= 0L) return null
+        val age = nowNanos - eventTimestampNanos
+        if (age in -maxFutureSkewNanos..maxAgeNanos) {
+            consecutiveMismatchSamples = 0
+            lastOutOfRangeTimestampNanos = 0L
+            useReceiptTime = false
+            return eventTimestampNanos
+        }
+        if (useReceiptTime) {
+            return nowNanos
+        }
+        if (lastOutOfRangeTimestampNanos > 0L && eventTimestampNanos > lastOutOfRangeTimestampNanos) {
+            consecutiveMismatchSamples++
+            lastOutOfRangeTimestampNanos = eventTimestampNanos
+            if (consecutiveMismatchSamples >= mismatchSamplesToLatch) {
+                useReceiptTime = true
+                return nowNanos
+            }
+            return null
+        }
+        lastOutOfRangeTimestampNanos = eventTimestampNanos
+        consecutiveMismatchSamples = 1
+        return null
+    }
+
+    fun reset() {
+        lastOutOfRangeTimestampNanos = 0L
+        consecutiveMismatchSamples = 0
+        useReceiptTime = false
+    }
+}
 
 /**
  * Headless Android sensor engine providing:
  * - Magnetic-north heading from Android rotation vectors, with a gravity/magnetometer fallback.
  * - Per-session magnetic interference smoke-alarm reports via [MagneticInterferenceEvaluator].
- * - Magnetometer-free `TYPE_GAME_ROTATION_VECTOR` azimuth for optional pure-gyro turn guidance.
  */
 class HeadingSensorEngine(
     context: Context,
@@ -51,6 +108,7 @@ class HeadingSensorEngine(
     private var displayRotation: Int = Surface.ROTATION_0
 
     private data class TimedAzimuth(val degrees: Double, val timestampNanos: Long)
+    @Volatile
     private var latestVectorAzimuth: TimedAzimuth? = null
 
     /** Returns detected hardware and virtual sensor capabilities. */
@@ -93,131 +151,154 @@ class HeadingSensorEngine(
             }
         }
 
+        val handlerThread = HandlerThread("qibla-heading-sensor").apply { start() }
+        val handler = Handler(handlerThread.looper)
+        val isClosed = AtomicBoolean(false)
+        val providerLock = Any()
+        val activeListener = AtomicReference<SensorEventListener?>(null)
         val rotationMatrix = FloatArray(9)
         val remappedMatrix = FloatArray(9)
         val orientationAngles = FloatArray(3)
-        var activeListener: SensorEventListener? = null
         var lastEmittedNanos = 0L
         var nextProvider = 0
-        var lastReadingNanos = SystemClock.elapsedRealtimeNanos()
+        val lastReadingNanos = AtomicLong(SystemClock.elapsedRealtimeNanos())
         var lastIsTooTilted = false
 
         fun startNextProvider() {
-            activeListener?.let(manager::unregisterListener)
-            activeListener = null
-            while (nextProvider < providers.size) {
-                val (provider, sensors) = providers[nextProvider++]
-                val gravity = FloatArray(3)
-                val mag = FloatArray(3)
-                var gravityNanos: Long? = null
-                var magNanos: Long? = null
-                var magQuality = HeadingAccuracy.UNKNOWN
-                val listener = object : SensorEventListener {
-                    override fun onSensorChanged(event: SensorEvent) {
-                        if (activeListener !== this) return
-                        val age = SystemClock.elapsedRealtimeNanos() - event.timestamp
-                        if (age !in 0..HEADING_PROVIDER_TIMEOUT_NANOS) return
-                        val isRaw = provider == HeadingProviderType.ACCEL_MAG_RAW
-                        val quality: HeadingAccuracy
-                        val error: Double?
-                        if (isRaw) {
-                            when (event.sensor.type) {
-                                Sensor.TYPE_GRAVITY, Sensor.TYPE_ACCELEROMETER -> {
-                                    gravityNanos = event.timestamp.takeIf {
-                                        copyGravity(event.values, gravity)
-                                    }
-                                }
-                                else -> {
-                                    magNanos = event.timestamp.takeIf {
-                                        copyMagneticField(event, mag)
-                                    }
-                                    magQuality = magneticAccuracy(event.accuracy, event.sensor.type)
-                                }
+            synchronized(providerLock) {
+                activeListener.getAndSet(null)?.let(manager::unregisterListener)
+                lastEmittedNanos = 0L
+                if (isClosed.get()) return
+                while (nextProvider < providers.size) {
+                    val (provider, sensors) = providers[nextProvider++]
+                    val gravity = FloatArray(3)
+                    val mag = FloatArray(3)
+                    var gravityNanos: Long? = null
+                    var magNanos: Long? = null
+                    var magQuality = HeadingAccuracy.UNKNOWN
+                    val primaryTracker = SensorEventClockTracker(maxAgeNanos = HEADING_PROVIDER_TIMEOUT_NANOS)
+                    val secondaryTracker = SensorEventClockTracker(maxAgeNanos = HEADING_PROVIDER_TIMEOUT_NANOS)
+                    val listener = object : SensorEventListener {
+                        override fun onSensorChanged(event: SensorEvent) {
+                            if (isClosed.get() || activeListener.get() !== this) return
+                            val nowNanos = SystemClock.elapsedRealtimeNanos()
+                            val isRaw = provider == HeadingProviderType.ACCEL_MAG_RAW
+                            val tracker = if (isRaw &&
+                                event.sensor.type != Sensor.TYPE_GRAVITY &&
+                                event.sensor.type != Sensor.TYPE_ACCELEROMETER
+                            ) {
+                                secondaryTracker
+                            } else {
+                                primaryTracker
                             }
-                            val gTime = gravityNanos ?: return
-                            val mTime = magNanos ?: return
-                            if (kotlin.math.abs(gTime - mTime) > SENSOR_PAIR_MAX_SKEW_NANOS ||
-                                !SensorManager.getRotationMatrix(rotationMatrix, null, gravity, mag)
-                            ) return
-                            quality = magQuality
-                            error = null
-                        } else {
-                            if (!setRotationMatrix(rotationMatrix, event.values)) return
-                            quality = magneticAccuracy(event.accuracy, event.sensor.type)
-                            error = event.values.getOrNull(4)
-                                ?.takeIf { it.isFinite() && it >= 0f }
-                                ?.let { Math.toDegrees(it.toDouble()).coerceAtMost(180.0) }
-                        }
-                        val rotation = displayRotation
-                        val orientation = extractOrientationDegrees(
-                            rotationMatrix, remappedMatrix, orientationAngles, rotation,
-                        ) ?: return
-                        val expectation = currentExpectation
-                        lastIsTooTilted = TiltGuard.isTooTiltedFromScreenNormal(
-                            upComponent = orientation.screenNormalUp,
-                            wasTilted = lastIsTooTilted,
-                        )
-                        if (event.timestamp <= lastEmittedNanos) return
-                        lastReadingNanos = SystemClock.elapsedRealtimeNanos()
-                        lastEmittedNanos = event.timestamp
-                        latestVectorAzimuth = if (!isRaw && !lastIsTooTilted) {
-                            TimedAzimuth(
-                                Math.toDegrees(kotlin.math.atan2(rotationMatrix[1].toDouble(), rotationMatrix[4].toDouble())),
-                                event.timestamp,
+                            val freshnessTs = tracker.freshnessNanos(event.timestamp, nowNanos) ?: return
+                            val quality: HeadingAccuracy
+                            val error: Double?
+                            if (isRaw) {
+                                when (event.sensor.type) {
+                                    Sensor.TYPE_GRAVITY, Sensor.TYPE_ACCELEROMETER -> {
+                                        gravityNanos = event.timestamp.takeIf {
+                                            copyGravity(event.values, gravity)
+                                        }
+                                    }
+                                    else -> {
+                                        magNanos = event.timestamp.takeIf {
+                                            copyMagneticField(event, mag)
+                                        }
+                                        magQuality = magneticAccuracy(event.accuracy, event.sensor.type)
+                                    }
+                                }
+                                val gTime = gravityNanos ?: return
+                                val mTime = magNanos ?: return
+                                if (kotlin.math.abs(gTime - mTime) > SENSOR_PAIR_MAX_SKEW_NANOS ||
+                                    !SensorManager.getRotationMatrix(rotationMatrix, null, gravity, mag)
+                                ) return
+                                quality = magQuality
+                                error = null
+                            } else {
+                                if (!setRotationMatrix(rotationMatrix, event.values)) return
+                                quality = magneticAccuracy(event.accuracy, event.sensor.type)
+                                error = event.values.getOrNull(4)
+                                    ?.takeIf { it.isFinite() && it >= 0f }
+                                    ?.let { Math.toDegrees(it.toDouble()).coerceAtMost(180.0) }
+                            }
+                            val rotation = displayRotation
+                            val orientation = extractOrientationDegrees(
+                                rotationMatrix, remappedMatrix, orientationAngles, rotation,
+                            ) ?: return
+                            val expectation = currentExpectation
+                            lastIsTooTilted = TiltGuard.isTooTiltedFromScreenNormal(
+                                upComponent = orientation.screenNormalUp,
+                                wasTilted = lastIsTooTilted,
                             )
-                        } else {
-                            null
-                        }
-                        val declination = expectation?.declinationDeg
-                        trySend(
-                            HeadingReading(
-                                trueNorthHeadingDeg = AngleMath.normalizeDegrees(
-                                    orientation.azimuthDeg + (declination ?: 0.0),
+                            if (freshnessTs <= lastEmittedNanos) return
+                            lastReadingNanos.set(nowNanos)
+                            lastEmittedNanos = freshnessTs
+                            latestVectorAzimuth = if (!isRaw && !lastIsTooTilted) {
+                                TimedAzimuth(
+                                    Math.toDegrees(kotlin.math.atan2(rotationMatrix[1].toDouble(), rotationMatrix[4].toDouble())),
+                                    event.timestamp,
+                                )
+                            } else {
+                                null
+                            }
+                            val declination = expectation?.declinationDeg
+                            trySend(
+                                HeadingReading(
+                                    trueNorthHeadingDeg = AngleMath.normalizeDegrees(
+                                        orientation.azimuthDeg + (declination ?: 0.0),
+                                    ),
+                                    conservativeErrorDeg = error,
+                                    provider = provider,
+                                    isTrueNorthCorrected = declination != null,
+                                    pitchDeg = orientation.pitchDeg,
+                                    rollDeg = orientation.rollDeg,
+                                    isTooTilted = lastIsTooTilted,
+                                    timestampNanos = event.timestamp,
+                                    accuracy = quality,
+                                    geomagneticLocation = expectation?.location,
+                                    displayRotation = rotation,
                                 ),
-                                conservativeErrorDeg = error,
-                                provider = provider,
-                                isTrueNorthCorrected = declination != null,
-                                pitchDeg = orientation.pitchDeg,
-                                rollDeg = orientation.rollDeg,
-                                isTooTilted = lastIsTooTilted,
-                                timestampNanos = event.timestamp,
-                                accuracy = quality,
-                                geomagneticLocation = expectation?.location,
-                                displayRotation = rotation,
-                            ),
-                        )
-                    }
+                            )
+                        }
 
-                    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+                        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+                    }
+                    activeListener.set(listener)
+                    if (sensors.all { manager.registerListener(listener, it, SensorManager.SENSOR_DELAY_UI, handler) }) {
+                        lastReadingNanos.set(SystemClock.elapsedRealtimeNanos())
+                        return
+                    }
+                    manager.unregisterListener(listener)
+                    activeListener.set(null)
                 }
-                activeListener = listener
-                if (sensors.all { manager.registerListener(listener, it, SensorManager.SENSOR_DELAY_UI) }) {
-                    lastReadingNanos = SystemClock.elapsedRealtimeNanos()
-                    return
-                }
-                manager.unregisterListener(listener)
-                activeListener = null
+                close()
             }
-            close()
         }
 
         try {
             startNextProvider()
             val watchdog = launch {
-                while (activeListener != null && nextProvider < providers.size) {
+                while (!isClosed.get() && activeListener.get() != null && nextProvider < providers.size) {
                     delay(250)
-                    if (SystemClock.elapsedRealtimeNanos() - lastReadingNanos >= HEADING_PROVIDER_TIMEOUT_NANOS) {
+                    if (SystemClock.elapsedRealtimeNanos() - lastReadingNanos.get() >= HEADING_PROVIDER_TIMEOUT_NANOS) {
                         startNextProvider()
                     }
                 }
             }
-            awaitClose { watchdog.cancel() }
+            awaitClose {
+                isClosed.set(true)
+                watchdog.cancel()
+            }
         } finally {
-            activeListener?.let(manager::unregisterListener)
-            activeListener = null
+            isClosed.set(true)
+            synchronized(providerLock) {
+                activeListener.getAndSet(null)?.let(manager::unregisterListener)
+            }
             latestVectorAzimuth = null
+            handlerThread.quitSafely()
         }
-    }.flowOn(Dispatchers.Main.immediate)
+    }
 
     /**
      * Cold flow of per-session [MagneticHealthReport] smoke-alarm updates.
@@ -249,8 +330,11 @@ class HeadingSensorEngine(
             return@callbackFlow
         }
 
-        val evaluator = MagneticInterferenceEvaluator()
+        val evaluator = MagneticInterferenceEvaluator(includeReasons = false)
         val isClosed = AtomicBoolean(false)
+        val switchLock = Any()
+        val handlerThread = HandlerThread("qibla-mag-health").apply { start() }
+        val handler = Handler(handlerThread.looper)
 
         val gravitySensor = manager.getDefaultSensor(Sensor.TYPE_GRAVITY)
             ?: manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
@@ -272,14 +356,22 @@ class HeadingSensorEngine(
         var gameNanos = 0L
         var previousExpectation: MagneticExpectation? = null
         val turnComparison = MagneticTurnComparison(evaluator)
-        var activeMagType = magSensor.type
-        var lastValidMagneticNanos = SystemClock.elapsedRealtimeNanos()
+        val activeMagType = AtomicInteger(magSensor.type)
+        val lastValidMagneticNanos = AtomicLong(SystemClock.elapsedRealtimeNanos())
+        val gravityTracker = SensorEventClockTracker(maxAgeNanos = HEADING_PROVIDER_TIMEOUT_NANOS)
+        val gameTracker = SensorEventClockTracker(maxAgeNanos = HEADING_PROVIDER_TIMEOUT_NANOS)
+        val magTracker = SensorEventClockTracker(maxAgeNanos = HEADING_PROVIDER_TIMEOUT_NANOS)
 
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
-                if (isClosed.get() ||
-                    SystemClock.elapsedRealtimeNanos() - event.timestamp !in 0..HEADING_PROVIDER_TIMEOUT_NANOS
-                ) return
+                if (isClosed.get()) return
+                val nowNanos = SystemClock.elapsedRealtimeNanos()
+                val tracker = when (event.sensor.type) {
+                    Sensor.TYPE_GRAVITY, Sensor.TYPE_ACCELEROMETER -> gravityTracker
+                    Sensor.TYPE_GAME_ROTATION_VECTOR -> gameTracker
+                    else -> magTracker
+                }
+                if (tracker.freshnessNanos(event.timestamp, nowNanos) == null) return
                 when (event.sensor.type) {
                     Sensor.TYPE_GRAVITY, Sensor.TYPE_ACCELEROMETER -> {
                         gravityNanos = event.timestamp.takeIf { copyGravity(event.values, gravity) }
@@ -297,11 +389,12 @@ class HeadingSensorEngine(
                     }
 
                     Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED, Sensor.TYPE_MAGNETIC_FIELD -> {
-                        if (event.sensor.type != activeMagType) return
-                        val useUncalibrated = activeMagType == Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED
+                        val expectedMagType = activeMagType.get()
+                        if (event.sensor.type != expectedMagType) return
+                        val useUncalibrated = expectedMagType == Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED
                         if (event.values.size < (if (useUncalibrated) 6 else 3)) return
                         val validField = copyMagneticField(event, correctedMagVec)
-                        if (validField) lastValidMagneticNanos = SystemClock.elapsedRealtimeNanos()
+                        if (validField) lastValidMagneticNanos.set(nowNanos)
                         val expectation = currentExpectation
                         if (previousExpectation != expectation) {
                             evaluator.reset()
@@ -361,7 +454,7 @@ class HeadingSensorEngine(
                         ) {
                             diagnostic.copy(
                                 health = MagneticHealth.CAUTION,
-                                reasons = listOf("Magnetic field could not be fully verified"),
+                                reasons = emptyList(),
                             )
                         } else {
                             diagnostic
@@ -374,92 +467,48 @@ class HeadingSensorEngine(
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
         }
 
-        fun switchToCalibrated(): Boolean {
-            if (calibratedMag == null || activeMagType == calibratedMag.type) return false
-            if (!manager.registerListener(listener, calibratedMag, SensorManager.SENSOR_DELAY_GAME)) return false
+        fun switchToCalibrated(): Boolean = synchronized(switchLock) {
+            if (isClosed.get() || calibratedMag == null || activeMagType.get() == calibratedMag.type) return@synchronized false
+            if (!manager.registerListener(listener, calibratedMag, SensorManager.SENSOR_DELAY_GAME, handler)) {
+                return@synchronized false
+            }
             manager.unregisterListener(listener, magSensor)
-            activeMagType = calibratedMag.type
+            activeMagType.set(calibratedMag.type)
+            magTracker.reset()
             evaluator.reset()
             turnComparison.reset()
-            return true
+            true
         }
 
-        if (!manager.registerListener(listener, magSensor, SensorManager.SENSOR_DELAY_GAME) &&
-            !switchToCalibrated()
-        ) {
-            close()
-            return@callbackFlow
-        }
-        gravitySensor?.let { manager.registerListener(listener, it, SensorManager.SENSOR_DELAY_GAME) }
-        gameRotSensor?.let { manager.registerListener(listener, it, SensorManager.SENSOR_DELAY_GAME) }
+        try {
+            if (!manager.registerListener(listener, magSensor, SensorManager.SENSOR_DELAY_GAME, handler) &&
+                !switchToCalibrated()
+            ) {
+                close()
+                return@callbackFlow
+            }
+            gravitySensor?.let { manager.registerListener(listener, it, SensorManager.SENSOR_DELAY_GAME, handler) }
+            gameRotSensor?.let { manager.registerListener(listener, it, SensorManager.SENSOR_DELAY_GAME, handler) }
 
-        val watchdog = launch {
-            while (calibratedMag != null && activeMagType != calibratedMag.type) {
-                delay(250)
-                if (SystemClock.elapsedRealtimeNanos() - lastValidMagneticNanos >= HEADING_PROVIDER_TIMEOUT_NANOS) {
-                    switchToCalibrated()
-                    break
+            val watchdog = launch {
+                while (!isClosed.get() && calibratedMag != null && activeMagType.get() != calibratedMag.type) {
+                    delay(250)
+                    if (SystemClock.elapsedRealtimeNanos() - lastValidMagneticNanos.get() >= HEADING_PROVIDER_TIMEOUT_NANOS) {
+                        switchToCalibrated()
+                        break
+                    }
                 }
             }
-        }
-        awaitClose {
-            isClosed.set(true)
-            watchdog.cancel()
-            manager.unregisterListener(listener)
-        }
-    }.flowOn(Dispatchers.Main.immediate)
-
-    /**
-     * Cold flow of magnetometer-free azimuth in `[0.0, 360.0)` from `TYPE_GAME_ROTATION_VECTOR`.
-     *
-     * Closes immediately without emitting when the device lacks a real gyroscope.
-     */
-    fun gameRotationAzimuthDegrees(): Flow<Double> = callbackFlow {
-        val manager = sensorManager
-        val caps = capabilityDetector.detect()
-        val gameRotSensor = if (caps.hasRealGyroscope) {
-            manager?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
-        } else {
-            null
-        }
-        if (manager == null || gameRotSensor == null) {
-            close()
-            return@callbackFlow
-        }
-
-        val isClosed = AtomicBoolean(false)
-        val rotationMatrix = FloatArray(9)
-        val remappedMatrix = FloatArray(9)
-        val orientationAngles = FloatArray(3)
-
-        val listener = object : SensorEventListener {
-            override fun onSensorChanged(event: SensorEvent) {
-                if (isClosed.get()) return
-                val extracted = try {
-                    SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
-                    extractOrientationDegrees(
-                        rotationMatrix = rotationMatrix,
-                        remappedMatrix = remappedMatrix,
-                        outAngles = orientationAngles,
-                        surfaceRotation = displayRotation,
-                    )
-                } catch (_: Throwable) {
-                    null
-                } ?: return
-                val normalized = AngleMath.normalizeDegrees(extracted.azimuthDeg)
-                if (normalized.isFinite()) {
-                    trySend(normalized)
-                }
+            awaitClose {
+                isClosed.set(true)
+                watchdog.cancel()
             }
-
-            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
-        }
-
-        manager.registerListener(listener, gameRotSensor, SensorManager.SENSOR_DELAY_UI)
-
-        awaitClose {
-            isClosed.set(true)
-            manager.unregisterListener(listener)
+        } finally {
+            synchronized(switchLock) {
+                isClosed.set(true)
+                manager.unregisterListener(listener)
+            }
+            handlerThread.quitSafely()
         }
     }
 

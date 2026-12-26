@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,7 +58,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.core.os.ConfigurationCompat
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -181,7 +184,10 @@ internal fun QiblaManualMapSection(
 ) {
     val palette = rememberQiblaPalette()
     val outerLayoutDirection = LocalLayoutDirection.current
-    val isRtl = outerLayoutDirection == LayoutDirection.Rtl
+    val configuration = LocalConfiguration.current
+    val activeLocale = remember(configuration) {
+        ConfigurationCompat.getLocales(configuration)[0] ?: Locale.getDefault()
+    }
     val screen = uiState.manualMapScreen
     val isLocation = screen == ManualMapScreen.LOCATION
     val isChoose = screen == ManualMapScreen.CHOOSE
@@ -247,9 +253,8 @@ internal fun QiblaManualMapSection(
     }
 
     // Locale-aware 180° text for the flip button
-    val flipLabel = remember(isRtl) {
-        val locale = if (isRtl) Locale.forLanguageTag("ar-EG") else Locale.US
-        "${NumberFormat.getIntegerInstance(locale).format(180)}°"
+    val flipLabel = remember(activeLocale) {
+        "${NumberFormat.getIntegerInstance(activeLocale).format(180)}°"
     }
 
     Column(
@@ -274,8 +279,12 @@ internal fun QiblaManualMapSection(
         if ((isOffline || isMapLoadProblem) && (isLocation || isChoose)) {
             QiblaOfflineMapBanner(
                 titleText = stringResource(
-                    if (isOffline) R.string.qibla_offline_title
-                    else R.string.qibla_mm_load_failed,
+                    when {
+                        isOffline -> R.string.qibla_offline_title
+                        uiState.manualMapLoadState == ManualMapLoadState.INCOMPLETE_TIMEOUT ->
+                            R.string.qibla_mm_load_incomplete
+                        else -> R.string.qibla_mm_load_failed
+                    },
                 ),
                 subtitleText = stringResource(
                     if (isOffline) R.string.qibla_mm_offline_subtitle
@@ -375,47 +384,53 @@ internal fun QiblaManualMapSection(
                         drawRect(color = Color(0xFFFAF8ED).copy(alpha = 0.67f))
                     }
 
-                    // Reference dashed forward arrow drawn FIRST (underneath green Qibla arrow on Screen 4!)
-                    val tipY = if (isQibla) 22.dp.toPx() else minOf(pivotY - 28.dp.toPx(), 22.dp.toPx())
-                    val guideInk = if (isQibla) Color(0xFF758080) else Color(0xFF384356)
-                    rotate(degrees = if (isChoose) guideTiltAnim.value else 0f, pivot = originOffset) {
-                        drawLine(
-                            color = Color.White.copy(alpha = 0.82f),
-                            start = originOffset,
-                            end = Offset(pivotX, tipY),
-                            strokeWidth = if (isQibla) 4.dp.toPx() else 7.dp.toPx(),
-                            cap = StrokeCap.Round,
-                        )
-                        drawLine(
-                            color = guideInk,
-                            start = originOffset,
-                            end = Offset(pivotX, tipY),
-                            strokeWidth = if (isQibla) 2.dp.toPx() else 3.5.dp.toPx(),
-                            cap = StrokeCap.Round,
-                            pathEffect = PathEffect.dashPathEffect(
-                                if (isQibla) floatArrayOf(5.dp.toPx(), 6.dp.toPx())
-                                else floatArrayOf(8.dp.toPx(), 8.dp.toPx()),
-                            ),
-                        )
-                        val headY = tipY - 5.dp.toPx()
-                        if (isQibla) {
-                            val openTip = Path().apply {
-                                moveTo(pivotX - 6.dp.toPx(), headY + 4.dp.toPx())
-                                lineTo(pivotX, headY - 4.dp.toPx())
-                                lineTo(pivotX + 6.dp.toPx(), headY + 4.dp.toPx())
+                    // Skip reference arrow & origin dot on Screen 4 when bearing is AtKaaba/Antipodal/null
+                    // so they don't peek out behind the centered notice card.
+                    val drawReferenceAndOrigin = isChoose ||
+                        (isQibla && relDirection is ManualRelativeDirection.Direction)
+                    if (drawReferenceAndOrigin) {
+                        // Reference dashed forward arrow drawn FIRST (underneath green Qibla arrow on Screen 4!)
+                        val tipY = if (isQibla) 22.dp.toPx() else minOf(pivotY - 28.dp.toPx(), 22.dp.toPx())
+                        val guideInk = if (isQibla) Color(0xFF758080) else Color(0xFF384356)
+                        rotate(degrees = if (isChoose) guideTiltAnim.value else 0f, pivot = originOffset) {
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.82f),
+                                start = originOffset,
+                                end = Offset(pivotX, tipY),
+                                strokeWidth = if (isQibla) 4.dp.toPx() else 7.dp.toPx(),
+                                cap = StrokeCap.Round,
+                            )
+                            drawLine(
+                                color = guideInk,
+                                start = originOffset,
+                                end = Offset(pivotX, tipY),
+                                strokeWidth = if (isQibla) 2.dp.toPx() else 3.5.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                pathEffect = PathEffect.dashPathEffect(
+                                    if (isQibla) floatArrayOf(5.dp.toPx(), 6.dp.toPx())
+                                    else floatArrayOf(8.dp.toPx(), 8.dp.toPx()),
+                                ),
+                            )
+                            val headY = tipY - 5.dp.toPx()
+                            if (isQibla) {
+                                val openTip = Path().apply {
+                                    moveTo(pivotX - 6.dp.toPx(), headY + 4.dp.toPx())
+                                    lineTo(pivotX, headY - 4.dp.toPx())
+                                    lineTo(pivotX + 6.dp.toPx(), headY + 4.dp.toPx())
+                                }
+                                drawPath(openTip, Color.White, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                                drawPath(openTip, guideInk, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                            } else {
+                                val solidTip = Path().apply {
+                                    moveTo(pivotX, headY - 4.dp.toPx())
+                                    lineTo(pivotX - 11.dp.toPx(), headY + 15.dp.toPx())
+                                    lineTo(pivotX, headY + 11.dp.toPx())
+                                    lineTo(pivotX + 11.dp.toPx(), headY + 15.dp.toPx())
+                                    close()
+                                }
+                                drawPath(solidTip, color = guideInk)
+                                drawPath(solidTip, color = Color.White, style = Stroke(2.dp.toPx(), join = StrokeJoin.Round))
                             }
-                            drawPath(openTip, Color.White, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                            drawPath(openTip, guideInk, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                        } else {
-                            val solidTip = Path().apply {
-                                moveTo(pivotX, headY - 4.dp.toPx())
-                                lineTo(pivotX - 11.dp.toPx(), headY + 15.dp.toPx())
-                                lineTo(pivotX, headY + 11.dp.toPx())
-                                lineTo(pivotX + 11.dp.toPx(), headY + 15.dp.toPx())
-                                close()
-                            }
-                            drawPath(solidTip, color = guideInk)
-                            drawPath(solidTip, color = Color.White, style = Stroke(2.dp.toPx(), join = StrokeJoin.Round))
                         }
                     }
 
@@ -449,9 +464,11 @@ internal fun QiblaManualMapSection(
                         }
                     }
 
-                    // Blue origin dot on Screen 2 & Screen 4
-                    drawCircle(color = Color.White, radius = 12.dp.toPx(), center = originOffset)
-                    drawCircle(color = Color(0xFF277BE5), radius = 9.dp.toPx(), center = originOffset)
+                    // Blue origin dot on Screen 2 & Screen 4 (when direction is available)
+                    if (drawReferenceAndOrigin) {
+                        drawCircle(color = Color.White, radius = 12.dp.toPx(), center = originOffset)
+                        drawCircle(color = Color(0xFF277BE5), radius = 9.dp.toPx(), center = originOffset)
+                    }
                 }
 
                 // Upright Kaaba medallion placed at exact `kaabaDist` matching the Canvas arrow tip (NEVER mirrored in RTL!)
@@ -523,7 +540,7 @@ internal fun QiblaManualMapSection(
                                         modifier = Modifier
                                             .align(Alignment.TopStart)
                                             .padding(12.dp)
-                                            .heightIn(min = 44.dp)
+                                            .heightIn(min = 48.dp)
                                             .testTag("qibla_mm_location_pill"),
                                         shape = RoundedCornerShape(24.dp),
                                         color = Color(0xFFFFFEFA),
@@ -606,7 +623,7 @@ internal fun QiblaManualMapSection(
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
-                                    .padding(start = 12.dp, top = 64.dp),
+                                    .padding(start = 12.dp, top = 68.dp),
                             ) {
                                 MapScaleBar(meters = scaleMeters, widthDp = scaleWidthDp.dp)
                             }
@@ -634,7 +651,7 @@ internal fun QiblaManualMapSection(
                                     )
                                     Box(
                                         modifier = Modifier
-                                            .width(44.dp)
+                                            .width(48.dp)
                                             .height(1.dp)
                                             .background(Color(0xFFDADFD5)),
                                     )
@@ -658,7 +675,7 @@ internal fun QiblaManualMapSection(
                                 modifier = Modifier
                                     .align(Alignment.BottomStart)
                                     .padding(12.dp)
-                                    .size(44.dp)
+                                    .size(48.dp)
                                     .semantics { contentDescription = expandCd },
                                 shape = RoundedCornerShape(15.dp),
                                 color = Color(0xFFFFFEFA),
@@ -684,7 +701,7 @@ internal fun QiblaManualMapSection(
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
                                     .padding(12.dp)
-                                    .size(44.dp),
+                                    .size(48.dp),
                                 shape = RoundedCornerShape(15.dp),
                                 color = Color(0xFFFFFEFA),
                                 shadowElevation = 3.dp,
@@ -720,13 +737,13 @@ internal fun QiblaManualMapSection(
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(
-                                        modifier = Modifier.size(44.dp),
+                                        modifier = Modifier.size(48.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         IconButton(
                                             onClick = { onManualMapNudge(-5.0) },
                                             modifier = Modifier
-                                                .size(44.dp)
+                                                .size(48.dp)
                                                 .semantics { contentDescription = leftCd },
                                         ) {
                                             DiagonalAimIcon(right = false, tint = Color(0xFF2D4136))
@@ -740,9 +757,10 @@ internal fun QiblaManualMapSection(
                                     )
                                     TextButton(
                                         onClick = onFlip180,
-                                        contentPadding = PaddingValues(horizontal = 10.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp),
                                         modifier = Modifier
-                                            .heightIn(min = 44.dp)
+                                            .heightIn(min = 48.dp)
+                                            .widthIn(min = 48.dp)
                                             .semantics { contentDescription = flipCd },
                                     ) {
                                         Text(
@@ -761,13 +779,13 @@ internal fun QiblaManualMapSection(
                                             .background(Color(0xFFDEDED7)),
                                     )
                                     Box(
-                                        modifier = Modifier.size(44.dp),
+                                        modifier = Modifier.size(48.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         IconButton(
                                             onClick = { onManualMapNudge(5.0) },
                                             modifier = Modifier
-                                                .size(44.dp)
+                                                .size(48.dp)
                                                 .semantics { contentDescription = rightCd },
                                         ) {
                                             DiagonalAimIcon(right = true, tint = Color(0xFF2D4136))
@@ -788,6 +806,7 @@ internal fun QiblaManualMapSection(
                     onClick = onClearInspectedRoad,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
+                        .padding(horizontal = 64.dp)
                         .padding(bottom = 14.dp),
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
@@ -926,11 +945,11 @@ internal fun QiblaManualMapSection(
                             .weight(1f)
                             .heightIn(min = 56.dp),
                         shape = RoundedCornerShape(18.dp),
-                        border = BorderStroke(1.dp, Color(0xFFA9BCA4)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     ) {
                         Text(
                             text = stringResource(R.string.qibla_mm_realign),
-                            color = Color(0xFF38583A),
+                            color = MaterialTheme.colorScheme.onBackground,
                             fontFamily = MainFont,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium,
@@ -966,13 +985,17 @@ internal fun QiblaManualMapSection(
                     shape = RoundedCornerShape(18.dp),
                     colors = if (awaiting) {
                         ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFFE2ECE0),
-                            contentColor = Color(0xFF23462C),
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                     } else {
                         ButtonDefaults.buttonColors()
                     },
-                    border = if (awaiting) BorderStroke(1.5.dp, Color(0xFF89AD84)) else null,
+                    border = if (awaiting) {
+                        BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+                    } else {
+                        null
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
@@ -1037,13 +1060,13 @@ internal fun QiblaManualMapSection(
             ) {
                 SimpleVectorIcon(
                     kind = GuideIconKind.METHODS,
-                    tint = Color(0xFF486348),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(16.dp),
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = stringResource(R.string.qibla_other_ways),
-                    color = Color(0xFF486348),
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                     fontFamily = MainFont,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
@@ -1076,14 +1099,17 @@ private fun ManualGuideProgressBar(
         stringResource(R.string.qibla_mm_phase_qibla),
     )
     val activeColor = MaterialTheme.colorScheme.primary
-    val completedFill = Color(0xFFD8E7D1)
-    val completedText = Color(0xFF355B36)
-    val pendingFill = Color(0xFFE5E8DD)
-    val pendingText = Color(0xFF586253)
-    val trackBg = Color(0xFFD8DED2)
-    val trackActive = Color(0xFF739365)
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val locale = if (isRtl) Locale.forLanguageTag("ar-EG") else Locale.US
+    val activeText = MaterialTheme.colorScheme.onPrimary
+    val completedFill = MaterialTheme.colorScheme.secondaryContainer
+    val completedText = MaterialTheme.colorScheme.onSecondaryContainer
+    val pendingFill = MaterialTheme.colorScheme.surfaceVariant
+    val pendingText = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
+    val trackBg = MaterialTheme.colorScheme.outlineVariant
+    val trackActive = MaterialTheme.colorScheme.primary
+    val configuration = LocalConfiguration.current
+    val locale = remember(configuration) {
+        ConfigurationCompat.getLocales(configuration)[0] ?: Locale.getDefault()
+    }
 
     Column(
         modifier = modifier.semantics(mergeDescendants = true) {
@@ -1146,7 +1172,7 @@ private fun ManualGuideProgressBar(
                             } else {
                                 Text(
                                     text = NumberFormat.getIntegerInstance(locale).format(i + 1),
-                                    color = if (isCurrent) Color.White else pendingText,
+                                    color = if (isCurrent) activeText else pendingText,
                                     fontFamily = MainFont,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -1162,7 +1188,11 @@ private fun ManualGuideProgressBar(
             labels.forEachIndexed { idx, label ->
                 Text(
                     text = label,
-                    color = if (idx == activeIdx) Color(0xFF345737) else Color(0xFF646E62),
+                    color = if (idx == activeIdx) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onBackground.copy(alpha = 0.76f)
+                    },
                     fontFamily = MainFont,
                     fontSize = 12.sp,
                     fontWeight = if (idx == activeIdx) FontWeight.SemiBold else FontWeight.Medium,
@@ -1232,7 +1262,7 @@ private fun ManualGuideCopyBlock(
         Spacer(Modifier.height(6.dp))
         Text(
             text = stringResource(bodyRes),
-            color = Color(0xFF445047),
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.86f),
             fontFamily = MainFont,
             fontSize = 15.sp,
             textAlign = TextAlign.Center,
@@ -1247,12 +1277,12 @@ private fun ManualGuideCopyBlock(
             ) {
                 SimpleVectorIcon(
                     kind = GuideIconKind.BULB,
-                    tint = Color(0xFF606B60),
+                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.76f),
                     modifier = Modifier.size(15.dp),
                 )
                 Text(
                     text = stringResource(tipRes),
-                    color = Color(0xFF606B60),
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.76f),
                     fontFamily = MainFont,
                     fontSize = 13.sp,
                     textAlign = TextAlign.Center,
@@ -1278,7 +1308,7 @@ private fun ManualChooseGuidanceDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 24.dp),
             shape = RoundedCornerShape(27.dp),
-            color = Color(0xFFFFFEF9),
+            color = MaterialTheme.colorScheme.surface,
             shadowElevation = 10.dp,
         ) {
             Column(
@@ -1297,12 +1327,12 @@ private fun ManualChooseGuidanceDialog(
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = stringResource(R.string.qibla_back),
-                            tint = Color(0xFF2D4136),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Text(
                         text = stringResource(R.string.qibla_mm_choose_dialog_title),
-                        color = Color(0xFF202F28),
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontFamily = MainFont,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -1314,7 +1344,7 @@ private fun ManualChooseGuidanceDialog(
                 }
                 Text(
                     text = stringResource(R.string.qibla_mm_choose_dialog_body_1),
-                    color = Color(0xFF445047),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.84f),
                     fontFamily = MainFont,
                     fontSize = 15.sp,
                     textAlign = TextAlign.Center,
@@ -1323,7 +1353,7 @@ private fun ManualChooseGuidanceDialog(
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = stringResource(R.string.qibla_mm_choose_dialog_body_2),
-                    color = Color(0xFF445047),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.84f),
                     fontFamily = MainFont,
                     fontSize = 15.sp,
                     textAlign = TextAlign.Center,
@@ -1353,7 +1383,7 @@ private fun ManualChooseGuidanceDialog(
                 ) {
                     Text(
                         text = stringResource(R.string.qibla_mm_choose_dialog_secondary),
-                        color = Color(0xFF3D5940),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                         fontFamily = MainFont,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium,
@@ -1374,7 +1404,7 @@ private fun MapNorthResetChip(
     Surface(
         onClick = onClick,
         modifier = modifier
-            .size(44.dp)
+            .size(48.dp)
             .semantics { contentDescription = cd },
         shape = CircleShape,
         color = Color(0xFFFFFEFA),
@@ -1415,7 +1445,7 @@ private fun MapSquareButton(
     IconButton(
         onClick = onClick,
         modifier = Modifier
-            .size(44.dp)
+            .size(48.dp)
             .semantics { this.contentDescription = contentDescription },
     ) {
         Text(
@@ -1477,12 +1507,24 @@ private fun MapScaleBar(
     meters: Int,
     widthDp: Dp,
 ) {
+    val configuration = LocalConfiguration.current
+    val activeLocale = remember(configuration) {
+        ConfigurationCompat.getLocales(configuration)[0] ?: Locale.getDefault()
+    }
     val label = if (meters >= 1_000) {
         val km = meters / 1000.0
-        val kmStr = if (km % 1.0 == 0.0) km.toInt().toString() else String.format(Locale.US, "%.1f", km)
+        val kmStr = remember(km, activeLocale) {
+            NumberFormat.getNumberInstance(activeLocale).apply {
+                minimumFractionDigits = if (km % 1.0 == 0.0) 0 else 1
+                maximumFractionDigits = 1
+            }.format(km)
+        }
         stringResource(R.string.qibla_mm_scale_km, kmStr)
     } else {
-        stringResource(R.string.qibla_mm_scale_meters, meters)
+        val metersStr = remember(meters, activeLocale) {
+            NumberFormat.getIntegerInstance(activeLocale).format(meters)
+        }
+        stringResource(R.string.qibla_mm_distance_m, metersStr)
     }
     Surface(
         shape = RoundedCornerShape(8.dp),

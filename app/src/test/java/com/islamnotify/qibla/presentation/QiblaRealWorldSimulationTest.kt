@@ -55,7 +55,6 @@ class QiblaRealWorldSimulationTest {
         override fun updateLocation(point: GeoPoint?) = Unit
         override fun headingReadings(): Flow<HeadingReading> = emptyFlow()
         override fun magneticHealthReports(): Flow<MagneticHealthReport> = emptyFlow()
-        override fun gameRotationAzimuthDegrees(): Flow<Double> = emptyFlow()
     }
 
     private class FakeLocationRepository : QiblaLocationRepository {

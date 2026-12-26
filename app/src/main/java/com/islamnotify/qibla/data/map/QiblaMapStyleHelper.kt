@@ -1,8 +1,10 @@
 package com.islamnotify.qibla.data.map
 
+import android.content.Context
 import android.graphics.PointF
 import android.graphics.RectF
 import android.util.Log
+import com.islamnotify.common.AppUtils.getLocalizedContext
 import com.islamnotify.qibla.domain.math.AngleMath
 import com.islamnotify.qibla.domain.model.GeoPoint
 import com.islamnotify.qibla.domain.model.LocationFix
@@ -40,6 +42,10 @@ object QiblaMapStyleHelper {
     /** Returns `true` when [locale]'s language is Arabic (`"ar"`). */
     fun isArabicLocale(locale: Locale = Locale.getDefault()): Boolean =
         locale.language.equals("ar", ignoreCase = true)
+
+    /** Returns `true` when the app's localized [context] language is Arabic (`"ar"`). */
+    fun isArabicLocale(context: Context): Boolean =
+        isArabicLocale(context.getLocalizedContext().resources.configuration.locales[0])
 
     /**
      * Applies label language preferences to a loaded [style].
@@ -103,8 +109,8 @@ object QiblaMapStyleHelper {
     }
 
     /**
-     * Adds, updates, or removes the drifted blue GPS dot + meter-scaled accuracy halo inside the
-     * map (used in Pan/Pin mode so users can see how far indoor GPS drifted from their building).
+     * Adds, updates, or removes the drifted blue GPS dot and true-meter geographic accuracy polygon
+     * inside the map (used in Pan/Pin mode so coarse fixes honestly show their real uncertainty).
      */
     fun setGpsDot(
         style: Style,
@@ -112,16 +118,66 @@ object QiblaMapStyleHelper {
         visible: Boolean,
     ) {
         if (!visible || gpsFix == null || !gpsFix.point.isValid()) {
-            if (style.getLayer(QiblaMapConfig.GPS_DOT_LAYER_ID) != null) {
-                style.removeLayer(QiblaMapConfig.GPS_DOT_LAYER_ID)
-            }
-            if (style.getLayer(QiblaMapConfig.GPS_HALO_LAYER_ID) != null) {
-                style.removeLayer(QiblaMapConfig.GPS_HALO_LAYER_ID)
-            }
-            if (style.getSource(QiblaMapConfig.GPS_DOT_SOURCE_ID) != null) {
-                style.removeSource(QiblaMapConfig.GPS_DOT_SOURCE_ID)
-            }
+            style.removeLayer(QiblaMapConfig.GPS_DOT_LAYER_ID)
+            style.removeLayer(QiblaMapConfig.GPS_HALO_LINE_LAYER_ID)
+            style.removeLayer(QiblaMapConfig.GPS_HALO_LAYER_ID)
+            style.removeSource(QiblaMapConfig.GPS_DOT_SOURCE_ID)
+            style.removeSource(QiblaMapConfig.GPS_HALO_SOURCE_ID)
             return
+        }
+
+        val accuracyMeters = gpsFix.accuracyMeters
+            ?.takeIf { it.isFinite() && it > 0f }
+            ?.toDouble()
+        val ringPoints = if (accuracyMeters != null) {
+            computeGeographicCircleRing(gpsFix.point, accuracyMeters, segments = 64)
+                .map { Point.fromLngLat(it.longitude, it.latitude) }
+        } else {
+            emptyList()
+        }
+
+        if (ringPoints.size >= 4) {
+            val polygon = Polygon.fromLngLats(listOf(ringPoints))
+            val existingHaloSrc = style.getSourceAs<GeoJsonSource>(QiblaMapConfig.GPS_HALO_SOURCE_ID)
+            if (existingHaloSrc != null) {
+                existingHaloSrc.setGeoJson(polygon)
+            } else {
+                style.addSource(GeoJsonSource(QiblaMapConfig.GPS_HALO_SOURCE_ID, polygon))
+            }
+            val hasDotLayer = style.getLayer(QiblaMapConfig.GPS_DOT_LAYER_ID) != null
+            if (style.getLayer(QiblaMapConfig.GPS_HALO_LAYER_ID) == null) {
+                val haloFill = FillLayer(
+                    QiblaMapConfig.GPS_HALO_LAYER_ID,
+                    QiblaMapConfig.GPS_HALO_SOURCE_ID,
+                ).withProperties(
+                    PropertyFactory.fillColor("#1A73E8"),
+                    PropertyFactory.fillOpacity(0.18f),
+                )
+                if (hasDotLayer) {
+                    style.addLayerBelow(haloFill, QiblaMapConfig.GPS_DOT_LAYER_ID)
+                } else {
+                    style.addLayer(haloFill)
+                }
+            }
+            if (style.getLayer(QiblaMapConfig.GPS_HALO_LINE_LAYER_ID) == null) {
+                val haloLine = LineLayer(
+                    QiblaMapConfig.GPS_HALO_LINE_LAYER_ID,
+                    QiblaMapConfig.GPS_HALO_SOURCE_ID,
+                ).withProperties(
+                    PropertyFactory.lineColor("#1A73E8"),
+                    PropertyFactory.lineOpacity(0.42f),
+                    PropertyFactory.lineWidth(1.2f),
+                )
+                if (hasDotLayer) {
+                    style.addLayerBelow(haloLine, QiblaMapConfig.GPS_DOT_LAYER_ID)
+                } else {
+                    style.addLayer(haloLine)
+                }
+            }
+        } else {
+            style.removeLayer(QiblaMapConfig.GPS_HALO_LINE_LAYER_ID)
+            style.removeLayer(QiblaMapConfig.GPS_HALO_LAYER_ID)
+            style.removeSource(QiblaMapConfig.GPS_HALO_SOURCE_ID)
         }
 
         val geoPoint = Point.fromLngLat(gpsFix.point.longitude, gpsFix.point.latitude)
@@ -130,43 +186,6 @@ object QiblaMapStyleHelper {
             existingSource.setGeoJson(geoPoint)
         } else {
             style.addSource(GeoJsonSource(QiblaMapConfig.GPS_DOT_SOURCE_ID, geoPoint))
-        }
-
-        val accuracyMeters = gpsFix.accuracyMeters
-            ?.takeIf { it.isFinite() && it > 0f }
-            ?.coerceIn(5f, 2_000f)
-            ?: 0f
-        val metersPerPixelAtZ20 = (156543.03392 * cos(Math.toRadians(gpsFix.point.latitude)) / (1 shl 20))
-            .coerceAtLeast(1e-4)
-        val radiusAtZ20 = (accuracyMeters / metersPerPixelAtZ20).toFloat().coerceIn(8f, 240f)
-        val radiusAtZ0 = (radiusAtZ20 / (1 shl 20).toFloat()).coerceAtLeast(0f)
-
-        val haloRadiusExpr = Expression.interpolate(
-            Expression.exponential(2.0),
-            Expression.zoom(),
-            Expression.stop(0.0, radiusAtZ0),
-            Expression.stop(20.0, radiusAtZ20),
-        )
-
-        val existingHalo = style.getLayerAs<CircleLayer>(QiblaMapConfig.GPS_HALO_LAYER_ID)
-        if (existingHalo != null) {
-            existingHalo.setProperties(
-                PropertyFactory.circleRadius(haloRadiusExpr),
-                PropertyFactory.circleOpacity(if (accuracyMeters > 0f) 0.18f else 0f),
-                PropertyFactory.circleStrokeOpacity(if (accuracyMeters > 0f) 0.42f else 0f),
-            )
-        } else {
-            style.addLayer(
-                CircleLayer(QiblaMapConfig.GPS_HALO_LAYER_ID, QiblaMapConfig.GPS_DOT_SOURCE_ID).withProperties(
-                    PropertyFactory.circleRadius(haloRadiusExpr),
-                    PropertyFactory.circleColor("#1A73E8"),
-                    PropertyFactory.circleOpacity(if (accuracyMeters > 0f) 0.18f else 0f),
-                    PropertyFactory.circleStrokeWidth(1.2f),
-                    PropertyFactory.circleStrokeColor("#1A73E8"),
-                    PropertyFactory.circleStrokeOpacity(if (accuracyMeters > 0f) 0.42f else 0f),
-                    PropertyFactory.circlePitchAlignment("map"),
-                ),
-            )
         }
 
         if (style.getLayer(QiblaMapConfig.GPS_DOT_LAYER_ID) == null) {
@@ -210,7 +229,8 @@ object QiblaMapStyleHelper {
             val lat2 = asin(sinLat2)
             val lon2 = lon1 + atan2(sin(bearing) * sinD * cosLat1, cosD - sinLat1 * sinLat2)
             val degLat = Math.toDegrees(lat2).coerceIn(-90.0, 90.0)
-            val degLon = AngleMath.normalizeSignedDegrees(Math.toDegrees(lon2))
+            // Keep longitudes continuous relative to center so antimeridian rings never jump 360°.
+            val degLon = center.longitude + AngleMath.normalizeSignedDegrees(Math.toDegrees(lon2) - center.longitude)
             ring.add(GeoPoint(degLat, degLon))
         }
         return ring

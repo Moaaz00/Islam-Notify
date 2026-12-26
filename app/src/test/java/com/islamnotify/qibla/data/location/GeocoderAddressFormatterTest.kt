@@ -96,11 +96,14 @@ class GeocoderAddressFormatterTest {
     }
 
     @Test
-    fun `cleanField strips leading Plus Code and trailing postal codes while preserving street numbers`() {
+    fun `cleanField strips leading Plus Code and trailing postal codes including Persian digits while preserving street numbers`() {
         assertEquals("الدمام", GeocoderAddressFormatter.cleanField("C4W2+7RQ الدمام"))
         assertEquals("المعادي", GeocoderAddressFormatter.cleanField("المعادي 11728"))
+        assertEquals("تهران", GeocoderAddressFormatter.cleanField("تهران ۱۴۱۷۹"))
+        assertEquals("تهران", GeocoderAddressFormatter.cleanField("تهران ۱۴۱۷۹-۱۲۳۴"))
         assertEquals("شارع 9", GeocoderAddressFormatter.cleanField("شارع 9"))
         assertNull(GeocoderAddressFormatter.cleanField("١٢٣٤٥"))
+        assertNull(GeocoderAddressFormatter.cleanField("۱۴۱۷۹"))
         assertNull(GeocoderAddressFormatter.cleanField("32271", postalCode = "32271"))
     }
 

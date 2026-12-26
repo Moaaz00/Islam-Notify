@@ -79,9 +79,9 @@ private data class TutorialStepCopy(
 )
 
 /**
- * Friendly, animated 3-step visual tutorial bottom sheet triggered by the `?` button.
- * Tailored dynamically to [QiblaMode.AUTO_ROTATE_MAP], [QiblaMode.MANUAL_MAP],
- * [QiblaMode.SHADOW_MATCH], and [QiblaMode.HONEST_COMPASS].
+ * Friendly, animated visual tutorial bottom sheet triggered by the `?` button.
+ * Tailored dynamically to [QiblaMode.HONEST_COMPASS], [QiblaMode.MANUAL_MAP], and
+ * [QiblaMode.PAN_PIN].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -113,15 +113,6 @@ fun QiblaTutorialSheet(
                 ),
                 null,
             )
-            QiblaMode.SHADOW_MATCH -> Triple(
-                R.string.qibla_tut_shadow_title,
-                listOf(
-                    TutorialStepCopy(R.string.qibla_tut_shadow_s1_title, R.string.qibla_tut_shadow_s1_body),
-                    TutorialStepCopy(R.string.qibla_tut_shadow_s2_title, R.string.qibla_tut_shadow_s2_body),
-                    TutorialStepCopy(R.string.qibla_tut_shadow_s3_title, R.string.qibla_tut_shadow_s3_body),
-                ),
-                R.string.qibla_shadow_clock_tip,
-            )
             QiblaMode.HONEST_COMPASS -> Triple(
                 R.string.qibla_tut_compass_title,
                 listOf(
@@ -131,15 +122,6 @@ fun QiblaTutorialSheet(
                     TutorialStepCopy(R.string.qibla_tut_compass_s4_title, R.string.qibla_tut_compass_s4_body),
                 ),
                 R.string.qibla_tut_compass_tip,
-            )
-            else -> Triple(
-                R.string.qibla_tut_auto_title,
-                listOf(
-                    TutorialStepCopy(R.string.qibla_tut_auto_s1_title, R.string.qibla_tut_auto_s1_body),
-                    TutorialStepCopy(R.string.qibla_tut_auto_s2_title, R.string.qibla_tut_auto_s2_body),
-                    TutorialStepCopy(R.string.qibla_tut_auto_s3_title, R.string.qibla_tut_auto_s3_body),
-                ),
-                R.string.qibla_tut_auto_tip,
             )
         }
     }
@@ -378,124 +360,6 @@ private fun TutorialIllustration(
         val cy = size.height / 2f
 
         when (mode) {
-            QiblaMode.SHADOW_MATCH -> {
-                val sunColor = Color(0xFFD69A2D)
-                val shadowGray = Color(0xFF6B7074)
-                when (stepIndex) {
-                    0 -> {
-                        // Step 1: Flat phone in open sunlight
-                        val sunCenter = Offset(cx + 68.dp.toPx(), cy - 42.dp.toPx())
-                        drawCircle(sunColor.copy(alpha = 0.16f), radius = 26.dp.toPx() + motion * 4.dp.toPx(), center = sunCenter)
-                        drawCircle(sunColor, radius = 12.dp.toPx(), center = sunCenter)
-                        // Subtle sun rays toward phone
-                        for (i in -1..1) {
-                            drawLine(
-                                color = sunColor.copy(alpha = 0.42f),
-                                start = Offset(sunCenter.x - 16.dp.toPx(), sunCenter.y + 14.dp.toPx() + i * 7.dp.toPx()),
-                                end = Offset(cx + 12.dp.toPx() + i * 16.dp.toPx(), cy + 6.dp.toPx()),
-                                strokeWidth = 1.6.dp.toPx(),
-                                cap = StrokeCap.Round,
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx())),
-                            )
-                        }
-                        // Flat phone rectangle
-                        drawOval(
-                            color = primary.copy(alpha = 0.12f),
-                            topLeft = Offset(cx - 76.dp.toPx(), cy + 28.dp.toPx()),
-                            size = Size(152.dp.toPx(), 20.dp.toPx()),
-                        )
-                        val phoneW = 132.dp.toPx()
-                        val phoneH = 22.dp.toPx()
-                        drawRoundRect(
-                            color = surface,
-                            topLeft = Offset(cx - phoneW / 2f, cy + 8.dp.toPx()),
-                            size = Size(phoneW, phoneH),
-                            cornerRadius = CornerRadius(8.dp.toPx()),
-                        )
-                        drawRoundRect(
-                            color = primary,
-                            topLeft = Offset(cx - phoneW / 2f, cy + 8.dp.toPx()),
-                            size = Size(phoneW, phoneH),
-                            cornerRadius = CornerRadius(8.dp.toPx()),
-                            style = Stroke(2.2.dp.toPx()),
-                        )
-                    }
-                    1 -> {
-                        // Step 2: Upright pen on dot casting a clear shadow
-                        val r = 56.dp.toPx()
-                        drawCircle(Color(0xFFF6EEDB), radius = r, center = Offset(cx, cy + 8.dp.toPx()))
-                        drawCircle(outline, radius = r, center = Offset(cx, cy + 8.dp.toPx()), style = Stroke(1.8.dp.toPx()))
-                        // Cast shadow sweeping slightly with motion
-                        val shadowEnd = Offset(cx - 38.dp.toPx(), cy + 22.dp.toPx() - motion * 8.dp.toPx())
-                        drawLine(
-                            color = shadowGray.copy(alpha = 0.55f),
-                            start = Offset(cx, cy + 8.dp.toPx()),
-                            end = shadowEnd,
-                            strokeWidth = 7.dp.toPx(),
-                            cap = StrokeCap.Round,
-                        )
-                        // Center target ring
-                        drawCircle(surface, radius = 10.dp.toPx(), center = Offset(cx, cy + 8.dp.toPx()))
-                        drawCircle(shadowGray, radius = 10.dp.toPx(), center = Offset(cx, cy + 8.dp.toPx()), style = Stroke(1.8.dp.toPx()))
-                        // Upright pen shaft
-                        drawLine(
-                            color = primary,
-                            start = Offset(cx, cy + 8.dp.toPx()),
-                            end = Offset(cx, cy - 48.dp.toPx()),
-                            strokeWidth = 6.dp.toPx(),
-                            cap = StrokeCap.Round,
-                        )
-                        drawCircle(sunColor, radius = 6.dp.toPx(), center = Offset(cx, cy - 52.dp.toPx()))
-                    }
-                    else -> {
-                        // Step 3: Real shadow aligns onto drawn gray guide line -> Qibla arrow points straight up
-                        val r = 56.dp.toPx()
-                        val center = Offset(cx, cy + 6.dp.toPx())
-                        drawCircle(Color(0xFFF6EEDB), radius = r, center = center)
-                        drawCircle(palette.good.copy(alpha = 0.45f), radius = r, center = center, style = Stroke(2.dp.toPx()))
-                        // Fixed gray guide line at +125° from top
-                        withTransform({
-                            rotate(degrees = 125f, pivot = center)
-                        }) {
-                            drawLine(
-                                color = shadowGray.copy(alpha = 0.45f),
-                                start = center,
-                                end = Offset(cx, center.y - r * 0.85f),
-                                strokeWidth = 9.dp.toPx(),
-                                cap = StrokeCap.Round,
-                            )
-                        }
-                        // Animated real shadow swinging smoothly onto the gray guide line
-                        val shadowAngle = 90f + 35f * motion
-                        withTransform({
-                            rotate(degrees = shadowAngle, pivot = center)
-                        }) {
-                            drawLine(
-                                color = Color(0xFF3E4245),
-                                start = center,
-                                end = Offset(cx, center.y - r * 0.82f),
-                                strokeWidth = 3.5.dp.toPx(),
-                                cap = StrokeCap.Round,
-                            )
-                        }
-                        // Qibla arrow pointing straight UP toward top
-                        drawLine(
-                            color = palette.good,
-                            start = center,
-                            end = Offset(cx, center.y - 26.dp.toPx()),
-                            strokeWidth = 4.5.dp.toPx(),
-                            cap = StrokeCap.Round,
-                        )
-                        drawCircle(Color(0xFFFDFCF9), radius = 14.dp.toPx(), center = Offset(cx, center.y - 38.dp.toPx()))
-                        drawIsometricKaaba(
-                            origin = Offset(cx - 10.dp.toPx(), center.y - 48.dp.toPx()),
-                            canvasSize = 20.dp.toPx(),
-                        )
-                        drawCircle(shadowGray, radius = 4.5.dp.toPx(), center = center)
-                    }
-                }
-            }
-
             QiblaMode.HONEST_COMPASS -> {
                 when (stepIndex) {
                     0 -> {
@@ -691,133 +555,6 @@ private fun TutorialIllustration(
                 }
             }
 
-            QiblaMode.AUTO_ROTATE_MAP -> {
-            when (stepIndex) {
-                0 -> {
-                    // Step 1: Phone lying flat with drifting green level bubble + crossed magnet
-                    drawOval(
-                        color = primary.copy(alpha = 0.12f),
-                        topLeft = Offset(cx - 82.dp.toPx(), cy + 28.dp.toPx()),
-                        size = Size(164.dp.toPx(), 26.dp.toPx()),
-                    )
-                    val bob = (motion - 0.5f) * 8.dp.toPx()
-                    val phoneW = 136.dp.toPx()
-                    val phoneH = 26.dp.toPx()
-                    val phoneTop = cy - 8.dp.toPx() + bob
-                    drawRoundRect(
-                        color = primary,
-                        topLeft = Offset(cx - phoneW / 2f, phoneTop + 8.dp.toPx()),
-                        size = Size(phoneW, phoneH - 4.dp.toPx()),
-                        cornerRadius = CornerRadius(10.dp.toPx()),
-                    )
-                    drawRoundRect(
-                        color = surface,
-                        topLeft = Offset(cx - phoneW / 2f, phoneTop),
-                        size = Size(phoneW, phoneH),
-                        cornerRadius = CornerRadius(10.dp.toPx()),
-                    )
-                    drawRoundRect(
-                        color = primary,
-                        topLeft = Offset(cx - phoneW / 2f, phoneTop),
-                        size = Size(phoneW, phoneH),
-                        cornerRadius = CornerRadius(10.dp.toPx()),
-                        style = Stroke(width = 2.4.dp.toPx()),
-                    )
-                    // Spirit level bubble
-                    drawRoundRect(
-                        color = palette.goodSoft,
-                        topLeft = Offset(cx - 34.dp.toPx(), phoneTop + 8.dp.toPx()),
-                        size = Size(68.dp.toPx(), 10.dp.toPx()),
-                        cornerRadius = CornerRadius(5.dp.toPx()),
-                    )
-                    drawCircle(
-                        color = palette.good,
-                        radius = 4.dp.toPx(),
-                        center = Offset(cx + (motion - 0.5f) * 28.dp.toPx(), phoneTop + 13.dp.toPx()),
-                    )
-                    // Small crossed-out magnet badge
-                    val badgeCenter = Offset(cx + 76.dp.toPx(), cy - 42.dp.toPx())
-                    drawCircle(palette.terraSoft, radius = 16.dp.toPx(), center = badgeCenter)
-                    drawCircle(palette.terra, radius = 16.dp.toPx(), center = badgeCenter, style = Stroke(1.6.dp.toPx()))
-                    drawArc(
-                        color = palette.terra,
-                        startAngle = 0f,
-                        sweepAngle = 180f,
-                        useCenter = false,
-                        topLeft = Offset(badgeCenter.x - 6.dp.toPx(), badgeCenter.y - 4.dp.toPx()),
-                        size = Size(12.dp.toPx(), 11.dp.toPx()),
-                        style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round),
-                    )
-                    drawLine(
-                        color = palette.terra,
-                        start = Offset(badgeCenter.x - 9.dp.toPx(), badgeCenter.y + 9.dp.toPx()),
-                        end = Offset(badgeCenter.x + 9.dp.toPx(), badgeCenter.y - 9.dp.toPx()),
-                        strokeWidth = 2.dp.toPx(),
-                        cap = StrokeCap.Round,
-                    )
-                }
-                1 -> {
-                    // Step 2: Rotating Kaaba arrow turning toward top green pointer
-                    val r = 56.dp.toPx()
-                    drawCircle(surface, radius = r, center = Offset(cx, cy + 6.dp.toPx()))
-                    drawCircle(outline, radius = r, center = Offset(cx, cy + 6.dp.toPx()), style = Stroke(2.dp.toPx()))
-                    // Top triangle pointer
-                    val tip = Path().apply {
-                        moveTo(cx, cy - r + 14.dp.toPx())
-                        lineTo(cx - 7.dp.toPx(), cy - r + 2.dp.toPx())
-                        lineTo(cx + 7.dp.toPx(), cy - r + 2.dp.toPx())
-                        close()
-                    }
-                    drawPath(tip, palette.good)
-                    val angle = 38f * (1f - motion) - 10f * motion
-                    val pivotOffset = Offset(cx, cy + 6.dp.toPx())
-                    withTransform({
-                        rotate(degrees = angle, pivot = pivotOffset)
-                    }) {
-                        drawLine(
-                            color = palette.good,
-                            start = Offset(cx, cy + 6.dp.toPx()),
-                            end = Offset(cx, cy - 26.dp.toPx()),
-                            strokeWidth = 4.5.dp.toPx(),
-                            cap = StrokeCap.Round,
-                        )
-                        drawCircle(Color(0xFFFDFCF9), radius = 15.dp.toPx(), center = Offset(cx, cy - 42.dp.toPx()))
-                        drawCircle(outline, radius = 15.dp.toPx(), center = Offset(cx, cy - 42.dp.toPx()), style = Stroke(1.3.dp.toPx()))
-                        drawIsometricKaaba(
-                            origin = Offset(cx - 11.dp.toPx(), cy - 53.dp.toPx()),
-                            canvasSize = 22.dp.toPx(),
-                        )
-                    }
-                    drawCircle(primary, radius = 5.dp.toPx(), center = Offset(cx, cy + 6.dp.toPx()))
-                }
-                else -> {
-                    // Step 3: Calm pulsing green alignment glow around centered Kaaba
-                    val baseR = 42.dp.toPx()
-                    val haloR = baseR + motion * 22.dp.toPx()
-                    drawCircle(
-                        color = palette.goodGlow.copy(alpha = (1f - motion) * 0.45f),
-                        radius = haloR,
-                        center = Offset(cx, cy),
-                    )
-                    drawCircle(
-                        color = palette.goodSoft,
-                        radius = baseR,
-                        center = Offset(cx, cy),
-                    )
-                    drawCircle(
-                        color = palette.goodGlow,
-                        radius = baseR,
-                        center = Offset(cx, cy),
-                        style = Stroke(2.5.dp.toPx()),
-                    )
-                    drawCircle(Color(0xFFFDFCF9), radius = 22.dp.toPx(), center = Offset(cx, cy))
-                    drawIsometricKaaba(
-                        origin = Offset(cx - 15.dp.toPx(), cy - 15.dp.toPx()),
-                        canvasSize = 30.dp.toPx(),
-                    )
-                }
-            }
-            }
             QiblaMode.PAN_PIN -> {
                 val mapBg = Color(0xFFEDE9DC)
                 val roadColor = surface

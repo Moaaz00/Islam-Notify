@@ -7,12 +7,13 @@ data class GeoPoint(
     val latitude: Double,
     val longitude: Double,
 ) {
-    /** Returns true when both coordinates are finite and within valid WGS-84 bounds. */
+    /** Returns true when both coordinates are finite, within valid WGS-84 bounds, and not Null Island (0, 0). */
     fun isValid(): Boolean =
         latitude.isFinite() &&
             longitude.isFinite() &&
             latitude in -90.0..90.0 &&
-            longitude in -180.0..180.0
+            longitude in -180.0..180.0 &&
+            !(latitude == 0.0 && longitude == 0.0)
 }
 
 /**
@@ -76,43 +77,6 @@ sealed interface QiblaBearingResult {
 }
 
 /**
- * Sun position in horizontal coordinates at a given instant and location.
- *
- * @property azimuthDegrees Clockwise angle from True North normalized to `[0.0, 360.0)`.
- * @property elevationDegrees Angle above the horizon in `[-90.0, 90.0]`.
- */
-data class SolarPosition(
-    val azimuthDegrees: Double,
-    val elevationDegrees: Double,
-)
-
-/**
- * Whether casting a physical shadow can be used to find the Qibla direction.
- */
-sealed interface ShadowGuidance {
-    /**
-     * Usable shadow reading.
-     *
-     * @property shadowAzimuthDegrees Direction a vertical object's shadow points (strictly opposite the sun).
-     * @property sunElevationDegrees Current solar elevation in `(0.0, 80.0]`.
-     * @property sunAzimuthDegrees Current solar azimuth in `[0.0, 360.0)`.
-     */
-    data class Usable(
-        val shadowAzimuthDegrees: Double,
-        val sunElevationDegrees: Double,
-        val sunAzimuthDegrees: Double,
-    ) : ShadowGuidance
-
-    /** Sun is at or below the horizon (`elevation <= 0°`), so no shadow is cast. */
-    data object SunBelowHorizon : ShadowGuidance
-
-    /** Sun is nearly directly overhead (`elevation > 80°`), so shadows are too short to align reliably. */
-    data class SunTooHighOverhead(
-        val elevationDegrees: Double,
-    ) : ShadowGuidance
-}
-
-/**
  * Estimated reliability of the device's magnetometer.
  */
 enum class MagneticHealth {
@@ -123,31 +87,13 @@ enum class MagneticHealth {
 }
 
 /**
- * Active presentation/guidance mode selected by the adaptive fallback hierarchy.
+ * Active presentation/guidance mode selected by the Qibla screen.
  */
 enum class QiblaMode {
-    AUTO_ROTATE_MAP,
     MANUAL_MAP,
     PAN_PIN,
-    SHADOW_MATCH,
     HONEST_COMPASS,
 }
-
-/**
- * Deterministic inputs evaluated by [com.islamnotify.qibla.domain.QiblaModeResolver].
- */
-data class QiblaModeInputs(
-    val hasMagnetometer: Boolean,
-    val magneticHealth: MagneticHealth,
-    val hasMapTilesOrInternet: Boolean,
-    val hasLocationForMap: Boolean,
-    val isLocationManuallyPinned: Boolean,
-    val isSunUsable: Boolean,
-    val isUserManualOverride: Boolean,
-    val isPanPinOpen: Boolean,
-    val allowAutoRotateOnCaution: Boolean = false,
-    val forceAutoRotate: Boolean = false,
-)
 
 /**
  * Tracks the latest GPS fix independently from a user-pinned map location.

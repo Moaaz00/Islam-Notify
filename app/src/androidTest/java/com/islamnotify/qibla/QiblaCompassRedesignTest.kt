@@ -9,14 +9,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -409,5 +413,80 @@ class QiblaCompassRedesignTest {
         rule.onNodeWithTag("qibla_compass_other_ways_btn").performScrollTo().assertIsDisplayed()
         val locBounds = rule.onNodeWithTag("qibla_compass_location_capsule").getUnclippedBoundsInRoot()
         assertTrue("Location capsule >= 48dp at 1.8x", (locBounds.bottom - locBounds.top) >= 48.dp)
+    }
+
+    @Test
+    fun compactViewport1_8xFontScaleWhileTilted_showsHoldFlatWithoutTruncationOrDuplicateCompassSemantics() {
+        val tiltedState = baseCompassState(health = MagneticHealth.CLEAN, tilted = true)
+        rule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.8f),
+            ) {
+                Box(modifier = Modifier.size(width = 360.dp, height = 640.dp)) {
+                    IslamNotifyTheme {
+                        QiblaScreen(uiState = tiltedState)
+                    }
+                }
+            }
+        }
+
+        val holdFlatText = str(R.string.qibla_hold_flat)
+        val holdFlatNodes = rule.onAllNodesWithText(holdFlatText)
+        val holdFlatCount = holdFlatNodes.fetchSemanticsNodes().size
+        assertTrue("Expected 'Hold phone flat' to be rendered when tilted", holdFlatCount >= 1)
+        for (i in 0 until holdFlatCount) {
+            val node = holdFlatNodes[i]
+            node.performScrollTo().assertIsDisplayed()
+            val semanticsNode = node.fetchSemanticsNode()
+            val getTextLayout = semanticsNode.config[SemanticsActions.GetTextLayoutResult].action
+            val layouts = mutableListOf<TextLayoutResult>()
+            val gotLayout = getTextLayout?.invoke(layouts) == true
+            assertTrue("Expected TextLayoutResult for '$holdFlatText' node $i", gotLayout && layouts.isNotEmpty())
+            assertTrue(
+                "'$holdFlatText' node $i must not truncate/overflow at 360x640dp 1.8x font scale",
+                !layouts.first().hasVisualOverflow,
+            )
+        }
+
+        val compassCdNodes = rule
+            .onAllNodesWithContentDescription(str(R.string.qibla_compass_offline_cd))
+            .fetchSemanticsNodes()
+        assertEquals(
+            "Expected zero duplicate '${str(R.string.qibla_compass_offline_cd)}' semantics nodes",
+            1,
+            compassCdNodes.size,
+        )
+    }
+
+    @Test
+    fun sensorTimeoutOnline_showsTimeoutTitleAndUseMapCtaInsteadOfInfiniteLoading() {
+        var selectedMode: QiblaMode? = null
+        val timedOutState = baseCompassState(
+            health = MagneticHealth.UNAVAILABLE,
+            online = true,
+            loading = false,
+        ).copy(
+            compassHeadingLocation = null,
+            compassFieldLocation = null,
+            compassHeadingHealth = MagneticHealth.UNAVAILABLE,
+            compassFieldHealth = MagneticHealth.UNAVAILABLE,
+            hasCompassSensorTimedOut = true,
+            suggestion = QiblaSuggestion.SWITCH_TO_MANUAL_MAP,
+        )
+
+        rule.setContent {
+            IslamNotifyTheme {
+                QiblaScreen(
+                    uiState = timedOutState,
+                    onSelectMethod = { selectedMode = it },
+                )
+            }
+        }
+
+        rule.onNodeWithText(str(R.string.qibla_compass_loading_card_title)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.qibla_compass_timeout_title)).assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.qibla_suggest_align_map_cta)).assertIsDisplayed().performClick()
+        assertEquals(QiblaMode.MANUAL_MAP, selectedMode)
     }
 }

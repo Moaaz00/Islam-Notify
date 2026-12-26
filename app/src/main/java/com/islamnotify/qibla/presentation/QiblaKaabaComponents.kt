@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -425,7 +426,8 @@ fun TrueNorthCardinalRing(
     Box(
         modifier = modifier
             .size(ringSize)
-            .graphicsLayer { rotationZ = -activeHeadingDeg },
+            .graphicsLayer { rotationZ = -activeHeadingDeg }
+            .clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {
         // 4 delicate diagonal intercardinal ticks at 45°, 135°, 225°, 315° (no NE/SE/SW/NW labels)

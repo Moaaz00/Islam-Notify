@@ -32,7 +32,8 @@ class LocationSwitchSource @Inject constructor(
 
     suspend fun check(): LocationSwitch = try {
         val request = LocationSettingsRequest.Builder()
-            // Approximate location is all the app asks for: no "improve accuracy" prompt.
+            // Uses balanced power accuracy to check the location switch without triggering a
+            // high-accuracy prompt; the app supports both fine and coarse location permissions.
             .addLocationRequest(LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, INTERVAL_MS).build())
             .setAlwaysShow(true)
             .build()

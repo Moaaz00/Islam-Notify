@@ -57,9 +57,14 @@ class QiblaLayoutMathTest {
         assertTrue(QiblaLayoutMath.shouldStackActionButtons(320f, 1.0f))
         assertTrue(QiblaLayoutMath.shouldStackActionButtons(329f, 1.0f))
         assertFalse(QiblaLayoutMath.shouldStackActionButtons(360f, 1.0f))
+        assertFalse(QiblaLayoutMath.shouldStackActionButtons(360f, 1.14f))
+        assertTrue(QiblaLayoutMath.shouldStackActionButtons(360f, 1.15f))
+        assertTrue(QiblaLayoutMath.shouldStackActionButtons(360f, 1.2f))
         assertTrue(QiblaLayoutMath.shouldStackActionButtons(360f, 1.3f))
         assertTrue(QiblaLayoutMath.shouldStackActionButtons(412f, 1.5f))
         assertFalse(QiblaLayoutMath.shouldStackActionButtons(412f, 1.0f))
+        assertFalse(QiblaLayoutMath.shouldStackActionButtons(412f, 1.14f))
+        assertTrue(QiblaLayoutMath.shouldStackActionButtons(412f, 1.15f))
     }
 
     @Test

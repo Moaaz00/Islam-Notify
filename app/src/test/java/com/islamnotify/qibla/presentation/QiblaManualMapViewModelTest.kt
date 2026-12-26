@@ -45,7 +45,6 @@ class QiblaManualMapViewModelTest {
         override fun updateLocation(point: GeoPoint?) = Unit
         override fun headingReadings(): Flow<HeadingReading> = emptyFlow()
         override fun magneticHealthReports(): Flow<MagneticHealthReport> = emptyFlow()
-        override fun gameRotationAzimuthDegrees(): Flow<Double> = emptyFlow()
     }
 
     private class RecordingLocationRepo : QiblaLocationRepository {
@@ -607,5 +606,48 @@ class QiblaManualMapViewModelTest {
         vm.setHasMapTilesOrInternet(true)
         assertEquals(ManualMapLoadState.LOADED, vm.uiState.value.manualMapLoadState)
         assertEquals(tokenAfterLoaded, vm.uiState.value.manualMapRetryToken)
+    }
+
+    @Test
+    fun `P2-09 onManualMapLoadFailed does not downgrade LOADED while onManualMapFatalRenderError does`() {
+        val vm = createVm(hasMagnetometer = true)
+        vm.setLocation(origin, "Cairo", isManuallyPinned = true)
+        vm.selectMethod(QiblaMode.MANUAL_MAP)
+        vm.onManualMapLoadSucceeded()
+        assertEquals(ManualMapLoadState.LOADED, vm.uiState.value.manualMapLoadState)
+
+        // Transient tile/style load failure must NOT replace an already-loaded map with FAILED.
+        vm.onManualMapLoadFailed()
+        assertEquals(ManualMapLoadState.LOADED, vm.uiState.value.manualMapLoadState)
+
+        // Fatal render error DOES transition LOADED -> FAILED while preserving origin.
+        vm.onManualMapFatalRenderError()
+        assertEquals(ManualMapLoadState.FAILED, vm.uiState.value.manualMapLoadState)
+        assertEquals(origin, vm.uiState.value.effectiveManualOrigin)
+    }
+
+    @Test
+    fun `P2-10 submitManualLandmarkSearch filters out offline fallback city centers`() {
+        val distantCity = GeoPoint(31.2001, 29.9187)
+        val searchRepo = object : QiblaLocationSearchRepository {
+            override suspend fun search(query: String): List<QiblaSearchResult> = emptyList()
+            override suspend fun search(query: String, biasPoint: GeoPoint?): List<QiblaSearchResult> = listOf(
+                QiblaSearchResult("Alexandria", "Egypt", distantCity, isOfflineFallback = true),
+            )
+        }
+        val vm = createVm(hasMagnetometer = false, searchRepo = searchRepo)
+        vm.setLocation(origin, "Cairo", isManuallyPinned = true)
+        vm.enterManualAlignFromCurrentView()
+        assertEquals(ManualMapScreen.CHOOSE, vm.uiState.value.manualMapScreen)
+
+        vm.onManualLandmarkSearchQueryChanged("Alex")
+        vm.submitManualLandmarkSearch()
+
+        assertTrue(vm.uiState.value.hasManualLandmarkSearched)
+        assertTrue(
+            "Step 2 landmark search must never list offline fallback city centers",
+            vm.uiState.value.manualLandmarkSearchResults.isEmpty(),
+        )
+        assertTrue(vm.uiState.value.isManualLandmarkSearchOfflineFallback)
     }
 }

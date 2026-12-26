@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -36,8 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
@@ -52,11 +51,9 @@ import com.islamnotify.R
 import com.islamnotify.main.presentation.MainFont
 import com.islamnotify.main.presentation.tightTextStyle
 import com.islamnotify.qibla.domain.model.QiblaMode
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
- * Calm, grandma-readable Material 3 bottom sheet presenting all 4 Qibla methods with custom
+ * Calm, grandma-readable Material 3 bottom sheet presenting the available Qibla methods with custom
  * Canvas icons and live suitability badges.
  *
  * Opened exclusively from the single **`Other ways`** (`طرق أخرى`) control.
@@ -136,16 +133,13 @@ private fun MethodPickerCard(
     val palette = rememberQiblaPalette()
 
     val (titleRes, descRes) = when (option.mode) {
-        QiblaMode.AUTO_ROTATE_MAP -> R.string.qibla_method_live_title to R.string.qibla_method_live_desc
         QiblaMode.MANUAL_MAP -> R.string.qibla_method_manual_title to R.string.qibla_method_manual_desc
-        QiblaMode.SHADOW_MATCH -> R.string.qibla_method_shadow_title to R.string.qibla_method_shadow_desc
         QiblaMode.HONEST_COMPASS, QiblaMode.PAN_PIN ->
             R.string.qibla_method_simple_title to R.string.qibla_method_simple_desc
     }
 
     val (badgeTextRes, badgeBg, badgeFg) = when (option.badge) {
         QiblaMethodBadge.READY -> Triple(R.string.qibla_badge_ready, palette.goodSoft, palette.good)
-        QiblaMethodBadge.READY_SUNNY -> Triple(R.string.qibla_badge_ready_sunny, palette.goodSoft, palette.good)
         QiblaMethodBadge.RECOMMENDED_NOW -> Triple(R.string.qibla_badge_recommended, palette.goodSoft, palette.good)
         QiblaMethodBadge.WORKS_NEAR_METAL -> Triple(R.string.qibla_badge_works_near_metal, palette.goodSoft, palette.good)
         QiblaMethodBadge.WORKS_OFFLINE -> Triple(R.string.qibla_badge_works_offline, palette.goodSoft, palette.good)
@@ -154,14 +148,8 @@ private fun MethodPickerCard(
         } else {
             Triple(R.string.qibla_badge_metal_nearby, palette.cautionSoft, palette.caution)
         }
-        QiblaMethodBadge.SUN_TOO_HIGH -> Triple(R.string.qibla_badge_sun_too_high, palette.cautionSoft, palette.caution)
         QiblaMethodBadge.NO_COMPASS_SENSOR -> Triple(
             R.string.qibla_badge_no_sensor,
-            MaterialTheme.colorScheme.surfaceVariant,
-            MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        QiblaMethodBadge.DAYTIME_ONLY -> Triple(
-            R.string.qibla_badge_daytime_only,
             MaterialTheme.colorScheme.surfaceVariant,
             MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -249,12 +237,11 @@ private fun MethodPickerCard(
                         .background(MaterialTheme.colorScheme.primary, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = "✓",
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        style = tightTextStyle,
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(14.dp),
                     )
                 }
             }
@@ -270,11 +257,7 @@ private fun MethodCardIcon(
     val palette = rememberQiblaPalette()
     val primary = MaterialTheme.colorScheme.primary
     val outline = MaterialTheme.colorScheme.outlineVariant
-    val bg = when {
-        !enabled -> MaterialTheme.colorScheme.surfaceVariant
-        mode == QiblaMode.SHADOW_MATCH -> palette.cautionSoft
-        else -> palette.goodSoft
-    }
+    val bg = if (!enabled) MaterialTheme.colorScheme.surfaceVariant else palette.goodSoft
 
     Box(
         modifier = Modifier
@@ -288,32 +271,6 @@ private fun MethodCardIcon(
             val r = size.minDimension * 0.44f
 
             when (mode) {
-                QiblaMode.AUTO_ROTATE_MAP -> {
-                    drawCircle(
-                        color = if (enabled) palette.good else outline,
-                        radius = r,
-                        center = Offset(cx, cy),
-                        style = Stroke(width = 2.dp.toPx()),
-                    )
-                    // Cross street ticks
-                    drawLine(
-                        color = if (enabled) palette.good.copy(alpha = 0.4f) else outline,
-                        start = Offset(cx - r * 0.65f, cy),
-                        end = Offset(cx + r * 0.65f, cy),
-                        strokeWidth = 1.4.dp.toPx(),
-                        cap = StrokeCap.Round,
-                    )
-                    // Crisp green pointer needle
-                    val needle = Path().apply {
-                        moveTo(cx, cy - r * 0.68f)
-                        lineTo(cx - 4.2.dp.toPx(), cy + 2.dp.toPx())
-                        lineTo(cx + 4.2.dp.toPx(), cy + 2.dp.toPx())
-                        close()
-                    }
-                    drawPath(needle, if (enabled) palette.good else outline)
-                    drawCircle(color = Color.White, radius = 2.dp.toPx(), center = Offset(cx, cy))
-                }
-
                 QiblaMode.MANUAL_MAP -> {
                     // Rotated street lines + subtle rotate arc
                     drawLine(
@@ -339,32 +296,6 @@ private fun MethodCardIcon(
                         size = Size(r * 2f, r * 2f),
                         style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round),
                     )
-                }
-
-                QiblaMode.SHADOW_MATCH -> {
-                    val sunCol = if (enabled) palette.caution else outline
-                    val shadowCol = if (enabled) Color(0xFF5E6366) else outline
-                    val sunCenter = Offset(cx + r * 0.42f, cy - r * 0.42f)
-                    drawCircle(color = sunCol, radius = 4.6.dp.toPx(), center = sunCenter)
-                    for (i in 0 until 6) {
-                        val rad = Math.toRadians(i * 60.0)
-                        drawLine(
-                            color = sunCol,
-                            start = Offset(sunCenter.x + cos(rad).toFloat() * 6.dp.toPx(), sunCenter.y + sin(rad).toFloat() * 6.dp.toPx()),
-                            end = Offset(sunCenter.x + cos(rad).toFloat() * 8.dp.toPx(), sunCenter.y + sin(rad).toFloat() * 8.dp.toPx()),
-                            strokeWidth = 1.3.dp.toPx(),
-                            cap = StrokeCap.Round,
-                        )
-                    }
-                    // Upright pen dot + cast shadow line
-                    drawLine(
-                        color = shadowCol,
-                        start = Offset(cx - r * 0.1f, cy + r * 0.2f),
-                        end = Offset(cx - r * 0.85f, cy + r * 0.72f),
-                        strokeWidth = 3.2.dp.toPx(),
-                        cap = StrokeCap.Round,
-                    )
-                    drawCircle(color = shadowCol, radius = 3.dp.toPx(), center = Offset(cx - r * 0.1f, cy + r * 0.2f))
                 }
 
                 QiblaMode.HONEST_COMPASS, QiblaMode.PAN_PIN -> {

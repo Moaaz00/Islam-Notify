@@ -43,6 +43,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -108,8 +110,23 @@ import com.islamnotify.events.domain.EventsPreferenceKeys
 import com.islamnotify.prayer_times.domain.model.PrayerConfig
 
 // Save the temporary page mapping alongside rememberPagerState across activity recreation.
-private data class TabSlide(val from: BottomTab, val to: BottomTab) : java.io.Serializable {
+// Use a string-based Saver instead of Java serialization so R8 renaming never breaks restoration.
+private data class TabSlide(val from: BottomTab, val to: BottomTab) {
     fun pages(tabs: List<BottomTab>) = tabs.filter { it == from || it == to }
+
+    companion object {
+        val Saver: Saver<TabSlide?, Any> = listSaver<TabSlide?, String>(
+            save = { slide ->
+                if (slide == null) emptyList() else listOf(slide.from.name, slide.to.name)
+            },
+            restore = { saved ->
+                if (saved.size != 2) return@listSaver null
+                val from = BottomTab.entries.firstOrNull { it.name == saved[0] } ?: return@listSaver null
+                val to = BottomTab.entries.firstOrNull { it.name == saved[1] } ?: return@listSaver null
+                TabSlide(from, to)
+            }
+        )
+    }
 }
 
 /**
@@ -129,7 +146,7 @@ fun NavigationRoot(
     // tabs follows the layout direction (LTR/RTL) and keeps each tab's ViewModel/scroll state alive.
     val navContext = LocalContext.current
     val tabs = remember { BottomTab.visible(navContext) }
-    var slide by rememberSaveable { mutableStateOf<TabSlide?>(null) }
+    var slide by rememberSaveable(stateSaver = TabSlide.Saver) { mutableStateOf<TabSlide?>(null) }
     val activeSlide = slide
     // Keep the original order so the pager handles both LTR and RTL. During a tap even
     // prefetch can only see the two endpoints. Reading `pagesState.value` inside both
