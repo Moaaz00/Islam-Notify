@@ -616,9 +616,8 @@ class AndroidQiblaLocationSearchRepository @Inject constructor(
 
     private fun hasInternetConnection(): Boolean = try {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
-        val capabilities = connectivity?.activeNetwork?.let(connectivity::getNetworkCapabilities)
-        capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
-            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        com.islamnotify.qibla.data.network.AndroidQiblaConnectivityObserver
+            .isConnectivityOnline(connectivity)
     } catch (_: Exception) {
         false
     }

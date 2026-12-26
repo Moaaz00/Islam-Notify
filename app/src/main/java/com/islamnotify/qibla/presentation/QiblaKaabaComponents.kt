@@ -583,12 +583,14 @@ fun LevelPhoneIllustration(
 }
 
 /**
- * Shared animated pulsing halo modifier value for the header `?` help button.
+ * Shared animated pulsing state for the header `?` help button:
+ * `(rippleScale, rippleAlpha, buttonScale)`.
+ * Returns a calm static state when system animations are disabled.
  */
 @Composable
-internal fun rememberHelpHaloState(): Pair<Float, Float> {
+internal fun rememberHelpHaloState(): Triple<Float, Float, Float> {
     val animationsEnabled = remember { areSystemAnimationsEnabled() }
-    if (!animationsEnabled) return 1f to 0f
+    if (!animationsEnabled) return Triple(1f, 0f, 1f)
     val infinite = rememberInfiniteTransition(label = "helpPop")
     val progress by infinite.animateFloat(
         initialValue = 0f,
@@ -599,14 +601,23 @@ internal fun rememberHelpHaloState(): Pair<Float, Float> {
         ),
         label = "helpPopProgress",
     )
-    val scale = when {
-        progress < 0.62f -> 0.86f + (progress / 0.62f) * (1.32f - 0.86f)
-        else -> 1.32f
+    val rippleScale = when {
+        progress < 0.62f -> {
+            val t = progress / 0.62f
+            val eased = 1f - (1f - t) * (1f - t)
+            0.96f + eased * (1.42f - 0.96f)
+        }
+        else -> 1.42f
     }
-    val alpha = when {
-        progress < 0.18f -> (progress / 0.18f) * 0.7f
-        progress < 0.62f -> (1f - (progress - 0.18f) / 0.44f) * 0.7f
+    val rippleAlpha = when {
+        progress < 0.12f -> (progress / 0.12f) * 0.36f
+        progress < 0.62f -> (1f - (progress - 0.12f) / 0.50f) * 0.36f
         else -> 0f
     }
-    return scale to alpha
+    val buttonScale = when {
+        progress < 0.20f -> 1f + (progress / 0.20f) * 0.06f
+        progress < 0.45f -> 1.06f - ((progress - 0.20f) / 0.25f) * 0.06f
+        else -> 1f
+    }
+    return Triple(rippleScale, rippleAlpha, buttonScale)
 }

@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -111,6 +112,7 @@ internal fun QiblaPanPinSection(
     onTogglePinned: () -> Unit = {},
     onConfirmLocation: () -> Unit,
     onCancel: () -> Unit,
+    onOpenMethodPicker: (() -> Unit)? = null,
     panPinMapContent: @Composable (
         target: GeoPoint,
         zoom: Double,
@@ -192,6 +194,26 @@ internal fun QiblaPanPinSection(
         }
 
         Spacer(Modifier.height(sectionGap))
+
+        AnimatedVisibility(
+            visible = !uiState.hasMapTilesOrInternet,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            QiblaOfflineMapBanner(
+                titleText = stringResource(R.string.qibla_offline_title),
+                subtitleText = stringResource(R.string.qibla_pan_pin_offline_subtitle),
+                actionLabel = if (uiState.hasSelectedLocation && onOpenMethodPicker != null) {
+                    stringResource(R.string.qibla_other_ways)
+                } else {
+                    null
+                },
+                onActionClick = onOpenMethodPicker,
+                modifier = Modifier
+                    .padding(bottom = sectionGap)
+                    .testTag("qibla_pan_pin_offline_banner"),
+            )
+        }
 
         QiblaPlaceSearchSection(
             query = uiState.searchQuery,
@@ -336,6 +358,190 @@ internal fun QiblaPanPinSection(
             stackVertically = stackButtons,
             onConfirm = onConfirmLocation,
             onCancel = onCancel,
+        )
+    }
+}
+
+/**
+ * Calm, unmistakable offline banner shown wherever a map cannot load due to no internet
+ * connection, offering an optional direct `Other ways` action so users can switch methods cleanly.
+ */
+@Composable
+internal fun QiblaOfflineMapBanner(
+    titleText: String,
+    subtitleText: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onActionClick: (() -> Unit)? = null,
+    secondaryActionLabel: String? = null,
+    onSecondaryActionClick: (() -> Unit)? = null,
+) {
+    val palette = rememberQiblaPalette()
+    val fontScale = LocalDensity.current.fontScale
+    val hasPrimary = actionLabel != null && onActionClick != null
+    val hasSecondary = secondaryActionLabel != null && onSecondaryActionClick != null
+    val stackActions = fontScale >= 1.3f || (hasPrimary && hasSecondary)
+    val actionContentColor = if (palette.caution.luminance() > 0.5f) {
+        Color(0xFF261B0A)
+    } else {
+        Color.White
+    }
+
+    @Composable
+    fun PrimaryButton(buttonModifier: Modifier = Modifier) {
+        if (hasPrimary) {
+            Button(
+                onClick = onActionClick!!,
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.caution,
+                    contentColor = actionContentColor,
+                ),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                modifier = buttonModifier.heightIn(min = 38.dp),
+            ) {
+                Text(
+                    text = actionLabel!!,
+                    fontFamily = MainFont,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+
+    @Composable
+    fun SecondaryButton(buttonModifier: Modifier = Modifier) {
+        if (hasSecondary) {
+            OutlinedButton(
+                onClick = onSecondaryActionClick!!,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, palette.caution.copy(alpha = 0.55f)),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                modifier = buttonModifier.heightIn(min = 38.dp),
+            ) {
+                Text(
+                    text = secondaryActionLabel!!,
+                    color = palette.caution,
+                    fontFamily = MainFont,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = palette.cautionSoft,
+        border = BorderStroke(1.dp, palette.caution.copy(alpha = 0.34f)),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(palette.caution.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    OfflineWifiIcon(
+                        tint = palette.caution,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = titleText,
+                        color = palette.caution,
+                        fontFamily = MainFont,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 16.sp,
+                    )
+                    Spacer(Modifier.height(1.dp))
+                    Text(
+                        text = subtitleText,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
+                        fontFamily = MainFont,
+                        fontSize = 11.5.sp,
+                        lineHeight = 15.5.sp,
+                    )
+                }
+                if (!stackActions) {
+                    PrimaryButton()
+                }
+            }
+            if (stackActions && (hasPrimary || hasSecondary)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (hasSecondary) {
+                        SecondaryButton(buttonModifier = Modifier.weight(1f))
+                    }
+                    if (hasPrimary) {
+                        PrimaryButton(buttonModifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OfflineWifiIcon(
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val s = size.minDimension / 24f
+        val stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        // Outer & inner Wi-Fi arcs
+        drawArc(
+            color = tint,
+            startAngle = 225f,
+            sweepAngle = 90f,
+            useCenter = false,
+            topLeft = Offset(2f * s, 5f * s),
+            size = Size(20f * s, 20f * s),
+            style = stroke,
+        )
+        drawArc(
+            color = tint,
+            startAngle = 225f,
+            sweepAngle = 90f,
+            useCenter = false,
+            topLeft = Offset(6f * s, 9f * s),
+            size = Size(12f * s, 12f * s),
+            style = stroke,
+        )
+        drawCircle(
+            color = tint,
+            radius = 1.4f * s,
+            center = Offset(12f * s, 18.5f * s),
+        )
+        // Diagonal slash
+        drawLine(
+            color = tint,
+            start = Offset(4f * s, 4f * s),
+            end = Offset(20f * s, 20f * s),
+            strokeWidth = 2.dp.toPx(),
+            cap = StrokeCap.Round,
         )
     }
 }

@@ -790,6 +790,10 @@ fun QiblaScreen(
                                             onTogglePinned = onTogglePanPinPinned,
                                             onConfirmLocation = onConfirmPinnedLocation,
                                             onCancel = onCancelPanPin,
+                                            onOpenMethodPicker = {
+                                                onCancelPanPin()
+                                                onOpenMethodPicker()
+                                            },
                                             panPinMapContent = panPinMapContent,
                                         )
                                         else -> {
@@ -949,7 +953,7 @@ fun QiblaScreen(
 
     if (uiState.isHelpSheetOpen) {
         QiblaTutorialSheet(
-            mode = uiState.mode,
+            mode = if (uiState.isPanPinOpen) QiblaMode.PAN_PIN else uiState.mode,
             initialStepIndex = uiState.helpInitialStepIndex,
             onDismiss = onCloseHelp,
         )
@@ -971,7 +975,8 @@ private fun QiblaHeader(
 ) {
     val onHeader = ExtendedTheme.colors.onHeader
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val (haloScale, haloAlpha) = rememberHelpHaloState()
+    val (rippleScale, rippleAlpha, buttonScale) = rememberHelpHaloState()
+    val helpCd = stringResource(R.string.qibla_help)
 
     Row(
         modifier = Modifier
@@ -1010,58 +1015,62 @@ private fun QiblaHeader(
                 .padding(start = if (onBack == null) 8.dp else 0.dp),
         )
 
-        // Single borderless `?` help button with subtle expanding white halo (helpPop)
+        // Dead-center 48dp accessible tap target with filled frosted 38dp circle + concentric ripple
         Box(
-            modifier = Modifier.size(44.dp),
+            modifier = Modifier.size(48.dp),
             contentAlignment = Alignment.Center,
         ) {
-            if (haloAlpha > 0.01f) {
+            if (rippleAlpha > 0.01f) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(38.dp)
                         .graphicsLayer {
-                            scaleX = haloScale
-                            scaleY = haloScale
-                            alpha = haloAlpha
+                            scaleX = rippleScale
+                            scaleY = rippleScale
+                            alpha = rippleAlpha
                         }
-                        .border(1.5.dp, onHeader.copy(alpha = 0.72f), CircleShape),
+                        .background(onHeader, CircleShape),
                 )
             }
-            IconButton(
-                onClick = onHelpClick,
-                modifier = Modifier.size(44.dp),
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .graphicsLayer {
+                        scaleX = buttonScale
+                        scaleY = buttonScale
+                    }
+                    .clip(CircleShape)
+                    .background(onHeader.copy(alpha = 0.22f))
+                    .border(1.2.dp, onHeader.copy(alpha = 0.42f), CircleShape),
+                contentAlignment = Alignment.Center,
             ) {
-                HelpCircleIcon(tint = onHeader, modifier = Modifier.size(22.dp))
+                HelpGlyphIcon(tint = onHeader, modifier = Modifier.size(20.dp))
             }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .testTag("qibla_help_button")
+                    .semantics { contentDescription = helpCd }
+                    .clickable(role = Role.Button, onClick = onHelpClick),
+            )
         }
     }
 }
 
 @Composable
-private fun HelpCircleIcon(
+private fun HelpGlyphIcon(
     tint: Color,
     modifier: Modifier = Modifier,
 ) {
-    val cd = stringResource(R.string.qibla_help)
-    Canvas(
-        modifier = modifier.semantics { contentDescription = cd },
-    ) {
-        val stroke = 2.dp.toPx()
-        val r = (size.minDimension - stroke) / 2f
+    Canvas(modifier = modifier) {
+        val stroke = 2.3.dp.toPx()
+        val s = size.minDimension / 24f
         val cx = size.width / 2f
-        val cy = size.height / 2f
-        drawCircle(
-            color = tint,
-            radius = r,
-            center = Offset(cx, cy),
-            style = Stroke(width = stroke),
-        )
-        // Question mark hook
         val qPath = Path().apply {
-            val s = size.minDimension / 24f
-            moveTo(9.4f * s, 9.2f * s)
-            cubicTo(9.4f * s, 6.9f * s, 14.6f * s, 6.9f * s, 14.6f * s, 9.6f * s)
-            cubicTo(14.6f * s, 11.4f * s, 12f * s, 11.8f * s, 12f * s, 13.8f * s)
+            moveTo(8.9f * s, 9.0f * s)
+            cubicTo(8.9f * s, 6.2f * s, 15.1f * s, 6.2f * s, 15.1f * s, 9.4f * s)
+            cubicTo(15.1f * s, 11.4f * s, 12.0f * s, 11.9f * s, 12.0f * s, 14.1f * s)
         }
         drawPath(
             path = qPath,
@@ -1070,8 +1079,8 @@ private fun HelpCircleIcon(
         )
         drawCircle(
             color = tint,
-            radius = 1.15.dp.toPx(),
-            center = Offset(cx, size.height * 0.71f),
+            radius = 1.35.dp.toPx(),
+            center = Offset(cx, size.height * 0.76f),
         )
     }
 }

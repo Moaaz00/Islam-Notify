@@ -187,6 +187,7 @@ internal fun QiblaManualMapSection(
     val isChoose = screen == ManualMapScreen.CHOOSE
     val isFace = screen == ManualMapScreen.FACE
     val isQibla = screen == ManualMapScreen.QIBLA
+    val isOffline = !uiState.hasMapTilesOrInternet
     val mapShape = RoundedCornerShape(21.dp)
 
     val cameraTarget = when {
@@ -262,6 +263,31 @@ internal fun QiblaManualMapSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 4.dp, bottom = 10.dp),
+            )
+        }
+
+        // Immediate "No internet connection" banner when offline, or non-overlapping load-failure
+        // banner above the map when tiles fail/timeout (e.g., firewall/VPN or dead router) —
+        // never overlapping "Edit location" inside the map frame.
+        val isMapLoadProblem = uiState.manualMapLoadState == ManualMapLoadState.FAILED ||
+            uiState.manualMapLoadState == ManualMapLoadState.INCOMPLETE_TIMEOUT
+        if ((isOffline || isMapLoadProblem) && (isLocation || isChoose)) {
+            QiblaOfflineMapBanner(
+                titleText = stringResource(
+                    if (isOffline) R.string.qibla_offline_title
+                    else R.string.qibla_mm_load_failed,
+                ),
+                subtitleText = stringResource(
+                    if (isOffline) R.string.qibla_mm_offline_subtitle
+                    else R.string.qibla_mm_load_failed_subtitle,
+                ),
+                actionLabel = stringResource(R.string.qibla_other_ways),
+                onActionClick = onOpenMethodPicker,
+                secondaryActionLabel = if (!isOffline) stringResource(R.string.qibla_mm_retry) else null,
+                onSecondaryActionClick = if (!isOffline) onRetryMapLoad else null,
+                modifier = Modifier
+                    .padding(bottom = 8.dp)
+                    .testTag("qibla_mm_offline_banner"),
             )
         }
 
@@ -586,56 +612,8 @@ internal fun QiblaManualMapSection(
                             }
                         }
 
-                        // Non-blocking load-failure / incomplete-timeout retry pill at top-right
-                        if (uiState.manualMapLoadState == ManualMapLoadState.INCOMPLETE_TIMEOUT ||
-                            uiState.manualMapLoadState == ManualMapLoadState.FAILED
-                        ) {
-                            val isFailed = uiState.manualMapLoadState == ManualMapLoadState.FAILED
-                            Surface(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(start = 66.dp, top = 10.dp, end = if (isQibla) 10.dp else 64.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (isFailed) palette.terraSoft else palette.cautionSoft,
-                                border = BorderStroke(
-                                    1.dp,
-                                    (if (isFailed) palette.terra else palette.caution).copy(alpha = 0.4f),
-                                ),
-                                shadowElevation = 2.dp,
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(
-                                        text = stringResource(
-                                            if (isFailed) R.string.qibla_mm_load_failed
-                                            else R.string.qibla_mm_load_incomplete,
-                                        ),
-                                        color = if (isFailed) palette.terra else palette.caution,
-                                        fontFamily = MainFont,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    TextButton(
-                                        onClick = onRetryMapLoad,
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                        modifier = Modifier.heightIn(min = 32.dp),
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.qibla_mm_retry),
-                                            color = if (isFailed) palette.terra else palette.caution,
-                                            fontFamily = MainFont,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        // Map load failures & offline states are surfaced via the clean
+                        // QiblaOfflineMapBanner above the map frame so they never overlap Edit location.
 
                         // Right-side stacked + / − zoom group (Screens 1 & 2)
                         if (isLocation || isChoose) {
@@ -951,7 +929,7 @@ internal fun QiblaManualMapSection(
                         border = BorderStroke(1.dp, Color(0xFFA9BCA4)),
                     ) {
                         Text(
-                            text = stringResource(R.string.qibla_mm_retry),
+                            text = stringResource(R.string.qibla_mm_realign),
                             color = Color(0xFF38583A),
                             fontFamily = MainFont,
                             fontSize = 16.sp,
@@ -1216,23 +1194,11 @@ private fun ManualGuideCopyBlock(
                 null,
             )
         }
-        uiState.manualMapScreen == ManualMapScreen.CHOOSE -> when (uiState.manualAlignmentMode) {
-            ManualAlignmentMode.EXACT_POINT -> Triple(
-                R.string.qibla_mm_choose_selected_title,
-                R.string.qibla_mm_choose_selected_body,
-                null,
-            )
-            ManualAlignmentMode.MANUAL -> Triple(
-                R.string.qibla_mm_choose_manual_title,
-                R.string.qibla_mm_choose_manual_body,
-                null,
-            )
-            ManualAlignmentMode.INITIAL -> Triple(
-                R.string.qibla_mm_choose_title,
-                R.string.qibla_mm_choose_body,
-                null,
-            )
-        }
+        uiState.manualMapScreen == ManualMapScreen.CHOOSE -> Triple(
+            R.string.qibla_mm_choose_title,
+            R.string.qibla_mm_choose_body,
+            null,
+        )
         uiState.manualMapScreen == ManualMapScreen.FACE -> {
             val hasExact = uiState.manualAlignmentMode == ManualAlignmentMode.EXACT_POINT &&
                 uiState.manualLandmarkPoint != null

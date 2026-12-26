@@ -1388,9 +1388,16 @@ class QiblaViewModel internal constructor(
             if (available && dismissedSuggestion.isOfflineSuggestion()) {
                 dismissedSuggestion = null
             }
+            val shouldAutoRetryMap = available &&
+                !current.hasMapTilesOrInternet &&
+                current.mode == QiblaMode.MANUAL_MAP &&
+                (current.manualMapLoadState == ManualMapLoadState.FAILED ||
+                    current.manualMapLoadState == ManualMapLoadState.INCOMPLETE_TIMEOUT)
             val updated = current.copy(
                 hasMapTilesOrInternet = available,
                 shadowGuidance = shadow,
+                manualMapLoadState = if (shouldAutoRetryMap) ManualMapLoadState.LOADING else current.manualMapLoadState,
+                manualMapRetryToken = if (shouldAutoRetryMap) current.manualMapRetryToken + 1 else current.manualMapRetryToken,
             )
             if (updated.isPanPinOpen) return@update updated
 

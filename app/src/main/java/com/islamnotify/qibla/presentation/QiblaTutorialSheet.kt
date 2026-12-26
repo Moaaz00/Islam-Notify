@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.res.stringResource
@@ -100,6 +101,15 @@ fun QiblaTutorialSheet(
                     TutorialStepCopy(R.string.qibla_tut_manual_s1_title, R.string.qibla_tut_manual_s1_body),
                     TutorialStepCopy(R.string.qibla_tut_manual_s2_title, R.string.qibla_tut_manual_s2_body),
                     TutorialStepCopy(R.string.qibla_tut_manual_s3_title, R.string.qibla_tut_manual_s3_body),
+                    TutorialStepCopy(R.string.qibla_tut_manual_s4_title, R.string.qibla_tut_manual_s4_body),
+                ),
+                null,
+            )
+            QiblaMode.PAN_PIN -> Triple(
+                R.string.qibla_tut_picker_title,
+                listOf(
+                    TutorialStepCopy(R.string.qibla_tut_picker_s1_title, R.string.qibla_tut_picker_s1_body),
+                    TutorialStepCopy(R.string.qibla_tut_picker_s2_title, R.string.qibla_tut_picker_s2_body),
                 ),
                 null,
             )
@@ -681,7 +691,7 @@ private fun TutorialIllustration(
                 }
             }
 
-            QiblaMode.AUTO_ROTATE_MAP, QiblaMode.PAN_PIN -> {
+            QiblaMode.AUTO_ROTATE_MAP -> {
             when (stepIndex) {
                 0 -> {
                     // Step 1: Phone lying flat with drifting green level bubble + crossed magnet
@@ -808,106 +818,277 @@ private fun TutorialIllustration(
                 }
             }
             }
-            QiblaMode.MANUAL_MAP -> {
-            when (stepIndex) {
-                0 -> {
-                    // Step 1: Straight street corridor + sightline arrow
-                    val roadW = 54.dp.toPx()
-                    drawRect(
-                        color = outline.copy(alpha = 0.55f),
-                        topLeft = Offset(cx - roadW / 2f, 12.dp.toPx()),
-                        size = Size(roadW, size.height - 24.dp.toPx()),
-                    )
-                    drawLine(
-                        color = surface,
-                        start = Offset(cx, 18.dp.toPx()),
-                        end = Offset(cx, size.height - 18.dp.toPx()),
-                        strokeWidth = 3.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(12.dp.toPx(), 10.dp.toPx())),
-                    )
-                    val eyeY = cy + 28.dp.toPx() - motion * 8.dp.toPx()
-                    drawCircle(primary, radius = 9.dp.toPx(), center = Offset(cx, eyeY))
-                    drawCircle(Color.White, radius = 3.5.dp.toPx(), center = Offset(cx, eyeY))
-                    // Forward arrow
-                    val arrowHead = Path().apply {
-                        moveTo(cx, eyeY - 38.dp.toPx())
-                        lineTo(cx - 9.dp.toPx(), eyeY - 22.dp.toPx())
-                        lineTo(cx + 9.dp.toPx(), eyeY - 22.dp.toPx())
-                        close()
-                    }
-                    drawLine(
-                        color = palette.good,
-                        start = Offset(cx, eyeY - 12.dp.toPx()),
-                        end = Offset(cx, eyeY - 26.dp.toPx()),
-                        strokeWidth = 4.dp.toPx(),
-                        cap = StrokeCap.Round,
-                    )
-                    drawPath(arrowHead, palette.good)
-                }
-                1 -> {
-                    // Step 2: Finger spinning circular street map
-                    val r = 56.dp.toPx()
-                    drawCircle(surface, radius = r, center = Offset(cx, cy))
-                    drawCircle(primary.copy(alpha = 0.4f), radius = r, center = Offset(cx, cy), style = Stroke(2.2.dp.toPx()))
-                    val spin = (motion - 0.5f) * 34f
-                    withTransform({
-                        rotate(degrees = spin, pivot = Offset(cx, cy))
-                    }) {
-                        // Cross streets
-                        drawLine(outline, Offset(cx - r * 0.72f, cy), Offset(cx + r * 0.72f, cy), strokeWidth = 10.dp.toPx())
-                        drawLine(outline, Offset(cx, cy - r * 0.72f), Offset(cx, cy + r * 0.72f), strokeWidth = 10.dp.toPx())
+            QiblaMode.PAN_PIN -> {
+                val mapBg = Color(0xFFEDE9DC)
+                val roadColor = surface
+                val gpsBlue = Color(0xFF1A73E8)
+                when (stepIndex) {
+                    0 -> {
+                        // Step 1: Map card with streets + center teardrop pin gently hovering
+                        val cardW = 168.dp.toPx()
+                        val cardH = 104.dp.toPx()
+                        val left = cx - cardW / 2f
+                        val top = cy - cardH / 2f
+                        drawRoundRect(
+                            color = mapBg,
+                            topLeft = Offset(left, top),
+                            size = Size(cardW, cardH),
+                            cornerRadius = CornerRadius(14.dp.toPx()),
+                        )
+                        drawRoundRect(
+                            color = outline,
+                            topLeft = Offset(left, top),
+                            size = Size(cardW, cardH),
+                            cornerRadius = CornerRadius(14.dp.toPx()),
+                            style = Stroke(1.5.dp.toPx()),
+                        )
+                        val shift = (motion - 0.5f) * 14.dp.toPx()
                         drawLine(
-                            palette.good.copy(alpha = 0.65f),
-                            Offset(cx, cy - r * 0.68f),
-                            Offset(cx, cy + r * 0.68f),
-                            strokeWidth = 2.dp.toPx(),
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 6.dp.toPx())),
+                            color = roadColor,
+                            start = Offset(left + 10.dp.toPx(), cy + 10.dp.toPx()),
+                            end = Offset(left + cardW - 10.dp.toPx(), cy + 4.dp.toPx()),
+                            strokeWidth = 8.dp.toPx(),
+                            cap = StrokeCap.Round,
+                        )
+                        drawLine(
+                            color = Color(0xFFF3DE9F),
+                            start = Offset(cx + shift, top + 10.dp.toPx()),
+                            end = Offset(cx + shift + 8.dp.toPx(), top + cardH - 10.dp.toPx()),
+                            strokeWidth = 8.dp.toPx(),
+                            cap = StrokeCap.Round,
+                        )
+                        // Center teardrop pin
+                        val lift = motion * 5.dp.toPx()
+                        drawOval(
+                            color = Color.Black.copy(alpha = 0.16f),
+                            topLeft = Offset(cx - 10.dp.toPx(), cy + 12.dp.toPx()),
+                            size = Size(20.dp.toPx(), 6.dp.toPx()),
+                        )
+                        val pinTipY = cy + 14.dp.toPx() - lift
+                        val pinHeadY = pinTipY - 22.dp.toPx()
+                        val pinPath = Path().apply {
+                            moveTo(cx, pinTipY)
+                            cubicTo(
+                                cx - 15.dp.toPx(), pinTipY - 12.dp.toPx(),
+                                cx - 15.dp.toPx(), pinHeadY - 11.dp.toPx(),
+                                cx, pinHeadY - 11.dp.toPx(),
+                            )
+                            cubicTo(
+                                cx + 15.dp.toPx(), pinHeadY - 11.dp.toPx(),
+                                cx + 15.dp.toPx(), pinTipY - 12.dp.toPx(),
+                                cx, pinTipY,
+                            )
+                            close()
+                        }
+                        drawPath(pinPath, primary)
+                        drawPath(pinPath, Color.White, style = Stroke(2.dp.toPx()))
+                        drawCircle(Color.White, radius = 4.5.dp.toPx(), center = Offset(cx, pinHeadY))
+                    }
+                    else -> {
+                        // Step 2: Symmetric GPS circle (blue) and Pin circle (primary) side by side
+                        val leftCx = cx - 42.dp.toPx()
+                        val rightCx = cx + 42.dp.toPx()
+                        val btnR = 26.dp.toPx()
+                        // GPS circle
+                        drawCircle(gpsBlue.copy(alpha = 0.14f + motion * 0.08f), radius = btnR + 4.dp.toPx(), center = Offset(leftCx, cy))
+                        drawCircle(surface, radius = btnR, center = Offset(leftCx, cy))
+                        drawCircle(gpsBlue, radius = btnR, center = Offset(leftCx, cy), style = Stroke(2.dp.toPx()))
+                        drawCircle(gpsBlue, radius = 8.dp.toPx(), center = Offset(leftCx, cy), style = Stroke(2.dp.toPx()))
+                        drawCircle(gpsBlue, radius = 3.2.dp.toPx(), center = Offset(leftCx, cy))
+                        for (angle in listOf(0f, 90f, 180f, 270f)) {
+                            withTransform({ rotate(angle, Offset(leftCx, cy)) }) {
+                                drawLine(
+                                    color = gpsBlue,
+                                    start = Offset(leftCx, cy - 12.dp.toPx()),
+                                    end = Offset(leftCx, cy - 8.dp.toPx()),
+                                    strokeWidth = 2.dp.toPx(),
+                                    cap = StrokeCap.Round,
+                                )
+                            }
+                        }
+                        // Pin circle
+                        drawCircle(primary.copy(alpha = 0.14f + (1f - motion) * 0.08f), radius = btnR + 4.dp.toPx(), center = Offset(rightCx, cy))
+                        drawCircle(primary, radius = btnR, center = Offset(rightCx, cy))
+                        // Crisp white thumbtack silhouette inside
+                        drawRoundRect(
+                            color = Color.White,
+                            topLeft = Offset(rightCx - 7.dp.toPx(), cy - 11.dp.toPx()),
+                            size = Size(14.dp.toPx(), 4.dp.toPx()),
+                            cornerRadius = CornerRadius(2.dp.toPx()),
+                        )
+                        drawLine(
+                            color = Color.White,
+                            start = Offset(rightCx, cy - 7.dp.toPx()),
+                            end = Offset(rightCx, cy + 2.dp.toPx()),
+                            strokeWidth = 6.dp.toPx(),
+                            cap = StrokeCap.Butt,
+                        )
+                        drawRoundRect(
+                            color = Color.White,
+                            topLeft = Offset(rightCx - 9.dp.toPx(), cy + 1.dp.toPx()),
+                            size = Size(18.dp.toPx(), 3.5.dp.toPx()),
+                            cornerRadius = CornerRadius(2.dp.toPx()),
+                        )
+                        drawLine(
+                            color = Color.White,
+                            start = Offset(rightCx, cy + 4.5.dp.toPx()),
+                            end = Offset(rightCx, cy + 12.dp.toPx()),
+                            strokeWidth = 2.4.dp.toPx(),
+                            cap = StrokeCap.Round,
                         )
                     }
-                    // Animated touch dot sliding in an arc
-                    val fingerX = cx + 28.dp.toPx() + (motion - 0.5f) * 26.dp.toPx()
-                    val fingerY = cy + 28.dp.toPx() - (motion - 0.5f) * 14.dp.toPx()
-                    drawCircle(primary.copy(alpha = 0.25f), radius = 14.dp.toPx(), center = Offset(fingerX, fingerY))
-                    drawCircle(primary, radius = 7.dp.toPx(), center = Offset(fingerX, fingerY))
-                }
-                else -> {
-                    // Step 3: Locked green badge + static green Qibla arrow
-                    val r = 54.dp.toPx()
-                    drawCircle(palette.goodSoft, radius = r, center = Offset(cx, cy))
-                    drawCircle(palette.goodGlow, radius = r, center = Offset(cx, cy), style = Stroke(2.4.dp.toPx()))
-                    drawLine(
-                        color = palette.good,
-                        start = Offset(cx, cy + 16.dp.toPx()),
-                        end = Offset(cx, cy - 22.dp.toPx()),
-                        strokeWidth = 4.5.dp.toPx(),
-                        cap = StrokeCap.Round,
-                    )
-                    drawCircle(Color(0xFFFDFCF9), radius = 15.dp.toPx(), center = Offset(cx, cy - 30.dp.toPx()))
-                    drawIsometricKaaba(
-                        origin = Offset(cx - 11.dp.toPx(), cy - 41.dp.toPx()),
-                        canvasSize = 22.dp.toPx(),
-                    )
-                    // Crisp green lock icon at bottom-right of circle
-                    val lockCx = cx + 38.dp.toPx()
-                    val lockCy = cy + 34.dp.toPx()
-                    drawCircle(palette.good, radius = 16.dp.toPx(), center = Offset(lockCx, lockCy))
-                    drawArc(
-                        color = Color.White,
-                        startAngle = 180f,
-                        sweepAngle = 180f,
-                        useCenter = false,
-                        topLeft = Offset(lockCx - 5.dp.toPx(), lockCy - 8.dp.toPx()),
-                        size = Size(10.dp.toPx(), 10.dp.toPx()),
-                        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
-                    )
-                    drawRoundRect(
-                        color = Color.White,
-                        topLeft = Offset(lockCx - 7.dp.toPx(), lockCy - 2.dp.toPx()),
-                        size = Size(14.dp.toPx(), 10.dp.toPx()),
-                        cornerRadius = CornerRadius(2.5.dp.toPx()),
-                    )
                 }
             }
+            QiblaMode.MANUAL_MAP -> {
+                val mapBg = Color(0xFFEDE9DC)
+                val gpsBlue = Color(0xFF277BE5)
+                val guideInk = Color(0xFF384356)
+                when (stepIndex) {
+                    0 -> {
+                        // Step 1: Check your location — map card with pulsing blue dot & Edit pill
+                        val cardW = 172.dp.toPx()
+                        val cardH = 104.dp.toPx()
+                        val left = cx - cardW / 2f
+                        val top = cy - cardH / 2f
+                        drawRoundRect(mapBg, Offset(left, top), Size(cardW, cardH), CornerRadius(14.dp.toPx()))
+                        drawRoundRect(outline, Offset(left, top), Size(cardW, cardH), CornerRadius(14.dp.toPx()), style = Stroke(1.5.dp.toPx()))
+                        drawLine(surface, Offset(left + 8.dp.toPx(), cy + 6.dp.toPx()), Offset(left + cardW - 8.dp.toPx(), cy + 12.dp.toPx()), strokeWidth = 7.dp.toPx(), cap = StrokeCap.Round)
+                        drawLine(Color(0xFFF3DE9F), Offset(cx - 2.dp.toPx(), top + 8.dp.toPx()), Offset(cx + 4.dp.toPx(), top + cardH - 8.dp.toPx()), strokeWidth = 7.dp.toPx(), cap = StrokeCap.Round)
+                        // Pulsing GPS halo + blue dot
+                        drawCircle(gpsBlue.copy(alpha = 0.18f), radius = 16.dp.toPx() + motion * 7.dp.toPx(), center = Offset(cx, cy + 8.dp.toPx()))
+                        drawCircle(Color.White, radius = 9.dp.toPx(), center = Offset(cx, cy + 8.dp.toPx()))
+                        drawCircle(gpsBlue, radius = 6.5.dp.toPx(), center = Offset(cx, cy + 8.dp.toPx()))
+                        // Small top-left Edit pill indicator
+                        drawRoundRect(surface, Offset(left + 10.dp.toPx(), top + 10.dp.toPx()), Size(52.dp.toPx(), 18.dp.toPx()), CornerRadius(9.dp.toPx()))
+                        drawRoundRect(outline, Offset(left + 10.dp.toPx(), top + 10.dp.toPx()), Size(52.dp.toPx(), 18.dp.toPx()), CornerRadius(9.dp.toPx()), style = Stroke(1.dp.toPx()))
+                        drawLine(primary, Offset(left + 20.dp.toPx(), top + 19.dp.toPx()), Offset(left + 50.dp.toPx(), top + 19.dp.toPx()), strokeWidth = 2.4.dp.toPx(), cap = StrokeCap.Round)
+                    }
+                    1 -> {
+                        // Step 2: Search or tap a nearby place — search bar + map + dashed arrow pointing to tapped place
+                        val cardW = 172.dp.toPx()
+                        val cardH = 104.dp.toPx()
+                        val left = cx - cardW / 2f
+                        val top = cy - cardH / 2f
+                        drawRoundRect(mapBg, Offset(left, top), Size(cardW, cardH), CornerRadius(14.dp.toPx()))
+                        drawRoundRect(outline, Offset(left, top), Size(cardW, cardH), CornerRadius(14.dp.toPx()), style = Stroke(1.5.dp.toPx()))
+                        // Mini search bar at top of card
+                        drawRoundRect(surface, Offset(left + 12.dp.toPx(), top + 8.dp.toPx()), Size(cardW - 24.dp.toPx(), 18.dp.toPx()), CornerRadius(8.dp.toPx()))
+                        drawRoundRect(outline, Offset(left + 12.dp.toPx(), top + 8.dp.toPx()), Size(cardW - 24.dp.toPx(), 18.dp.toPx()), CornerRadius(8.dp.toPx()), style = Stroke(1.dp.toPx()))
+                        drawCircle(primary, radius = 3.5.dp.toPx(), center = Offset(left + 24.dp.toPx(), top + 17.dp.toPx()), style = Stroke(1.5.dp.toPx()))
+                        // Rotating map street cross + fixed dashed arrow straight up to target dot
+                        val pivot = Offset(cx, cy + 28.dp.toPx())
+                        val spin = (1f - motion) * 26f
+                        withTransform({ rotate(degrees = spin, pivot = pivot) }) {
+                            drawLine(surface, Offset(cx - 56.dp.toPx(), pivot.y - 16.dp.toPx()), Offset(cx + 56.dp.toPx(), pivot.y - 16.dp.toPx()), strokeWidth = 6.dp.toPx(), cap = StrokeCap.Round)
+                            drawCircle(primary.copy(alpha = 0.24f), radius = 12.dp.toPx(), center = Offset(cx, pivot.y - 40.dp.toPx()))
+                            drawCircle(primary, radius = 5.dp.toPx(), center = Offset(cx, pivot.y - 40.dp.toPx()))
+                        }
+                        drawLine(
+                            color = guideInk,
+                            start = pivot,
+                            end = Offset(cx, pivot.y - 34.dp.toPx()),
+                            strokeWidth = 2.6.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx())),
+                        )
+                        val tip = Path().apply {
+                            moveTo(cx, pivot.y - 42.dp.toPx())
+                            lineTo(cx - 6.dp.toPx(), pivot.y - 30.dp.toPx())
+                            lineTo(cx + 6.dp.toPx(), pivot.y - 30.dp.toPx())
+                            close()
+                        }
+                        drawPath(tip, guideInk)
+                        drawCircle(Color.White, radius = 7.dp.toPx(), center = pivot)
+                        drawCircle(gpsBlue, radius = 5.dp.toPx(), center = pivot)
+                    }
+                    2 -> {
+                        // Step 3: Turn body & phone together toward the chosen landmark
+                        val landmarkCenter = Offset(cx, cy - 42.dp.toPx())
+                        drawCircle(palette.goodSoft, radius = 18.dp.toPx(), center = landmarkCenter)
+                        // Simple mosque dome landmark silhouette
+                        val dome = Path().apply {
+                            moveTo(cx - 10.dp.toPx(), landmarkCenter.y + 7.dp.toPx())
+                            lineTo(cx - 10.dp.toPx(), landmarkCenter.y)
+                            cubicTo(cx - 10.dp.toPx(), landmarkCenter.y - 8.dp.toPx(), cx, landmarkCenter.y - 11.dp.toPx(), cx, landmarkCenter.y - 11.dp.toPx())
+                            cubicTo(cx, landmarkCenter.y - 11.dp.toPx(), cx + 10.dp.toPx(), landmarkCenter.y - 8.dp.toPx(), cx + 10.dp.toPx(), landmarkCenter.y)
+                            lineTo(cx + 10.dp.toPx(), landmarkCenter.y + 7.dp.toPx())
+                            close()
+                        }
+                        drawPath(dome, primary)
+                        // Sightline dashed arrow
+                        drawLine(
+                            color = primary,
+                            start = Offset(cx, cy + 12.dp.toPx()),
+                            end = Offset(cx, cy - 18.dp.toPx()),
+                            strokeWidth = 2.4.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx())),
+                        )
+                        val arrowHead = Path().apply {
+                            moveTo(cx, cy - 23.dp.toPx())
+                            lineTo(cx - 6.dp.toPx(), cy - 12.dp.toPx())
+                            lineTo(cx + 6.dp.toPx(), cy - 12.dp.toPx())
+                            close()
+                        }
+                        drawPath(arrowHead, primary)
+                        // Phone turning gently to align straight up toward landmark
+                        val phonePivot = Offset(cx, cy + 32.dp.toPx())
+                        val turnAngle = 24f * (1f - motion)
+                        drawOval(primary.copy(alpha = 0.14f), Offset(cx - 32.dp.toPx(), cy + 38.dp.toPx()), Size(64.dp.toPx(), 16.dp.toPx()))
+                        withTransform({ rotate(degrees = turnAngle, pivot = phonePivot) }) {
+                            drawRoundRect(surface, Offset(cx - 14.dp.toPx(), cy + 12.dp.toPx()), Size(28.dp.toPx(), 40.dp.toPx()), CornerRadius(6.dp.toPx()))
+                            drawRoundRect(primary, Offset(cx - 14.dp.toPx(), cy + 12.dp.toPx()), Size(28.dp.toPx(), 40.dp.toPx()), CornerRadius(6.dp.toPx()), style = Stroke(2.2.dp.toPx()))
+                            drawLine(primary, Offset(cx - 5.dp.toPx(), cy + 19.dp.toPx()), Offset(cx + 5.dp.toPx(), cy + 19.dp.toPx()), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                        }
+                    }
+                    else -> {
+                        // Step 4: Flat phone placed on the ground + bold green Qibla arrow & Kaaba
+                        val phoneCenter = Offset(cx, cy + 28.dp.toPx())
+                        drawOval(
+                            color = primary.copy(alpha = 0.13f),
+                            topLeft = Offset(cx - 72.dp.toPx(), cy + 18.dp.toPx()),
+                            size = Size(144.dp.toPx(), 30.dp.toPx()),
+                        )
+                        drawRoundRect(
+                            color = surface,
+                            topLeft = Offset(cx - 30.dp.toPx(), cy + 12.dp.toPx()),
+                            size = Size(60.dp.toPx(), 32.dp.toPx()),
+                            cornerRadius = CornerRadius(8.dp.toPx()),
+                        )
+                        drawRoundRect(
+                            color = primary,
+                            topLeft = Offset(cx - 30.dp.toPx(), cy + 12.dp.toPx()),
+                            size = Size(60.dp.toPx(), 32.dp.toPx()),
+                            cornerRadius = CornerRadius(8.dp.toPx()),
+                            style = Stroke(2.2.dp.toPx()),
+                        )
+                        // Bold green Qibla arrow extending cleanly up-right from the fixed phone
+                        val angleDeg = 34f
+                        val pulseLen = 52.dp.toPx() + motion * 6.dp.toPx()
+                        withTransform({ rotate(degrees = angleDeg, pivot = phoneCenter) }) {
+                            drawLine(
+                                color = palette.good,
+                                start = phoneCenter,
+                                end = Offset(phoneCenter.x, phoneCenter.y - pulseLen),
+                                strokeWidth = 5.dp.toPx(),
+                                cap = StrokeCap.Round,
+                            )
+                            val head = Path().apply {
+                                moveTo(phoneCenter.x - 8.dp.toPx(), phoneCenter.y - pulseLen + 10.dp.toPx())
+                                lineTo(phoneCenter.x, phoneCenter.y - pulseLen)
+                                lineTo(phoneCenter.x + 8.dp.toPx(), phoneCenter.y - pulseLen + 10.dp.toPx())
+                            }
+                            drawPath(head, palette.good, style = Stroke(4.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        }
+                        val kaabaCenter = Offset(cx + 42.dp.toPx(), cy - 30.dp.toPx())
+                        drawCircle(Color(0xFFFDFCF9), radius = 15.dp.toPx(), center = kaabaCenter)
+                        drawCircle(palette.goodGlow, radius = 15.dp.toPx(), center = kaabaCenter, style = Stroke(1.6.dp.toPx()))
+                        drawIsometricKaaba(
+                            origin = Offset(kaabaCenter.x - 10.dp.toPx(), kaabaCenter.y - 10.dp.toPx()),
+                            canvasSize = 20.dp.toPx(),
+                        )
+                    }
+                }
             }
         }
     }

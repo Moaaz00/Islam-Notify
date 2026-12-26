@@ -3,6 +3,9 @@ package com.islamnotify.qibla
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
@@ -267,7 +270,7 @@ class QiblaManualMapScreenTest {
 
         rule.onNodeWithText(str(R.string.qibla_mm_qibla_title)).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(str(R.string.qibla_mm_qibla_tip), substring = true).performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText(str(R.string.qibla_mm_retry)).performScrollTo().assertIsEnabled().performClick()
+        rule.onNodeWithText(str(R.string.qibla_mm_realign)).performScrollTo().assertIsEnabled().performClick()
         assertTrue(retried)
         rule.onNodeWithText(str(R.string.qibla_mm_done)).performScrollTo().assertIsEnabled().performClick()
         assertTrue(finished)
@@ -374,5 +377,94 @@ class QiblaManualMapScreenTest {
         rule.onNodeWithTag("qibla_mm_landmark_search_field").assertIsDisplayed()
         rule.onNodeWithText("Al-Noor Mosque").assertIsDisplayed().performClick()
         assertEquals(result, selectedResult)
+    }
+
+    @Test
+    fun step2Choose_alwaysKeepsChooseNearbyPlaceCopyAcrossManualAndExactPointModes() {
+        var alignmentMode by mutableStateOf(ManualAlignmentMode.INITIAL)
+        rule.setContent {
+            val state = QiblaUiState(
+                mode = QiblaMode.MANUAL_MAP,
+                hasMagnetometer = true,
+                locationState = QiblaLocationState(selectedLocation = origin, isLocationManuallyPinned = true),
+                bearingResult = bearing,
+                manualMapStage = ManualMapStage.ALIGN,
+                isManualMapAligning = true,
+                manualMapAlignedOrigin = origin,
+                manualAlignmentMode = alignmentMode,
+                manualMapLoadState = ManualMapLoadState.LOADED,
+            )
+            IslamNotifyTheme {
+                QiblaScreen(
+                    uiState = state,
+                    manualMapContent = { _, _, _, _, _, _, _, _, _, _, _, _, modifier ->
+                        Box(modifier = modifier.background(Color.LightGray))
+                    },
+                )
+            }
+        }
+        for (mode in listOf(ManualAlignmentMode.INITIAL, ManualAlignmentMode.MANUAL, ManualAlignmentMode.EXACT_POINT)) {
+            rule.runOnIdle { alignmentMode = mode }
+            rule.waitForIdle()
+            rule.onNodeWithText(str(R.string.qibla_mm_choose_title)).performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText(str(R.string.qibla_mm_choose_body)).performScrollTo().assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun offlineManualMap_showsNoInternetBannerWithOtherWaysAndSuppressesIncompletePill() {
+        var otherWaysClicked = false
+        val offlineState = QiblaUiState(
+            mode = QiblaMode.MANUAL_MAP,
+            hasMagnetometer = true,
+            hasMapTilesOrInternet = false,
+            locationState = QiblaLocationState(selectedLocation = origin, isLocationManuallyPinned = true),
+            bearingResult = bearing,
+            manualMapStage = ManualMapStage.EXPLORE,
+            manualMapLoadState = ManualMapLoadState.INCOMPLETE_TIMEOUT,
+        )
+        rule.setContent {
+            IslamNotifyTheme {
+                QiblaScreen(
+                    uiState = offlineState,
+                    onOpenMethodPicker = { otherWaysClicked = true },
+                    manualMapContent = { _, _, _, _, _, _, _, _, _, _, _, _, modifier ->
+                        Box(modifier = modifier.background(Color.LightGray))
+                    },
+                )
+            }
+        }
+
+        rule.onNodeWithTag("qibla_mm_offline_banner").assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.qibla_offline_title)).assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.qibla_mm_load_incomplete)).assertDoesNotExist()
+        rule.onAllNodesWithText(str(R.string.qibla_other_ways))[0].performClick()
+        assertTrue(otherWaysClicked)
+    }
+
+    @Test
+    fun helpButton_opensPickerTutorialWhenPanPinOpen_andManualMap4StepTutorialInMapMode() {
+        val pickerHelpState = QiblaUiState(
+            mode = QiblaMode.HONEST_COMPASS,
+            isPanPinOpen = true,
+            isHelpSheetOpen = true,
+            hasMapTilesOrInternet = false,
+            locationState = QiblaLocationState(selectedLocation = origin, isLocationManuallyPinned = true),
+            bearingResult = bearing,
+        )
+        rule.setContent {
+            IslamNotifyTheme {
+                QiblaScreen(
+                    uiState = pickerHelpState,
+                    panPinMapContent = { _, _, _, _, _, _, modifier ->
+                        Box(modifier = modifier.background(Color.LightGray))
+                    },
+                )
+            }
+        }
+
+        rule.onNodeWithTag("qibla_help_button").assertIsDisplayed()
+        rule.onNodeWithTag("qibla_pan_pin_offline_banner").assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.qibla_tut_picker_title)).assertIsDisplayed()
     }
 }

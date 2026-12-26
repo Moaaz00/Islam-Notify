@@ -582,4 +582,30 @@ class QiblaManualMapViewModelTest {
         // Already zoomed out below floor (e.g. 9.0) -> keeps 9.0 without throwing
         assertEquals(9.0, QiblaViewModel.computeLandmarkFitZoom(origin, distant, 9.0), 1e-6)
     }
+
+    @Test
+    fun `manual map auto-retries tile load when internet reconnects after offline failure or timeout`() {
+        val vm = createVm(hasMagnetometer = true)
+        vm.setLocation(origin, "Cairo", isManuallyPinned = true)
+        vm.selectMethod(QiblaMode.MANUAL_MAP)
+        vm.setHasMapTilesOrInternet(false)
+        vm.onManualMapLoadTimedOut()
+
+        assertEquals(ManualMapLoadState.INCOMPLETE_TIMEOUT, vm.uiState.value.manualMapLoadState)
+        assertFalse(vm.uiState.value.hasMapTilesOrInternet)
+        val tokenBeforeReconnect = vm.uiState.value.manualMapRetryToken
+
+        // Reconnecting while timed out / failed automatically restarts tile loading
+        vm.setHasMapTilesOrInternet(true)
+        assertTrue(vm.uiState.value.hasMapTilesOrInternet)
+        assertEquals(ManualMapLoadState.LOADING, vm.uiState.value.manualMapLoadState)
+        assertEquals(tokenBeforeReconnect + 1, vm.uiState.value.manualMapRetryToken)
+
+        // Once already LOADED, toggling online again does not needlessly reload tiles
+        vm.onManualMapLoadSucceeded()
+        val tokenAfterLoaded = vm.uiState.value.manualMapRetryToken
+        vm.setHasMapTilesOrInternet(true)
+        assertEquals(ManualMapLoadState.LOADED, vm.uiState.value.manualMapLoadState)
+        assertEquals(tokenAfterLoaded, vm.uiState.value.manualMapRetryToken)
+    }
 }
