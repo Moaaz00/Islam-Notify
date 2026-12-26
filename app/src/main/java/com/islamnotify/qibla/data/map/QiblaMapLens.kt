@@ -17,6 +17,8 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.ln
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
@@ -31,7 +33,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -205,6 +209,13 @@ fun QiblaMapLens(
     val isDisposed = remember(mapView) { AtomicBoolean(false) }
     var hasAppliedInitialCamera by remember(mapView) { mutableStateOf(false) }
     var lastPropZoom by remember(mapView) { mutableStateOf<Double?>(null) }
+    var hasRenderedFirstFrame by remember(mapView) { mutableStateOf(false) }
+
+    // Safety fallback so the first-frame veil never lingers if the device is offline.
+    LaunchedEffect(mapView) {
+        delay(650L)
+        hasRenderedFirstFrame = true
+    }
 
     // Wire full Activity/Fragment lifecycle and low-memory callbacks to MapView.
     DisposableEffect(lifecycleOwner, mapView, context) {
@@ -240,6 +251,7 @@ fun QiblaMapLens(
         }
         val finishLoadingMapListener = MapView.OnDidFinishLoadingMapListener {
             if (isDisposed.get()) return@OnDidFinishLoadingMapListener
+            hasRenderedFirstFrame = true
             val map = mapInstance
             val style = loadedStyle
             if (currentApplyManualMapStyle && map != null && style != null) {
@@ -250,10 +262,12 @@ fun QiblaMapLens(
         }
         val failLoadingMapListener = MapView.OnDidFailLoadingMapListener { errorMessage ->
             if (isDisposed.get()) return@OnDidFailLoadingMapListener
+            hasRenderedFirstFrame = true
             currentOnDidFailLoadingMap?.invoke(errorMessage)
         }
         val finishRenderingMapListener = MapView.OnDidFinishRenderingMapListener { fully ->
             if (isDisposed.get()) return@OnDidFinishRenderingMapListener
+            hasRenderedFirstFrame = true
             currentOnDidFinishRenderingMap?.invoke(fully)
         }
         mapView.addOnRenderErrorListener(renderErrorListener)
@@ -635,6 +649,12 @@ fun QiblaMapLens(
         lastCameraMoveMs = SystemClock.elapsedRealtime()
     }
 
+    val veilAlpha by animateFloatAsState(
+        targetValue = if (hasRenderedFirstFrame) 0f else 1f,
+        animationSpec = tween(durationMillis = 200),
+        label = "mapFirstFrameVeil",
+    )
+
     Box(modifier = modifier.clip(shape)) {
         AndroidView(
             factory = { mapView },
@@ -661,6 +681,14 @@ fun QiblaMapLens(
             },
             modifier = Modifier.matchParentSize(),
         )
+        if (veilAlpha > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .alpha(veilAlpha)
+                    .background(Color(0xFFF3EFE6)),
+            )
+        }
     }
 }
 

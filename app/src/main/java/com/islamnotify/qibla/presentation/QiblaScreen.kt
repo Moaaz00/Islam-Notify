@@ -37,11 +37,13 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
@@ -825,6 +827,11 @@ fun QiblaScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.SpaceBetween,
                         ) {
+                            // Keep last Compass snapshot so bodyKind == 1 fades out cleanly without morphing into legacy UI.
+                            var lastCompassUiState by remember { mutableStateOf(uiState) }
+                            if (uiState.mode == QiblaMode.HONEST_COMPASS && !uiState.isPanPinOpen) {
+                                lastCompassUiState = uiState
+                            }
                             AnimatedContent(
                                 targetState = when {
                                     uiState.isPanPinOpen || uiState.mode == QiblaMode.PAN_PIN -> 2
@@ -833,14 +840,24 @@ fun QiblaScreen(
                                     else -> 1
                                 },
                                 transitionSpec = {
-                                    if (targetState == 2 || initialState == 2 || targetState == 3 || initialState == 3) {
-                                        // Avoid keeping two live MapViews mounted simultaneously.
-                                        EnterTransition.None togetherWith ExitTransition.None
-                                    } else {
-                                        (fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(240)))
-                                            .togetherWith(
-                                                fadeOut(tween(160)) + scaleOut(targetScale = 0.96f, animationSpec = tween(160)),
-                                            )
+                                    val bothUseMapView =
+                                        (initialState == 2 && targetState == 3) ||
+                                            (initialState == 3 && targetState == 2)
+                                    val involvesMapView =
+                                        initialState == 2 || targetState == 2 || initialState == 3 || targetState == 3
+                                    when {
+                                        bothUseMapView ->
+                                            // Avoid keeping two live MapViews mounted simultaneously.
+                                            EnterTransition.None togetherWith ExitTransition.None
+                                        involvesMapView ->
+                                            // Pure alpha crossfade avoids GPU TextureView scale flicker.
+                                            fadeIn(tween(220, easing = FastOutSlowInEasing)) togetherWith
+                                                fadeOut(tween(180, easing = FastOutSlowInEasing))
+                                        else ->
+                                            (fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(240)))
+                                                .togetherWith(
+                                                    fadeOut(tween(160)) + scaleOut(targetScale = 0.96f, animationSpec = tween(160)),
+                                                )
                                     }
                                 },
                                 label = "qiblaModeMorph",
@@ -920,23 +937,19 @@ fun QiblaScreen(
                                             panPinMapContent = panPinMapContent,
                                         )
                                         else -> {
-                                            // Calm inline turn cue / alignment status pill
-                                            QiblaStatusPill(uiState = uiState)
-
-                                            // 2-step manual progress bar
-                                            if (uiState.mode == QiblaMode.MANUAL_MAP) {
-                                                Spacer(Modifier.height(sectionGap))
-                                                ManualStepBar(
-                                                    currentStep = uiState.manualStep,
-                                                    onSelectStep1 = onReturnToManualStep1,
-                                                )
+                                            val compassState = if (uiState.mode == QiblaMode.HONEST_COMPASS) {
+                                                uiState
+                                            } else {
+                                                lastCompassUiState
                                             }
+                                            // Calm inline turn cue / alignment status pill
+                                            QiblaStatusPill(uiState = compassState)
 
                                             Spacer(Modifier.height(sectionGap))
 
                                             // Central circular lens stage with cardinal ring outside the clip
                                             QiblaLensStage(
-                                                uiState = uiState,
+                                                uiState = compassState,
                                                 lensSize = lensSize,
                                                 alignmentPulseKey = alignmentPulseKey,
                                                 onManualMapDrag = onManualMapDrag,
@@ -945,84 +958,26 @@ fun QiblaScreen(
 
                                             Spacer(Modifier.height(sectionGap))
 
-                                            if (uiState.mode == QiblaMode.HONEST_COMPASS) {
-                                                // Persistent fixed-height zero-jump guidance card across all Compass states
-                                                QiblaCompassGuidanceCard(
-                                                    uiState = uiState,
-                                                    isCompactHeight = isCompactHeight,
-                                                    stackActions = stackButtons,
-                                                    fontScale = fontScale,
-                                                    onCalibrate = onOpenCalibrationHelp,
-                                                    onSelectMethod = onSelectMethod,
-                                                    onChangeLocationClick = onChangeLocationClick,
-                                                )
+                                            // Persistent fixed-height zero-jump guidance card across all Compass states
+                                            QiblaCompassGuidanceCard(
+                                                uiState = compassState,
+                                                isCompactHeight = isCompactHeight,
+                                                stackActions = stackButtons,
+                                                fontScale = fontScale,
+                                                onCalibrate = onOpenCalibrationHelp,
+                                                onSelectMethod = onSelectMethod,
+                                                onChangeLocationClick = onChangeLocationClick,
+                                            )
 
-                                                Spacer(Modifier.height(sectionGap))
+                                            Spacer(Modifier.height(sectionGap))
 
-                                                // Clean single-row unified Location Capsule + Other ways dock
-                                                QiblaCompassBottomDock(
-                                                    uiState = uiState,
-                                                    stackVertically = stackButtons,
-                                                    onChangeLocationClick = onChangeLocationClick,
-                                                    onOpenMethodPicker = onOpenMethodPicker,
-                                                )
-                                            } else {
-                                                // Single calm prompt + Kaaba angle line (GPS note is merged into Change location button)
-                                                QiblaPromptCard(uiState = uiState)
-
-                                                // Calm, dismissible Model A 1-tap suggestion card
-                                                AnimatedVisibility(
-                                                    visible = uiState.suggestion != null,
-                                                    enter = fadeIn(tween(200)) + expandVertically(),
-                                                    exit = fadeOut(tween(180)) + shrinkVertically(),
-                                                ) {
-                                                    val activeSuggestion = uiState.suggestion
-                                                    if (activeSuggestion != null) {
-                                                        Column {
-                                                            Spacer(Modifier.height(10.dp))
-                                                            QiblaSuggestionCard(
-                                                                suggestion = activeSuggestion,
-                                                                magneticHealth = uiState.magneticHealth,
-                                                                showCalibrateAction = false,
-                                                                stackActions = stackButtons,
-                                                                onCalibrate = onOpenCalibrationHelp,
-                                                                onSelectMethod = onSelectMethod,
-                                                                onDismiss = onDismissSuggestion,
-                                                            )
-                                                        }
-                                                    }
-                                                }
-
-                                                Spacer(Modifier.height(sectionGap))
-
-                                                // Responsive action buttons (>= 48dp touch target, stacks when narrow/large font)
-                                                QiblaActionButtons(
-                                                    uiState = uiState,
-                                                    stackVertically = stackButtons,
-                                                    onChangeLocationClick = onChangeLocationClick,
-                                                    onOpenMethodPicker = onOpenMethodPicker,
-                                                    onReturnToManualStep1 = onReturnToManualStep1,
-                                                    onConfirmManualStep1 = onConfirmManualStep1,
-                                                    onToggleManualGyroGuide = onToggleManualGyroGuide,
-                                                )
-
-                                                // In Manual Map mode, keep the single consistent "Other ways" link right underneath
-                                                if (uiState.mode == QiblaMode.MANUAL_MAP) {
-                                                    Spacer(Modifier.height(2.dp))
-                                                    TextButton(
-                                                        onClick = onOpenMethodPicker,
-                                                        modifier = Modifier.heightIn(min = 44.dp),
-                                                    ) {
-                                                        Text(
-                                                            text = stringResource(R.string.qibla_other_ways),
-                                                            color = MaterialTheme.colorScheme.primary,
-                                                            fontFamily = MainFont,
-                                                            fontSize = 13.5.sp,
-                                                            fontWeight = FontWeight.Medium,
-                                                        )
-                                                    }
-                                                }
-                                            }
+                                            // Clean single-row unified Location Capsule + Other ways dock
+                                            QiblaCompassBottomDock(
+                                                uiState = compassState,
+                                                stackVertically = stackButtons,
+                                                onChangeLocationClick = onChangeLocationClick,
+                                                onOpenMethodPicker = onOpenMethodPicker,
+                                            )
                                         }
                                     }
                                 }
@@ -1107,21 +1062,29 @@ private fun QiblaHeader(
             .heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (onBack != null) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.size(48.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_back_arrow),
-                    contentDescription = stringResource(R.string.qibla_back),
-                    tint = onHeader,
-                    modifier = Modifier
-                        .size(22.dp)
-                        .graphicsLayer { scaleX = if (rtl) -1f else 1f },
-                )
+        var lastOnBack by remember { mutableStateOf(onBack) }
+        if (onBack != null) lastOnBack = onBack
+        AnimatedVisibility(
+            visible = onBack != null,
+            enter = fadeIn(tween(180)) + expandHorizontally(tween(180)),
+            exit = fadeOut(tween(150)) + shrinkHorizontally(tween(150)),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = { lastOnBack?.invoke() },
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_back_arrow),
+                        contentDescription = stringResource(R.string.qibla_back),
+                        tint = onHeader,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .graphicsLayer { scaleX = if (rtl) -1f else 1f },
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
             }
-            Spacer(Modifier.width(4.dp))
         }
 
         Text(

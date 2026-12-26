@@ -32,7 +32,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
@@ -66,6 +72,20 @@ fun QiblaMethodPickerSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    var isDismissing by remember { mutableStateOf(false) }
+
+    fun dismissSmoothly(afterHide: () -> Unit) {
+        if (isDismissing) return
+        isDismissing = true
+        scope.launch {
+            try {
+                sheetState.hide()
+            } finally {
+                afterHide()
+            }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -102,7 +122,7 @@ fun QiblaMethodPickerSheet(
                         lineHeight = 18.sp,
                     )
                 }
-                IconButton(onClick = onDismiss) {
+                IconButton(onClick = { dismissSmoothly(onDismiss) }) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.qibla_tut_close),
@@ -117,7 +137,7 @@ fun QiblaMethodPickerSheet(
                 options.forEach { option ->
                     MethodPickerCard(
                         option = option,
-                        onClick = { onSelectMethod(option.mode) },
+                        onClick = { dismissSmoothly { onSelectMethod(option.mode) } },
                     )
                 }
             }
